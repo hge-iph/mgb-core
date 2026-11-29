@@ -192,34 +192,36 @@ def check_layout(path: Path) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("source", type=Path, nargs="?", default=Path("src"))
+    parser.add_argument("sources", type=Path, nargs="*", help="Source roots (default: src and tests/science)")
     args = parser.parse_args()
+    sources = [path.resolve() for path in (args.sources or [Path("src"), Path("tests/science")])]
+    paths = sorted({path for source in sources for path in source.rglob("*.f90")})
+    if not paths:
+        parser.error("source roots contain no Fortran files")
 
-    source = args.source.resolve()
     with tempfile.TemporaryDirectory(prefix="mgb-format-") as temporary_directory:
-        formatted = Path(temporary_directory) / source.name
-        shutil.copytree(source, formatted)
-        command = [
-            "fprettify",
-            "--recursive",
-            "--config-file",
-            str(Path(".fprettify.rc").resolve()),
-            str(formatted),
-        ]
-        completed = subprocess.run(command, text=True, capture_output=True)
-        if completed.returncode != 0:
-            sys.stderr.write(completed.stdout)
-            sys.stderr.write(completed.stderr)
-            return completed.returncode
+        for index, source in enumerate(sources):
+            formatted = Path(temporary_directory) / str(index)
+            shutil.copytree(source, formatted)
+            command = [
+                "fprettify", "--recursive", "--config-file",
+                str(Path(".fprettify.rc").resolve()), str(formatted),
+            ]
+            completed = subprocess.run(command, text=True, capture_output=True)
+            if completed.returncode != 0:
+                sys.stderr.write(completed.stdout)
+                sys.stderr.write(completed.stderr)
+                return completed.returncode
 
-        paths = sorted(source.rglob("*.f90"))
+        # Test callers use the same project-procedure catalogue as application callers.
+        catalogue_paths = set(paths) | set((Path(__file__).resolve().parents[1] / "src").rglob("*.f90"))
         project_procedures: set[str] = set()
         procedure_pattern = re.compile(
             r"^(?:(?:integer|real|logical|complex|character)(?:\s*\([^)]*\)|\*\d+)?\s+)?"
             r"(?:pure\s+)?(?:subroutine|function)\s+([a-z_]\w*)",
             re.IGNORECASE,
         )
-        for path in paths:
+        for path in catalogue_paths:
             lines = path.read_text(encoding="utf-8").splitlines()
             for _, _, statement in logical_statements(lines):
                 if match := procedure_pattern.match(statement):
@@ -230,7 +232,6 @@ def main() -> int:
             lines = path.read_text(encoding="utf-8").splitlines()
             errors.extend(check_layout(path))
             errors.extend(check_structural_layout(path, lines, project_procedures))
-
         if errors:
             sys.stderr.write("Fortran formatting is not clean:\n")
             sys.stderr.write("\n".join(errors) + "\n")

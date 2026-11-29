@@ -38,8 +38,7 @@ program process_contracts
     real(real64) :: et
     integer :: scenario
 
-    coefficients = soil_hru_parameters(200._real64, 0.2_real64, 4._real64, 1._real64, &
-        & 0.5_real64, 0._real64, 0.1_real64, 0._real64)
+    coefficients = soil_hru_parameters(200._real64, 0.2_real64, 4._real64, 1._real64, 0.5_real64, 0._real64, 0.1_real64, 0._real64)
     inputs = soil_inputs(5._real64, 2._real64, 0._real64, 10._real64, 86400._real32, .false.)
     do scenario = 1, 4
         select case (scenario)
@@ -84,19 +83,14 @@ program process_contracts
     canopy = solve_interception(0._real64, 0._real64, 2._real64, 0.2_real64, 86400._real32)
     if (canopy%remaining_energy_fraction /= 1._real64) error stop 'Dry canopy energy share'
 
-    radiation_input = radiation_inputs(15._real64, 25._real64, 24._real64, 70._real64, &
-        & 0.2_real64, -10._real64, 100, 1, 2)
+    radiation_input = radiation_inputs(15._real64, 25._real64, 24._real64, 70._real64, 0.2_real64, -10._real64, 100, 1, 2)
     radiation_flux = compute_net_radiation(radiation_input)
-    et_input = evapotranspiration_inputs(100._real64, 200._real64, 100._real64, 25._real64, &
-        & 2._real64, 2._real64, 100._real64)
-    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, &
-        & 86400._real32, first_memory)
+    et_input = evapotranspiration_inputs(100._real64, 200._real64, 100._real64, 25._real64, 2._real64, 2._real64, 100._real64)
+    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, first_memory)
     first_memory%resistance_factor = first_context%next_resistance_factor
     et_input%water = 0._real64
-    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, &
-        & 86400._real32, first_memory)
-    second_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, &
-        & 86400._real32, second_memory)
+    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, first_memory)
+    second_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, second_memory)
     if (first_context%next_resistance_factor /= first_memory%resistance_factor) error stop 'Dry-soil ET carry'
     if (second_context%next_resistance_factor /= 0._real64) error stop 'ET memory leaked across instances'
     if (first_memory%resistance_factor <= 0._real64) error stop 'ET memory preparation'

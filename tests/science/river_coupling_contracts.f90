@@ -32,9 +32,17 @@ program river_coupling_contracts
         & advance_river_system
     use advance, only: advance_one_step
     use configuration_types, only: simulation_clock
-    use meteorology_types, only: meteorological_options, atmospheric_forcing
-    use land_types, only: soil_parameters, vegetation_parameters, catchment_parameters, soil_state, &
-        canopy_state, catchment_state, evapotranspiration_memory
+    use meteorology_types, only: &
+        & meteorological_options, &
+        & atmospheric_forcing
+    use land_types, only: &
+        & soil_parameters, &
+        & vegetation_parameters, &
+        & catchment_parameters, &
+        & soil_state, &
+        & canopy_state, &
+        & catchment_state, &
+        & evapotranspiration_memory
     implicit none
     type(simulation_clock) :: clock
     type(meteorological_options) :: weather_options
@@ -166,9 +174,29 @@ program river_coupling_contracts
     allocate (weather%precipitation(1))
     weather%precipitation = 0
     outputs%q_river_output = -99
-    call advance_one_step(settings, clock, basin, channels, weather_options, weather, soil, vegetation, &
-        catchment, water, canopy, stores, options, coefficients, boundaries, exchange, hydraulics, reservoir_inputs, &
-        diagnostics, outputs, memory, 1)
+    call advance_one_step( &
+        & settings, &
+        & clock, &
+        & basin, &
+        & channels, &
+        & weather_options, &
+        & weather, &
+        & soil, &
+        & vegetation, &
+        & catchment, &
+        & water, &
+        & canopy, &
+        & stores, &
+        & options, &
+        & coefficients, &
+        & boundaries, &
+        & exchange, &
+        & hydraulics, &
+        & reservoir_inputs, &
+        & diagnostics, &
+        & outputs, &
+        & memory, &
+        & 1)
     if (hydraulics%previous_outer_discharge(1) /= 4) error stop 'Outer step did not record discharge'
     if (outputs%q_river_output(1) /= -99) error stop 'History depends on output packing'
 end program river_coupling_contracts

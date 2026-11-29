@@ -2,7 +2,7 @@
 
 English is the working language for new source identifiers, comments,
 documentation, build messages, and developer tooling. Source formatting is
-checked with fprettify 0.3.7 using the committed `.fprettify.rc` settings and
+checked in `src` and `tests/science` with fprettify 0.3.7 using the committed `.fprettify.rc` settings and
 the pinned dependency in `requirements-dev.txt`.
 
 ## Language and naming
