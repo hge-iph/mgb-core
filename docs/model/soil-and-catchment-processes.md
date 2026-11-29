@@ -6,7 +6,7 @@ The calculation is independent for every HRU, after which the generated flows
 are area-weighted and routed through three catchment-scale linear reservoirs.
 The conceptual basis follows the ARNO/PDM variable-contributing-area approach,
 Brooks-Corey drainage, and related MGB methods. The equations here match the
-current `catchment` implementation. Background sources are listed in
+current land-process implementation. Background sources are listed in
 [References](references.md).
 
 ## Vertical water balance
@@ -186,7 +186,9 @@ $$
 
 Here $D_{inf,f}$ is the floodplain depth in millimetres per model timestep and
 $f_j$ is the HRU percentage. Multiplication by $A_f$ in the river balance then
-removes the same volume that was added to HRU soil storage. The current
+uses the evolving substep flooded area, while the HRU soil credit uses the
+outer-step starting area. Equal integrated debit and credit are therefore not
+guaranteed by the current formulation. The current
 inertial initializer keeps $A_f$ nonzero; subsequent routing constrains it to
 the catchment area.
 

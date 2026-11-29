@@ -9,8 +9,8 @@ Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `static_input_io` owns static parameter, catchment, and floodplain inputs,
 `reservoir_io` owns substitution-flow and reservoir inputs,
 `meteorological_io` owns climatology and forcing streams,
-`hotstart_io` owns hotstart files and schedules, and `output_io` owns the log
-and model output streams. Scientific modules do not open or close model files.
+`hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
+and `output_io` owns model output streams. Scientific modules do not open or close model files.
 
 The [legacy runtime name mapping](../migration/runtime-names.md) lists the
 pre-refactor namelist groups, keys, filenames, and their current equivalents.
@@ -35,6 +35,9 @@ groups.
 | --- | --- |
 | simulation_start, simulation_end | Calendar strings: YYYY-MM-DD HH:mm |
 | model_timestep | Meteorological timestep in seconds |
+| et_method | ET method; optional, default 1 for MGB Penman–Monteith |
+| soil_method | Soil method; optional, default 1 for the combined MGB soil balance |
+| reservoir_method | Reservoir method; optional, default 1 for prescribed release |
 | hotstart_read_mode, hotstart_write_mode | Hotstart mode flags |
 | first_subbasin, last_subbasin | Inclusive simulated subbasin bounds |
 | catchment_count, hru_count, subbasin_count | Entity counts |

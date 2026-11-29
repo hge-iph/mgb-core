@@ -5,7 +5,12 @@ scientific methods. Simulation coordinators define how those processes
 interact. The boundaries accommodate planned processes, including reservoir
 operations, as well as the calculations present today.
 
-## Target source structure
+The baseline structure is implemented. Validation and checkpoint notes are in
+[the refactor record](../pr/modularity/validation.md). Complete conservative
+reservoir integration remains a scientific extension; the current method
+retains prescribed releases and its hydraulic storage cap.
+
+## Source structure
 
 ```text
 src/
@@ -41,9 +46,10 @@ src/
 │   └── reservoirs/
 │       ├── reservoirs.f90          # Reservoir process interface and method selection
 │       ├── prescribed_release.f90  # Prescribed-outflow method
-│       └── water_balance.f90       # Reservoir storage integration
+│       └── water_balance.f90       # Current prescribed-storage constraints
 │
 ├── io/
+│   ├── file_units.f90
 │   ├── configuration_io.f90
 │   ├── static_input_io.f90
 │   ├── meteorological_io.f90
@@ -333,8 +339,7 @@ and coordinator deliberately.
 **A new physical process** adds a domain type module when needed, a scientific
 process module and methods, and an explicit connection in the relevant
 coordinator. Reservoirs follow this pattern now. Their planned role determines
-the boundary, even though today's standalone `reservoirs.f90` only initializes
-a mapping and the operational behavior is embedded in inertial routing.
+the boundary, with release policy and storage constraints now extracted from inertial routing.
 
 Direct method selection is sufficient. No universal process base class,
 string-keyed state dictionary, or event framework is required. Small scalar
@@ -343,9 +348,8 @@ existing memory layouts, and fused land loops. Method selection can happen at
 an appropriate outer boundary; existing ordered reductions and routing
 parallel phases retain their numerical meaning.
 
-The current calculations informing these boundaries are
-[catchment and ET](../../src/hydrology/catchment.f90#L385),
-[the joint soil solve](../../src/hydrology/catchment.f90#L1058),
-[timestep orchestration](../../src/simulation/runner.f90#L251),
-[prescribed reservoir release](../../src/hydrology/river_inertial.f90#L491), and
-[inertial continuity](../../src/hydrology/river_inertial.f90#L687).
+The implementations are [land coordination](../../src/simulation/land_step.f90),
+[the joint soil solve](../../src/hydrology/soil/mgb_soil.f90),
+[timestep orchestration](../../src/simulation/runner.f90),
+[prescribed reservoir release](../../src/hydrology/reservoirs/prescribed_release.f90),
+and [inertial continuity](../../src/hydrology/routing/river_inertial.f90).

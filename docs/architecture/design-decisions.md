@@ -1,91 +1,66 @@
 # Design decisions
 
-This page records durable decisions that shape the current MGB source. It
-explains why the code has its present boundaries and which constraints a
-future design change must address. It covers implemented decisions and their
-rationale.
+## Domain ownership and explicit dependencies
 
-Work-in-progress proposals belong under `.dev/plans/`. When a proposal is
-accepted and implemented, update this page if it changes one of these durable
-decisions.
+`src/types` defines cohesive geometry, parameter, forcing, state, exchange,
+and diagnostic types. The application creates their instances. Scientific
+procedures receive the data relevant to their responsibility. The code has
+one data-definition layer and one owner for each stored value.
 
-## One executable with layered source responsibilities
+Array kinds, shapes, allocation extents, and traversal order retain their
+established numerical meaning. Derived types group existing array descriptors;
+process calls pass them by reference. Small scalar results support pure
+calculations and candidate solutions without allocating in HRU/substep loops.
 
-The project builds one `mgb_model` executable. Source directories have these
-responsibilities:
+## Scientific processes and numerical coordination
 
-| Directory | Responsibility |
-| --- | --- |
-| `simulation` | Process lifecycle, initialization, and timestep execution |
-| `hydrology` | Scientific behavior |
-| `io` | Model file access and serialization |
-| `vars` | Shared model storage |
-| `common` | Utilities independent of model layers |
+Named processes have stable interfaces and named scientific methods. The
+current soil method retains its combined iterative balance because accepted
+fluxes and next storage are numerically coupled. Radiation and interception
+use pure functions; routing uses explicit in-place array updates.
 
-Dependencies point from orchestration toward behavior, I/O, state, and common
-utilities. Hydrology does not call other hydrology modules, scientific modules
-do not perform model I/O, and variable modules do not import project modules.
-The [components and dependencies](components-and-dependencies.md) page defines
-the complete dependency table.
+`land_step` and `river_step` coordinate process interactions. Canopy demand
+and throughfall feed the current soil evaluation. Muskingum retains reach
+ordering and prior/current boundary interpolation; inertial routing retains
+CFL substeps and discharge/continuity phases. These schedules express the
+actual numerical methods instead of imposing one universal integration loop.
 
-`runner` provides the explicit coordination required by this layering. The
-model execution order remains visible in one place, while scientific domains
-retain separate responsibilities.
+Reservoirs form a separate process. The present prescribed-release method
+retains hydraulic storage and its existing cap. Complete reservoir balances
+and operating rules can extend this boundary with owned operation state and
+shared accepted transfer volumes.
 
-## Role-based module storage
+## Runtime contracts and I/O
 
-Shared data remains in the five flat modules under `src/vars`: `attributes`,
-`config`, `forcing`, `parameters`, and `state`. These modules are
-default-public, while each consumer uses an explicit `only:` import list.
+I/O modules own configuration, input, output, hotstart, and log files.
+Namelist adapters preserve published bare keys. Input filenames, record
+order, numeric precision, direct-access record lengths, and hotstart payloads
+retain their established contracts. Method selectors default to the existing
+scientific formulations.
 
-This deliberate intermediate design exposes existing global-state coupling and
-keeps allocation, deallocation, and storage-specific initialization with the
-module that owns the variables. It does not introduce a whole-model object or
-a large derived-type migration.
+Scientific history and diagnostics have separate owners. Raw atmospheric
+precipitation is immutable to scientific consumers; derived throughfall is a
+land/river exchange. Previous real32 discharge is river history even when it
+has the same value as a serialized output record.
 
-New shared values belong to the module matching their lifecycle and meaning. A
-proposal to replace this organization includes a staged migration and
-regression evidence and maintains one state organization during that
-migration.
+## Visibility and dependency checks
 
-## Centralized runtime I/O
+Project imports use `only` lists. All modules have default-private visibility
+and an explicit public API. Process implementations use helpers within their
+process, domain types, and common utilities. Cross-process calls occur in the
+simulation coordinators. The checker rejects circular module dependencies,
+module-level mutable instances, and explicit saved mutable state.
 
-Modules under `src/io` own all model input, output, hotstart, and log files.
-Hydrology reads and updates model variables but does not open, close, or
-serialize model files.
+## Build and numerical evidence
 
-This boundary keeps file layouts out of scientific kernels and gives each
-runtime file a clear owner. I/O modules depend on shared variables and common
-utilities; hydrology modules remain outside that dependency direction.
+CMake builds a reusable object target and the `mgb_model` executable. Both
+receive their compiler settings; the final executable retains OpenMP and Intel
+MKL/IPO link options. Scientific contract tests link the same objects used by
+the application. Supported environments remain those documented in the
+[build guide](../development/build.md).
 
-## Established runtime data contracts
-
-Input filenames, namelist keys, record order, numeric precision, and binary
-layouts are runtime interfaces. Direct-access record lengths are derived with
-`INQUIRE(IOLENGTH=...)`.
-
-Portability work preserves the established physical records. An intentional
-format migration requires prior agreement and documentation. Historical names
-are not automatically accepted as aliases. The [I/O reference](io-reference.md)
-is the authoritative inventory of current files and records.
-
-## Explicit coupling and public APIs
-
-Every project-module import uses an `only:` list. Behavioral, common, I/O, and
-runner modules use default `private` visibility and explicitly name their
-public API; the shared variable modules are the documented exception.
-
-These rules make dependencies reviewable while the code still uses shared
-module storage. The architecture checker enforces the directory, visibility,
-import, and dependency rules during incremental modernization.
-
-## CMake and regression tests as the shared baseline
-
-CMake is the canonical build definition and OpenMP is required. Support claims
-are limited to environments that the project has actually validated; the
-[setup and build guide](../development/build.md) records that set.
-
-The Magdalena inertial and Muskingum-Cunge cases exercise both routing paths.
-They are a regression baseline; passing them does not establish correctness for
-every scientific behavior. Focused coverage complements this baseline, while
-tolerances and expected outputs remain reviewed project data.
+The Magdalena cases cover both routing paths. Focused tests cover accepted
+soil/canopy balances, ET memory isolation, and prescribed reservoir boundaries.
+Paired executable comparisons distinguish structural changes from existing
+cross-compiler differences. The cases leave reservoir-enabled basin runs,
+pseudo-2D behavior, and complete restart equivalence outside their coverage.

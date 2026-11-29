@@ -28,8 +28,8 @@ For each meteorological timestep, MGB follows this order:
 7. One output value per catchment is stored for each enabled output stream.
 8. The calendar and Julian date advance.
 
-The order is part of the numerical behavior. In particular, the `catchment`
-module calculates evapotranspiration for each HRU before updating that HRU's
+The order is part of the numerical behavior. In particular, the `land_step`
+coordinator calculates evapotranspiration for each HRU before updating that HRU's
 soil storage and generated flow. The current timestep forcing is used by this
 vertical balance before lateral inflow is handed to routing.
 

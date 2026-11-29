@@ -15,8 +15,8 @@ For values that remain in shared modules, see the
 ## Catchment equations
 
 Selected names from the legacy energy-balance equations now appear as local
-arguments or temporaries in `calculate_et_demand` and
-`calculate_net_radiation`. Their scientific meaning is documented in
+arguments or temporaries in `prepare_evapotranspiration` and
+`compute_net_radiation`. Their scientific meaning is documented in
 [Energy balance and evapotranspiration](../model/energy-balance.md).
 
 | Legacy identifier | Current local name or input | Meaning and units |
@@ -56,7 +56,7 @@ arguments or temporaries in `calculate_et_demand` and
 | Legacy identifier | Current local value | Meaning and migration note |
 | --- | --- | --- |
 | `dtfloodmax` | `dt_max` | Upper bound for the selected routing timestep, set to the model timestep in seconds |
-| `dtflood` | `dt_cfl` in <br> `calculate_inertial_timestep`; <br> `dt_route` in <br> `route_inertial_flow` | Catchment CFL candidate and selected inertial substep, respectively; seconds |
+| `dtflood` | `dt_cfl` in <br> `calculate_inertial_timestep`; <br> `dt_route` in <br> `advance_river_system` | Catchment CFL candidate and selected inertial substep, respectively; seconds |
 | `dtflood0` | `dt_remaining` | Model-timestep duration used as the routing-loop boundary, seconds |
 | `tflood` | `dt_elapsed` | Elapsed routing time within the current model timestep, seconds |
 | `hmaxfl` | `h_max` | Current catchment flow depth used by the CFL condition, floored at 0.001 m |
@@ -75,5 +75,5 @@ arguments or temporaries in `calculate_et_demand` and
 | `HRX` | — | Declared in the legacy `VARS_INERC` module but never referenced by legacy routines; no current successor |
 
 Other legacy calculation temporaries, including `WX`, `BX`, `SDECL`, `XLADO`,
-and loop counters, are local to `catchment`, `river_muskingum`, or
+and loop counters, are local to land-process modules, `river_muskingum`, or
 `river_inertial`, or have been removed when unused.

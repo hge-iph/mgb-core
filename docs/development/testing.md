@@ -307,3 +307,22 @@ and comparison statistics. The archive is verified locally before publication,
 and both routing regressions use a fresh published download before fixture
 files leave Git tracking. Baseline generation is an explicit maintenance step;
 ordinary tests consume the pinned data.
+
+## Scientific process contracts
+
+`process_contracts` checks soil balance and bounds for wet, dry, saturated, and
+subdaily inputs; interception balance and energy sharing; and independent ET
+resistance memory. `reservoir_contracts` checks disabled and inactive mapped
+reservoirs, missing and zero targets, interpolation over the current interval,
+and activation of the existing storage cap. `river_coupling_contracts` exercises the actual river coordinator over multiple
+CFL intervals with defined discharge history, current lateral flow, a prescribed
+release, and the existing storage cap. These executables link the same
+scientific objects as `mgb_model`.
+
+```bash
+ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts"
+```
+
+Reservoir boundary tests use defined discharge history. The Magdalena fixtures
+keep reservoirs and hotstarts disabled; they do not establish reservoir startup
+or uninterrupted/restarted equivalence.
