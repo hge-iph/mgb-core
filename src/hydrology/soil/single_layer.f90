@@ -7,7 +7,7 @@ module soil_single_layer
 
 contains
 
-    function solve_single_layer( &
+    pure function solve_single_layer( &
         & initial_water, &
         & coefficients, &
         & inputs) result(solution)
@@ -35,6 +35,7 @@ contains
         real(real64) :: w_prev
         real(real64) :: p_eff
 
+        solution%dry_fallback = .false.
         w = initial_water
         et_soil = inputs%et_demand
         cap = coefficients%max_capillary_flux
@@ -116,7 +117,7 @@ contains
         p_eff = inputs%throughfall
 
         !Calculates infiltration from floodplain (Inertial module only)
-        if (inputs%routing_method == 0) then
+        if (.not. inputs%floodplain_coupling) then
             d_infil = 0.0
             !Inertial module is disabled
         else
@@ -199,7 +200,7 @@ contains
 
                 ! surface water is zero but water balance didnt close
                 ! nothing to do anymore.
-                write (*, *) 'Soil went dry'
+                solution%dry_fallback = .true.
                 w = 0.001
                 exit
             else

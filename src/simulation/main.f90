@@ -8,8 +8,10 @@ program mgb_model
     use log_io, only: &
         & close_model_log, &
         & open_model_log
+    use initialization, only: &
+        & allocate_domains, &
+        & prepare_simulation
     use runner, only: &
-        & prepare_simulation, &
         & run_simulation
 
     use configuration_types, only: &
@@ -130,84 +132,25 @@ program mgb_model
 
     write (*, *) 'Allocating variables...'
     write (io_unit_log, *) 'Allocating variables...'
-    call allocate_io_settings( &
+    call allocate_domains( &
+        & settings, &
         & io, &
-        & settings%timestep_count)
-
-    call allocate_catchment_geometry( &
         & basin, &
-        & basin%catchment_count, &
-        & basin%hru_count, &
-        & basin%subbasin_count)
-
-    call allocate_river_geometry( &
         & channels, &
-        & basin%catchment_count)
-
-    call allocate_atmospheric_forcing( &
         & weather, &
-        & basin%catchment_count)
-
-    call allocate_soil_parameters( &
         & soil_coefficients, &
-        & basin%hru_count, &
-        & basin%subbasin_count)
-
-    call allocate_vegetation_parameters( &
         & vegetation, &
-        & basin%climate_region_count, &
-        & basin%hru_count)
-
-    call allocate_catchment_parameters( &
         & catchment_coefficients, &
-        & basin%catchment_count, &
-        & basin%subbasin_count)
-
-    call allocate_soil_state( &
         & soil_storage, &
-        & basin%catchment_count, &
-        & basin%hru_count)
-
-    call allocate_canopy_state( &
         & canopy, &
-        & basin%catchment_count, &
-        & basin%hru_count)
-
-    call allocate_catchment_state( &
         & stores, &
-        & basin%catchment_count)
-
-    call allocate_river_parameters( &
         & river_coefficients, &
-        & basin%catchment_count)
-
-    call allocate_river_boundaries( &
         & boundaries, &
-        & basin%catchment_count, &
-        & boundaries%substitution_count, &
-        & settings%timestep_count)
-
-    call allocate_land_river_exchange( &
         & exchange, &
-        & basin%catchment_count)
-
-    call allocate_river_state( &
         & hydraulics, &
-        & basin%catchment_count)
-
-    call allocate_reservoir_data( &
         & reservoir_inputs, &
-        & basin%catchment_count)
-
-    call allocate_water_diagnostics( &
         & diagnostics, &
-        & basin%catchment_count, &
-        & basin%hru_count)
-
-    call allocate_output_buffers( &
-        & outputs, &
-        & basin%catchment_count)
-
+        & outputs)
     call prepare_simulation( &
         & settings, &
         & io, &

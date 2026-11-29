@@ -24,8 +24,10 @@ set(MGB_COMMON_SOURCES
 )
 
 set(MGB_SIMULATION_SOURCES
-    src/simulation/land_step.f90
-    src/simulation/river_step.f90
+    src/simulation/initialization.f90
+    src/coupling/coupled_step.f90
+    src/coupling/land_step.f90
+    src/coupling/river_step.f90
     src/simulation/runner.f90
 )
 

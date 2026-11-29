@@ -43,8 +43,6 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics)
-        use date_time, only: &
-            & format_date_string
 
         use configuration_types, only: &
             & simulation_clock, &
@@ -266,8 +264,7 @@ contains
         & exchange, &
         & hydraulics)
         use date_time, only: &
-            & convert_julian_day_to_calendar, &
-            & format_date_string
+            & convert_julian_day_to_calendar
 
         use configuration_types, only: &
             & simulation_clock, &
@@ -489,5 +486,22 @@ contains
 
         return
     end
+
+    function format_date_string( &
+        & year, &
+        & month, &
+        & day, &
+        & hour) result(date_text)
+        implicit none
+
+        integer(int32), intent(in) :: year
+        integer(int32), intent(in) :: month
+        integer(int32), intent(in) :: day
+        integer(int32), intent(in) :: hour
+        character(10) :: date_text
+
+        write (date_text, "(I4,I2.2,I2.2,I2.2)") year, month, day, hour
+
+    end function format_date_string
 
 end module hotstart_io

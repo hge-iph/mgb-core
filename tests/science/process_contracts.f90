@@ -40,7 +40,7 @@ program process_contracts
 
     coefficients = soil_hru_parameters(200._real64, 0.2_real64, 4._real64, 1._real64, &
         & 0.5_real64, 0._real64, 0.1_real64, 0._real64)
-    inputs = soil_inputs(5._real64, 2._real64, 0._real64, 10._real64, 86400._real32, 0)
+    inputs = soil_inputs(5._real64, 2._real64, 0._real64, 10._real64, 86400._real32, .false.)
     do scenario = 1, 4
         select case (scenario)
         case (1)

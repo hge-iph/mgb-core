@@ -31,14 +31,17 @@ CLASSIFICATION = {
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
-    "file_units": "io", "runner": "runner", "land_step": "runner",
-    "river_step": "runner", "routing": "hydrology",
+    "file_units": "io", "runner": "runner", "land_step": "coupling",
+    "river_step": "coupling", "routing": "hydrology",
     "prescribed_release": "hydrology", "water_balance": "hydrology",
 }
 
+PUBLIC_PROCESSES = {"surface_energy_radiation", "surface_energy_evapotranspiration", "canopy_interception",
+                    "soil_water_balance", "catchment_runoff_routing", "river_channel_routing", "reservoir_operation"}
+
 EXPECTED_PATHS = {
     "common": "common/", "types": "types/", "hydrology": "hydrology/", "io": "io/",
-    "runner": "simulation/",
+    "runner": "simulation/", "coupling": "coupling/",
 }
 
 
@@ -110,7 +113,7 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
     dependency_category = categories[dependency]
     if consumer == "application":
         return dependency_category == "types" or dependency in {
-            "configuration_io", "log_io", "file_units", "runner",
+            "configuration_io", "log_io", "file_units", "runner", "initialization",
         }
     category = categories[consumer]
     if category == "common":
@@ -123,6 +126,10 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
         )
     if category == "io":
         return dependency_category in {"types", "common"} or dependency == "file_units"
+    if category in {"coupling", "runner"} and dependency_category == "hydrology":
+        return dependency in PUBLIC_PROCESSES
+    if category == "coupling":
+        return dependency_category in {"types", "common", "coupling"}
     return category == "runner"
 
 

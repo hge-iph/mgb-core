@@ -105,8 +105,6 @@ contains
         & diagnostics, &
         & outputs, &
         & et_memory)
-        use date_time, only: &
-            & calculate_integer_julian_day
 
         use configuration_types, only: &
             & run_settings, &
@@ -157,7 +155,7 @@ contains
         implicit none
 
         type(run_settings), intent(in) :: settings
-        type(simulation_clock), intent(inout) :: clock
+        type(simulation_clock), intent(in) :: clock
         type(catchment_geometry), intent(in) :: basin
         type(meteorological_options), intent(in) :: weather_options
         type(atmospheric_forcing), intent(in) :: weather
@@ -294,8 +292,7 @@ contains
         real(real64), parameter :: rho_w = 1000.0
 
         ! Gets day of the year (day_of_year) for computing radiation
-        clock%day_of_year = calculate_integer_julian_day(clock%year, clock%month, clock%day) - &
-            & calculate_integer_julian_day(clock%year, 1, 1) + 1
+
 
         ! Initialize variables accumulated across HRUs.
         diagnostics%total_water_storage = 0.0
@@ -399,8 +396,9 @@ contains
                 if (wm .gt. 0.001) then
                     soil_parameters_hru = soil_hru_parameters(wm, b, k_int, k_bas, lambda, cap, wc, k_inf)
                     soil_input = soil_inputs(p, et_soil, a_flood, area_catch, settings%model_timestep, &
-                        & river_coefficients%routing_method(i_catch))
+                        & river_coefficients%routing_method(i_catch) /= 0)
                     soil_result = solve_soil(settings%soil_method, w, soil_parameters_hru, soil_input)
+                    if (soil_result%dry_fallback) write (*, *) 'Soil went dry'
                     w = soil_result%water
                     et_soil = soil_result%fluxes%actual_et
                     d_sup = soil_result%fluxes%surface_runoff

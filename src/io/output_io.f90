@@ -1,8 +1,9 @@
 module output_io
 
-    use, intrinsic :: iso_fortran_env, only: int32
+    use, intrinsic :: iso_fortran_env, only: int32, real32
     implicit none
     private
+    public :: pack_model_outputs
     public :: open_model_outputs, write_model_outputs, close_model_outputs
 
 contains
@@ -352,4 +353,46 @@ contains
 
     end subroutine manage_output_files
 
+    subroutine pack_model_outputs( &
+        & basin, &
+        & channels, &
+        & river_coefficients, &
+        & exchange, &
+        & hydraulics, &
+        & diagnostics, &
+        & outputs)
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & river_parameters, &
+            & land_river_exchange, &
+            & river_state
+        use diagnostics_types, only: &
+            & water_diagnostics, &
+            & output_buffers
+
+        type(catchment_geometry), intent(inout) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(river_parameters), intent(in) :: river_coefficients
+        type(land_river_exchange), intent(inout) :: exchange
+        type(river_state), intent(inout) :: hydraulics
+        type(water_diagnostics), intent(inout) :: diagnostics
+        type(output_buffers), intent(inout) :: outputs
+        integer(int32) :: i_catch
+        real(real32) :: river_stage
+
+        do i_catch = 1, basin%catchment_count
+            outputs%q_river_output(i_catch) = hydraulics%previous_outer_discharge(i_catch)
+            outputs%water_surface_elevation_output(i_catch) = real(hydraulics%water_surface_elevation(i_catch), real32)
+            outputs%total_water_storage_output(i_catch) = real(diagnostics%total_water_storage(i_catch), real32)
+            outputs%flooded_area_output(i_catch) = real(hydraulics%current_flooded_area(i_catch), real32)
+            outputs%catchment_q_output(i_catch) = real(exchange%catchment_q_current(i_catch), real32)
+            river_stage = real(hydraulics%water_surface_elevation(i_catch) - real(river_coefficients%stage_table(1, i_catch), &
+                & real32), real32)
+            outputs%hand_output(i_catch) = river_stage - real(channels%bankfull_depth(i_catch), real32)
+            outputs%potential_open_water_et_output(i_catch) = real(exchange%potential_open_water_et(i_catch), real32)
+        end do
+
+    end subroutine pack_model_outputs
 end module output_io

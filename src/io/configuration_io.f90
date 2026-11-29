@@ -17,8 +17,7 @@ contains
         & reservoir_inputs)
         use date_time, only: &
             & calculate_julian_day, &
-            & calculate_timestep_count, &
-            & parse_date_string
+            & calculate_timestep_count
 
         use configuration_types, only: &
             & run_settings, &
@@ -261,5 +260,31 @@ contains
 
         return
     end
+
+    subroutine parse_date_string( &
+        & date_str, &
+        & year, &
+        & month, &
+        & day, &
+        & hour, &
+        & minute)
+
+        implicit none
+        character(len=40), intent(in) :: date_str
+        integer(int32), intent(out) :: year
+        integer(int32), intent(out) :: month
+        integer(int32), intent(out) :: day
+        integer(int32), intent(out) :: hour
+        integer(int32), intent(out) :: minute
+
+        ! Read date in format "YYYY-MM-DD HH:mm"
+        read (date_str, '(I4,1X,I2,1X,I2,1X,I2,1X,I2)') year, month, day, hour, minute
+
+        if (hour > 23) error stop 'Hour cannot be larger than 23.'
+        if (hour < 0) error stop 'Hour cannot be negative.'
+        if (month < 1 .or. day < 1 .or. year < 1) error stop 'Calendar date cannot be negative.'
+        if (month > 12 .or. day > 31) error stop 'Calendar date is not allowed.'
+
+    end subroutine
 
 end module configuration_io

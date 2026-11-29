@@ -146,7 +146,7 @@ module land_types
         real(real64) :: flooded_area
         real(real64) :: catchment_area
         real(real32) :: timestep
-        integer(int32) :: routing_method
+        logical :: floodplain_coupling
     end type soil_inputs
 
     type :: soil_fluxes
@@ -159,6 +159,7 @@ module land_types
     end type soil_fluxes
 
     type :: soil_solution
+        logical :: dry_fallback
         real(real64) :: water
         type(soil_fluxes) :: fluxes
     end type soil_solution
