@@ -9,15 +9,15 @@ private helper or a procedure-local section.
 
 | Legacy routine | Current implementation | Responsibility and disposition |
 | --- | --- | --- |
-| `ALLOCA_VARS` | Per-type `allocate_*` routines under `types/`; allocatable components finalize with their owners | Allocate and release shared namespaces<br><br>Split by data owner |
-| `ALLOCA_VARSINERC` | Per-type `allocate_*` routines under `types/`; allocatable components finalize with their owners | Allocate and release inertial-routing data<br><br>Split by data owner |
-| `CELULA` | *Routines:*<br>`advance_land`<br><br>*Modules:*<br>`coupling/land_step.f90` | HRU water balance and catchment aggregation<br><br>Consolidated |
-| `CondInic` | *Routines:*<br>`initialize_catchment`<br><br>*Modules:*<br>`coupling/land_step.f90` | Initialize soil and terrestrial storages<br><br>Renamed and consolidated |
+| `ALLOCA_VARS` | Per-type `allocate_*` routines under `common/types/`; allocatable components finalize with their owners | Allocate and release shared namespaces<br><br>Split by data owner |
+| `ALLOCA_VARSINERC` | Per-type `allocate_*` routines under `common/types/`; allocatable components finalize with their owners | Allocate and release inertial-routing data<br><br>Split by data owner |
+| `CELULA` | *Routines:*<br>`advance_land`<br><br>*Modules:*<br>`simulation/steps/land_step.f90` | HRU water balance and catchment aggregation<br><br>Consolidated |
+| `CondInic` | *Routines:*<br>`initialize_catchment`<br><br>*Modules:*<br>`simulation/steps/land_step.f90` | Initialize soil and terrestrial storages<br><br>Renamed and consolidated |
 | `EVAPO` | *Routines:*<br>`prepare_evapotranspiration`<br>`compute_net_radiation`<br><br>*Modules:*<br>`hydrology/surface_energy/evapotranspiration.f90`<br>`hydrology/surface_energy/surface_radiation_balance.f90`<br>`hydrology/canopy/storage_capacity.f90` | Energy balance and evapotranspiration<br><br>Separated ET and radiation processes |
 | `FINT` | *Routines:*<br>`linear_interpolate`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Linear interpolation<br><br>Renamed |
 | `flood_continuity` | *Routines:*<br>`update_inertial_continuity`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Update inertial water continuity<br><br>Renamed |
 | `flood_discharge` | *Routines:*<br>`calculate_inertial_discharge`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Calculate inertial discharge<br><br>Renamed |
-| `flood_inercial` | *Routines:*<br>`advance_river_system`<br><br>*Modules:*<br>`coupling/river_step.f90` | Coordinate a local-inertial routing step<br><br>Renamed and consolidated |
+| `flood_inercial` | *Routines:*<br>`advance_river_system`<br><br>*Modules:*<br>`simulation/steps/river_step.f90` | Coordinate a local-inertial routing step<br><br>Renamed and consolidated |
 | `flood_ini` | *Routines:*<br>`initialize_inertial_routing`<br>`prepare_inertial_routing`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Initialize inertial state and prepare routing inputs<br><br>Split by lifecycle phase |
 | `flood_readFP` | *Routines:*<br>`read_floodplain_binary_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read binary floodplain tables<br><br>Renamed and moved |
 | `flood_READHOT` | *Routines:*<br>`read_hotstart`<br><br>*Modules:*<br>`io/hotstart_io.f90` | Restore model state<br><br>Renamed and moved |

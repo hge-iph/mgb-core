@@ -10,7 +10,7 @@ the pinned dependency in `requirements-dev.txt`.
 - Modules, routines, variables, and source files use descriptive
   `lower_snake_case` names.
 - State and data names are nouns; routine names use leading verbs.
-- Domain types under `src/types` own parameters, state, forcing, and exchanges.
+- Domain types under `src/common/types` own parameters, state, forcing, and exchanges.
   The application creates instances and passes explicit arguments to consumers.
 - Collection sizes carry `_count`, and general lookup indices carry `_index`.
   Equation kernels use role-qualified local indices such as `i_catch`,

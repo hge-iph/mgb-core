@@ -218,8 +218,8 @@ contains
             & calculate_integer_julian_day, &
             & calculate_julian_day, &
             & convert_julian_day_to_calendar
-        use coupled_step, only: &
-            & advance_coupled_step
+        use advance, only: &
+            & advance_one_step
         use hotstart_io, only: &
             & write_hotstart
         use meteorological_io, only: &
@@ -345,7 +345,7 @@ contains
             ! Read rainfall and other met variables
 
             ! Perform vertical water balance
-            call advance_coupled_step( &
+            call advance_one_step( &
                 & settings, &
                 & clock, &
                 & basin, &

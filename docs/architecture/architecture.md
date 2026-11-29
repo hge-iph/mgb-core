@@ -9,8 +9,8 @@ arguments; type modules contain definitions and allocation routines.
 src/
   common/
     date_time.f90
-  coupling/
-    coupled_step.f90, land_step.f90, river_step.f90
+  common/types/
+    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, reservoir.f90, river.f90
   hydrology/canopy/
     interception.f90, storage_capacity.f90
   hydrology/catchment/
@@ -27,8 +27,8 @@ src/
     configuration_io.f90, file_units.f90, hotstart_io.f90, log_io.f90, meteorological_io.f90, output_io.f90, reservoir_io.f90, static_input_io.f90
   simulation/
     initialization.f90, main.f90, runner.f90
-  types/
-    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, reservoir.f90, river.f90
+  simulation/steps/
+    advance.f90, land_step.f90, river_step.f90
 ```
 
 ## From a basin to a simulation
@@ -56,36 +56,29 @@ hydraulic state into the following land evaluation. The
 
 | Question | Source entry point |
 | --- | --- |
-| Who owns a value and how is it indexed? | `types/`: definitions, array shapes and allocation |
+| Who owns a value and how is it indexed? | `common/types/`: definitions, array shapes and allocation |
 | Which equation computes a quantity? | `hydrology/`: process interfaces and named methods |
 | When does a process run and which values does it see? | `simulation/`: lifecycle and land/river coordinators |
 | How does a value enter or leave a run? | `io/`: configuration, input, output and restart formats |
 
-`common/` supplies calendar arithmetic. It holds
-neither scientific storage nor simulation scheduling.
-
-## Dependency direction
+## Simulation call graph
 
 ```mermaid
 flowchart TD
-    A["main<br/>application and owned instances"] --> B["runner<br/>lifecycle and outer timestep"]
-    B --> K["coupled_step"]
-    K --> L["land_step"]
-    K --> R["river_step"]
-    B --> I["I/O modules"]
-    L --> LP["radiation · interception · ET<br/>soil · catchment_routing"]
-    R --> RP["routing · reservoirs"]
-    LP --> T["types<br/>definitions and allocation"]
-    RP --> T
-    I --> T
-    LP --> U["common utilities"]
-    RP --> U
-    I --> U
+    M[main] --> N[initialization]
+    M --> R[run_simulation]
+    R --> IO["Forcing, output and checkpoints"]
+    R --> S[advance_one_step]
+    S --> L[advance_land]
+    S --> H[advance_river_system]
+    L --> LP["Surface energy, canopy, soil and catchment"]
+    H --> HP["River and reservoir"]
 ```
 
-Arrows show dependency direction, rather than water movement. The diagram
-collects runtime dependencies into architectural groups; initialization owns scientific preparation. Individual
-procedures also import the type definitions used by their argument lists.
+The runner schedules the whole run. Each call to `advance_one_step` evaluates land,
+advances the river over the same interval, and records discharge history. Hydraulic
+substeps belong to `river_step`. These modules share domain definitions from
+`common/types/` and use `common/date_time.f90` for calendar arithmetic where needed.
 
 Cross-process calls belong to the simulation coordinators. The ET, soil,
 routing, and reservoir facades own their method imports. New methods share
@@ -93,7 +86,7 @@ physical input/output meanings and can introduce their own coefficients and
 state within their process. New physical processes receive an explicit
 connection in the appropriate coordinator.
 
-`types/` is the sole data-definition layer. State has one owner, and array
+`common/types/` is the sole data-definition layer. State has one owner, and array
 kinds and dimensions retain their established numerical meaning. Forcing is
 separate from derived land/river exchanges. Scientific history is separate
 from serialization buffers.

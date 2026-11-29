@@ -7,19 +7,19 @@ through explicit `intent(inout)` arguments.
 
 ## Domain types
 
-Modules under `src/types` have default-private visibility and expose named
+Modules under `src/common/types` have default-private visibility and expose named
 types, constants, and allocation procedures. Their public names end in
 `_types`; their source filenames describe the domain.
 
 | Source | Types and responsibility |
 | --- | --- |
-| `types/configuration.f90` | Run settings, I/O settings, simulation clock, and fixed capacities |
-| `types/geometry.f90` | Catchment/HRU geometry and classifications; river, floodplain, and face geometry |
-| `types/meteorology.f90` | Meteorological options, current forcing, climatology, and previous temperature |
-| `types/land.f90` | Soil and vegetation coefficients, soil/canopy and catchment stores, ET memory, scalar process inputs and solutions |
-| `types/river.f90` | Prepared routing data, hydraulic state and history, external river boundaries, land/river exchanges, and reservoir boundary constraints |
-| `types/reservoir.f90` | Reservoir mapping, prescribed series, method selection, and prepared active reservoir indices |
-| `types/diagnostics.f90` | Scientific diagnostics and real32 serialization buffers |
+| `common/types/configuration.f90` | Run settings, I/O settings, simulation clock, and fixed capacities |
+| `common/types/geometry.f90` | Catchment/HRU geometry and classifications; river, floodplain, and face geometry |
+| `common/types/meteorology.f90` | Meteorological options, current forcing, climatology, and previous temperature |
+| `common/types/land.f90` | Soil and vegetation coefficients, soil/canopy and catchment stores, ET memory, scalar process inputs and solutions |
+| `common/types/river.f90` | Prepared routing data, hydraulic state and history, external river boundaries, land/river exchanges, and reservoir boundary constraints |
+| `common/types/reservoir.f90` | Reservoir mapping, prescribed series, method selection, and prepared active reservoir indices |
+| `common/types/diagnostics.f90` | Scientific diagnostics and real32 serialization buffers |
 
 Soil parameter arrays retain `(subbasin, HRU)` dimensions and real32 values;
 soil storage retains `(catchment, HRU)` dimensions and real64 values. Vegetation
@@ -63,7 +63,7 @@ flowchart TD
 | `atmospheric_forcing` | Meteorological I/O refreshes current values; runner preserves previous temperature before the read |
 | `soil_state`, `canopy_state`, `catchment_state` | Initialization/hotstart establish stores; `land_step` commits HRU solutions and catchment routing updates |
 | `evapotranspiration_memory` | `land_step` commits the next resistance factor after each ET preparation |
-| `river_state` | Routing updates hydraulic arrays in place; coupled_step records real32 outer-step discharge history |
+| `river_state` | Routing updates hydraulic arrays in place; advance records real32 outer-step discharge history |
 | `land_river_exchange` | Land produces component flows and sinks; river coordination manages the lateral-flow history |
 | `river_boundaries`, `reservoir_data` | I/O/setup load series and maps; reservoir calculations refresh boundary masks and values |
 | `water_diagnostics`, `output_buffers` | Coordinators and routing accumulate diagnostics; output I/O serializes buffers |
@@ -152,7 +152,7 @@ I/O reads and serializes explicit objects and owns runtime files. Namelist
 adapters retain existing bare keys while transferring values into domain
 objects. Scientific routines receive no paths or file-unit state.
 
-`main` owns the instances. `initialization` allocates and prepares them. The runner schedules forcing, physical intervals, checkpoints and output. Within each interval, `coupled_step` calls land and river and records discharge history.
+`main` owns the instances. `initialization` allocates and prepares them. The runner schedules forcing, physical intervals, checkpoints and output. Within each interval, `advance` calls land and river and records discharge history.
 
 ## I/O module inventory
 
@@ -187,20 +187,16 @@ through coordinators. Type modules depend only on other type modules.
 ### Allowed module dependencies
 
 ```mermaid
-flowchart LR
-    S["Simulation coordinators"] --> P["Process interfaces"]
-    P --> M["Methods and helpers<br/>within that process"]
-    S --> I["I/O"]
-    S --> T["Types"]
-    P --> T
-    M --> T
-    I --> T
-    T --> T2["Other type modules"]
-    S --> C["Common"]
-    P --> C
-    M --> C
-    I --> C
+flowchart TD
+    R[Simulation lifecycle] --> I[I/O]
+    R --> S[Simulation steps]
+    S --> P[Public processes]
+    P --> M[Scientific methods]
 ```
+
+Shared domain definitions live under `common/types/`. Type modules can import
+other type modules. Physical steps receive explicit data and call public
+processes. File access belongs to the simulation lifecycle and I/O modules.
 
 A soil method obtains ET demand from its arguments; it does not import the ET
 implementation. Reservoir methods expose boundaries consumed by routing;

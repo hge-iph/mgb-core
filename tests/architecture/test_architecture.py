@@ -38,7 +38,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_all_type_modules_are_accepted(self) -> None:
         for name in ("configuration_types", "geometry_types", "meteorology_types", "land_types", "river_types", "reservoir_types", "diagnostics_types"):
-            self.write(f"types/{name.removesuffix('_types')}.f90", self.type_module(name))
+            self.write(f"common/types/{name.removesuffix('_types')}.f90", self.type_module(name))
         self.assertEqual([], check_tree(self.src))
 
     def test_all_hydrology_modules_are_accepted(self) -> None:
@@ -47,7 +47,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_continued_use_only_is_accepted(self) -> None:
-        self.write("types/land.f90", self.type_module("land_types"))
+        self.write("common/types/land.f90", self.type_module("land_types"))
         body = "use land_types, only: &\n  value\n"
         self.write("io/configuration_io.f90", self.behavior_module("configuration_io", body))
         self.assertEqual([], check_tree(self.src))
@@ -58,7 +58,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_hydrology_may_use_types(self) -> None:
-        self.write("types/river.f90", self.type_module("river_types"))
+        self.write("common/types/river.f90", self.type_module("river_types"))
         body = "use river_types, only: value\n"
         self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
         self.assertEqual([], check_tree(self.src))
@@ -71,7 +71,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_application_approved_dependencies_are_accepted(self) -> None:
         for name in ("configuration_types", "geometry_types", "meteorology_types", "land_types", "river_types", "reservoir_types", "diagnostics_types"):
-            self.write(f"types/{name.removesuffix('_types')}.f90", self.type_module(name))
+            self.write(f"common/types/{name.removesuffix('_types')}.f90", self.type_module(name))
         self.write("io/configuration_io.f90", self.behavior_module("configuration_io"))
         self.write("io/log_io.f90", self.behavior_module("log_io"))
         self.write("simulation/runner.f90", self.behavior_module("runner"))
@@ -118,23 +118,23 @@ class ArchitectureCheckerTests(unittest.TestCase):
     def test_types_may_not_depend_on_project_modules(self) -> None:
         self.write("common/date_time.f90", self.behavior_module("date_time"))
         body = "use date_time, only: value\ninteger :: stored_value"
-        self.write("types/land.f90", self.type_module("land_types", body))
+        self.write("common/types/land.f90", self.type_module("land_types", body))
         self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
 
     def test_unrestricted_project_use_is_rejected(self) -> None:
-        self.write("types/land.f90", self.type_module("land_types"))
+        self.write("common/types/land.f90", self.type_module("land_types"))
         body = self.behavior_module("configuration_io", "use land_types\n")
         self.write("io/configuration_io.f90", body)
         self.assertTrue(any("requires an only list" in error for error in check_tree(self.src)))
 
     def test_type_module_requires_default_private(self) -> None:
         text = self.type_module("land_types").replace("private\n", "")
-        self.write("types/land.f90", text)
+        self.write("common/types/land.f90", text)
         self.assertTrue(any("default private" in error for error in check_tree(self.src)))
 
     def test_type_module_defines_derived_type(self) -> None:
         body = "type :: soil_state\ninteger :: water\nend type soil_state"
-        self.write("types/land.f90", self.type_module("land_types", body))
+        self.write("common/types/land.f90", self.type_module("land_types", body))
         self.assertEqual([], check_tree(self.src))
 
     def test_behavior_module_requires_default_private(self) -> None:
@@ -149,7 +149,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_coupling_imports_process_api(self) -> None:
         self.write("hydrology/soil/single_layer.f90", self.behavior_module("soil_single_layer"))
-        self.write("coupling/example.f90", self.behavior_module("example", "use soil_single_layer, only: value"))
+        self.write("simulation/steps/example.f90", self.behavior_module("example", "use soil_single_layer, only: value"))
         self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
 
     def test_method_cannot_call_another_process(self) -> None:
@@ -158,12 +158,12 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
 
     def test_new_process_is_accepted(self) -> None:
-        self.write("types/snow.f90", self.type_module("snow_types"))
+        self.write("common/types/snow.f90", self.type_module("snow_types"))
         self.write("hydrology/snow/snow.f90", self.behavior_module("snow", "use snow_types, only: value"))
         self.assertEqual([], check_tree(self.src))
 
     def test_type_modules_cannot_own_instances(self) -> None:
-        self.write("types/land.f90", self.type_module("land_types", "integer :: global_water"))
+        self.write("common/types/land.f90", self.type_module("land_types", "integer :: global_water"))
         self.assertTrue(any("mutable storage" in error for error in check_tree(self.src)))
 
     def test_saved_procedure_local_is_rejected(self) -> None:
@@ -177,8 +177,8 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertTrue(any("implicit saved state" in error for error in check_tree(self.src)))
 
     def test_module_cycle_is_rejected(self) -> None:
-        self.write("types/land.f90", self.type_module("land_types", "use river_types, only: value"))
-        self.write("types/river.f90", self.type_module("river_types", "use land_types, only: value"))
+        self.write("common/types/land.f90", self.type_module("land_types", "use river_types, only: value"))
+        self.write("common/types/river.f90", self.type_module("river_types", "use land_types, only: value"))
         self.assertTrue(any("circular module dependency" in error for error in check_tree(self.src)))
 
     def test_external_procedure(self) -> None:

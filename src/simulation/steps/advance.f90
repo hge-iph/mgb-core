@@ -1,10 +1,10 @@
-module coupled_step
+module advance
     use, intrinsic :: iso_fortran_env, only: int32, real32
     implicit none
     private
-    public :: advance_coupled_step
+    public :: advance_one_step
 contains
-    subroutine advance_coupled_step( &
+    subroutine advance_one_step( &
         & settings, &
         & clock, &
         & basin, &
@@ -118,5 +118,5 @@ contains
             & i_step)
 
         hydraulics%previous_outer_discharge = real(hydraulics%inertial_q, real32)
-    end subroutine advance_coupled_step
-end module coupled_step
+    end subroutine advance_one_step
+end module advance

@@ -1,7 +1,7 @@
 # Shared-variable mapping
 
 The historical `VARS_MAIN` and `VARS_INERC` globals now have explicit domain
-owners under `src/types`. Each section names its source and owning type;
+owners under `src/common/types`. Each section names its source and owning type;
 component names refer to the type, while application instance names remain
 local. The [components reference](../architecture/components-and-dependencies.md#domain-types)
 describes ownership and [routine-local mapping](routine-locals.md) records
@@ -61,7 +61,7 @@ and dimensions are retained.
 | `FIL_ETURHWAT` | `io_unit_water_hru_et_output` | File-unit constant |
 | `FIL_POTETWAT` | `io_unit_potential_open_water_et_output` | File-unit constant |
 
-## Module constants — `src/types/configuration.f90`
+## Module constants — `src/common/types/configuration.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ and dimensions are retained.
 | `NUMUSK` | `max_muskingum_reach_count` | Maximum Muskingum reach subdivisions; value 150 retained |
 | `g` | `gravity` | Gravitational acceleration, 9.81 m/s² |
 
-## io_settings — `src/types/configuration.f90`
+## io_settings — `src/common/types/configuration.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ and dimensions are retained.
 | `flag_OUT_DSUP` | `io_settings%write_surface_flux` | Forcing or output selection flag |
 | `flag_OUT_FLAREA` | `io_settings%write_flooded_area` | Forcing or output selection flag |
 
-## run_settings — `src/types/configuration.f90`
+## run_settings — `src/common/types/configuration.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ and dimensions are retained.
 | `SUBini` | `run_settings%first_subbasin` | Inclusive simulated subbasin limits |
 | `SUBfim` | `run_settings%last_subbasin` | Inclusive simulated subbasin limits |
 
-## simulation_clock — `src/types/configuration.f90`
+## simulation_clock — `src/common/types/configuration.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ and dimensions are retained.
 | `iminute` | `simulation_clock%minute` | Current calendar fields |
 | `jday` | `simulation_clock%julian_day` | Current Julian date |
 
-## output_buffers — `src/types/diagnostics.f90`
+## output_buffers — `src/common/types/diagnostics.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -153,7 +153,7 @@ and dimensions are retained.
 | `SURFWAT(:)` | `output_buffers%surface_water_output(:)` | Surface-water depth and catchment discharge output buffers |
 | `QCELTUDO(:)` | `output_buffers%catchment_q_output(:)` | Surface-water depth and catchment discharge output buffers |
 
-## water_diagnostics — `src/types/diagnostics.f90`
+## water_diagnostics — `src/common/types/diagnostics.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ and dimensions are retained.
 | `TWS(:)` | `water_diagnostics%grace_total_water_storage(:)` | Legacy GRACE comparison storage; current declaration remains allocated and initialized, with no active calculation call site |
 | `TWS2(:)` | `water_diagnostics%total_water_storage(:)` | Legacy catchment terrestrial-storage accumulator; current total terrestrial storage, mm |
 
-## catchment_geometry — `src/types/geometry.f90`
+## catchment_geometry — `src/common/types/geometry.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ and dimensions are retained.
 | `KCB(:)` | `catchment_geometry%catchments_per_subbasin(:)` | Catchment count by subbasin |
 | `IEXUT(:)` | `catchment_geometry%subbasin_outlet_catchment(:)` | Outlet catchment index for each subbasin |
 
-## river_geometry — `src/types/geometry.f90`
+## river_geometry — `src/common/types/geometry.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -205,13 +205,13 @@ and dimensions are retained.
 | `nFACEY2(:)` | `river_geometry%second_face_elevation(:)` | Face endpoint elevations, m |
 | `nFACEDX(:)` | `river_geometry%face_distance(:)` | Distance between face endpoints, m |
 
-## canopy_state — `src/types/land.f90`
+## canopy_state — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
 | `SI(:,:)` | `canopy_state%interception_storage(:,:)` | Intercepted water storage; `(catchment, HRU)`, mm |
 
-## catchment_parameters — `src/types/land.f90`
+## catchment_parameters — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ and dimensions are retained.
 | `QESP(:)` | `catchment_parameters%specific_baseflow(:)` | Specific baseflow; subbasin vector, m³/s/km² |
 | `TIND(:)` | `catchment_parameters%time_of_concentration(:)` | Catchment time of concentration, seconds |
 
-## catchment_state — `src/types/land.f90`
+## catchment_state — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -229,20 +229,20 @@ and dimensions are retained.
 | `VINT(:)` | `catchment_state%subsurface_storage(:)` | Terrestrial linear-reservoir stores, m³ |
 | `VSUP(:)` | `catchment_state%surface_storage(:)` | Terrestrial linear-reservoir stores, m³ |
 
-## evapotranspiration_inputs — `src/types/land.f90`
+## evapotranspiration_inputs — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
 | `PA(:)` | `evapotranspiration_inputs%air_pressure(:)` | Current and monthly atmospheric pressure, kPa; monthly `(catchment, month)` |
 
-## radiation_inputs — `src/types/land.f90`
+## radiation_inputs — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
 | `UR(:)` | `radiation_inputs%relative_humidity(:)` | Current and monthly relative humidity, percent; monthly `(catchment, month)` |
 | `doy` | `radiation_inputs%day_of_year` | Day of year |
 
-## soil_parameters — `src/types/land.f90`
+## soil_parameters — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -255,14 +255,14 @@ and dimensions are retained.
 | `WC(:,:)` | `soil_parameters%capillary_threshold_fraction(:,:)` | Moisture-threshold fraction; `(subbasin, HRU)`, dimensionless |
 | `KINF(:,:)` | `soil_parameters%floodplain_infiltration_rate(:,:)` | Legacy floodplain infiltration field; `(subbasin, HRU)`, mm/day; inertial calculations apply the current documented cap/replacement rule |
 
-## soil_state — `src/types/land.f90`
+## soil_state — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
 | `W(:,:)` | `soil_state%soil_water_storage(:,:)` | Soil-water storage; `(catchment, HRU)`, mm |
 | `CAF(:,:)` | `soil_state%capillary_flux(:,:)` | Upward capillary flux; `(catchment, HRU)`, mm/timestep |
 
-## vegetation_parameters — `src/types/land.f90`
+## vegetation_parameters — `src/common/types/land.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ and dimensions are retained.
 | `Z(:,:,:)` | `vegetation_parameters%vegetation_height(:,:,:)` | Vegetation height; `(HRU, month, climate region)`, m |
 | `RS(:,:,:)` | `vegetation_parameters%surface_resistance(:,:,:)` | Minimum surface resistance; `(HRU, month, climate region)`, s/m; current reader retains the legacy ×1.5 adjustment |
 
-## atmospheric_forcing — `src/types/meteorology.f90`
+## atmospheric_forcing — `src/common/types/meteorology.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -287,7 +287,7 @@ and dimensions are retained.
 | `XYC(:,:)` | `atmospheric_forcing%climate_station_coordinates(:,:)` | Climate coordinates; `(catchment, coordinate)` |
 | `TONTEM(:)` | `atmospheric_forcing%previous_air_temperature(:)` | Retained prior air temperature, °C |
 
-## meteorological_options — `src/types/meteorology.f90`
+## meteorological_options — `src/common/types/meteorology.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -298,7 +298,7 @@ and dimensions are retained.
 | `flag_IN_WIND` | `meteorological_options%use_wind_timeseries` | Forcing or output selection flag |
 | `flag_IN_PRES` | `meteorological_options%use_pressure_timeseries` | Forcing or output selection flag |
 
-## reservoir_data — `src/types/reservoir.f90`
+## reservoir_data — `src/common/types/reservoir.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -308,7 +308,7 @@ and dimensions are retained.
 | `iTini_Reserv(:)` | `reservoir_data%reservoir_start_timestep(:)` | First simulation timestep for a reservoir series |
 | `Qdefl(:,:)` | `reservoir_data%reservoir_outflow(:,:)` | Reservoir outflow series; `(timestep, reservoir)`, m³/s |
 
-## land_river_exchange — `src/types/river.f90`
+## land_river_exchange — `src/common/types/river.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -320,7 +320,7 @@ and dimensions are retained.
 | `QCEL1(:)` | `land_river_exchange%catchment_q_previous(:)` | Local catchment-generated discharge at previous and current timestep, m³/s |
 | `QCEL2(:)` | `land_river_exchange%catchment_q_current(:)` | Local catchment-generated discharge at previous and current timestep, m³/s |
 
-## river_boundaries — `src/types/river.f90`
+## river_boundaries — `src/common/types/river.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -328,7 +328,7 @@ and dimensions are retained.
 | `ISUBST(:)` | `river_boundaries%substitution_catchment(:)` | Catchment indices associated with substitution records |
 | `QLIDO(:,:)` | `river_boundaries%substituted_q(:,:)` | Substituted discharge; `(substitution series, timestep)`, m³/s |
 
-## river_parameters — `src/types/river.f90`
+## river_parameters — `src/common/types/river.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -343,7 +343,7 @@ and dimensions are retained.
 | `ATAB(:,:)` | `river_parameters%area_table(:,:)` | Area lookup values, km²; `(point, catchment)` |
 | `CELJUS2(:)` | `river_parameters%routing_downstream_catchment(:)` | Downstream routing index used by reservoir/routing support |
 
-## river_state — `src/types/river.f90`
+## river_state — `src/common/types/river.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
@@ -381,7 +381,7 @@ and dimensions are retained.
 | `Q2viz(:)` | `river_state%neighbor_q(:)` | Net neighboring-face discharge by catchment, m³/s |
 | `jtab(:)` | `river_state%stage_table_index(:)` | Current stage-volume lookup index |
 
-## routing_options — `src/types/river.f90`
+## routing_options — `src/common/types/river.f90`
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |

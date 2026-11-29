@@ -31,8 +31,8 @@ CLASSIFICATION = {
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
-    "file_units": "io", "runner": "runner", "land_step": "coupling",
-    "river_step": "coupling", "routing": "hydrology",
+    "file_units": "io", "runner": "runner", "advance": "steps", "land_step": "steps",
+    "river_step": "steps", "routing": "hydrology",
     "prescribed_release": "hydrology", "water_balance": "hydrology",
 }
 
@@ -40,8 +40,8 @@ PUBLIC_PROCESSES = {"surface_energy_radiation", "surface_energy_evapotranspirati
                     "soil_water_balance", "catchment_runoff_routing", "river_channel_routing", "reservoir_operation"}
 
 EXPECTED_PATHS = {
-    "common": "common/", "types": "types/", "hydrology": "hydrology/", "io": "io/",
-    "runner": "simulation/", "coupling": "coupling/",
+    "common": "common/", "types": "common/types/", "hydrology": "hydrology/", "io": "io/",
+    "runner": "simulation/", "steps": "simulation/steps/",
 }
 
 
@@ -127,10 +127,10 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
         )
     if category == "io":
         return dependency_category in {"types", "common"} or dependency == "file_units"
-    if category in {"coupling", "runner"} and dependency_category == "hydrology":
+    if category in {"steps", "runner"} and dependency_category == "hydrology":
         return dependency in PUBLIC_PROCESSES
-    if category == "coupling":
-        return dependency_category in {"types", "common", "coupling"}
+    if category == "steps":
+        return dependency_category in {"types", "common", "steps"}
     return category == "runner"
 
 
@@ -166,7 +166,12 @@ def check_tree(source_root: Path) -> list[str]:
     processes = {}
     for name, path in modules.items():
         parts = path.relative_to(source_root).parts
-        categories[name] = {"simulation": "runner"}.get(parts[0], parts[0])
+        if parts[:2] == ("common", "types"):
+            categories[name] = "types"
+        elif parts[:2] == ("simulation", "steps"):
+            categories[name] = "steps"
+        else:
+            categories[name] = {"simulation": "runner"}.get(parts[0], parts[0])
         processes[name] = parts[1] if len(parts) > 2 else path.stem
     edges: dict[str, set[str]] = {name: set() for name in modules}
     errors: list[str] = []

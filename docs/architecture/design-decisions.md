@@ -2,7 +2,7 @@
 
 ## Domain ownership and explicit dependencies
 
-`src/types` defines cohesive geometry, parameter, forcing, state, exchange,
+`src/common/types` defines cohesive geometry, parameter, forcing, state, exchange,
 and diagnostic types. The application creates their instances. Scientific
 procedures receive the data relevant to their responsibility. The code has
 one data-definition layer and one owner for each stored value.

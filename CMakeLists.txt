@@ -25,20 +25,20 @@ set(MGB_COMMON_SOURCES
 
 set(MGB_SIMULATION_SOURCES
     src/simulation/initialization.f90
-    src/coupling/coupled_step.f90
-    src/coupling/land_step.f90
-    src/coupling/river_step.f90
+    src/simulation/steps/advance.f90
+    src/simulation/steps/land_step.f90
+    src/simulation/steps/river_step.f90
     src/simulation/runner.f90
 )
 
 set(MGB_TYPE_SOURCES
-    src/types/configuration.f90
-    src/types/diagnostics.f90
-    src/types/geometry.f90
-    src/types/land.f90
-    src/types/meteorology.f90
-    src/types/reservoir.f90
-    src/types/river.f90
+    src/common/types/configuration.f90
+    src/common/types/diagnostics.f90
+    src/common/types/geometry.f90
+    src/common/types/land.f90
+    src/common/types/meteorology.f90
+    src/common/types/reservoir.f90
+    src/common/types/river.f90
 )
 
 set(MGB_HYDROLOGY_SOURCES
