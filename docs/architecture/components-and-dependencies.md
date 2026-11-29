@@ -32,6 +32,66 @@ outflow series are allocated when their input is loaded. Allocatable
 components are released with their owning objects. Fixed file-unit constants
 belong to `io/file_units.f90`; input-header scratch belongs to its parser.
 
+## Ownership and mutation
+
+An owner is a concrete instance created by `main`, rather than a module-global
+singleton. The runner passes those instances through initialization and each
+outer timestep. A type module describes storage; calling its allocation helper
+establishes array extents, while scientific initialization establishes values.
+
+```mermaid
+flowchart TD
+    M["main owns independent instances"] --> G["Geometry + parameters<br/>read and prepared at startup"]
+    M --> F["Forcing<br/>refreshed by meteorological I/O"]
+    M --> S["Persistent scientific state<br/>soil, canopy, catchment, river, ET memory"]
+    M --> X["Exchange and boundary objects<br/>values connecting processes"]
+    M --> D["Diagnostics + output buffers"]
+    G --> C["Simulation coordinators<br/>explicit arguments"]
+    F --> C
+    S --> C
+    X --> C
+    C --> K["Scientific calculations<br/>scalar results or explicit array updates"]
+    K -->|"Accepted results"| C
+    C -->|"Commit and accumulate"| S
+    C --> D
+```
+
+| Data category | Writers and lifetime |
+| --- | --- |
+| `catchment_geometry`, `river_geometry` | Static I/O and preparation populate run-wide geometry |
+| Soil, vegetation and catchment parameters; `river_parameters` | Input and scientific preparation populate coefficients, topology and lookup tables; reservoir setup can alter routing connectivity |
+| `atmospheric_forcing` | Meteorological I/O refreshes current values; runner preserves previous temperature before the read |
+| `soil_state`, `canopy_state`, `catchment_state` | Initialization/hotstart establish stores; `land_step` commits HRU solutions and catchment routing updates |
+| `evapotranspiration_memory` | `land_step` commits the next resistance factor after each ET preparation |
+| `river_state` | Routing updates hydraulic arrays in place; runner records real32 outer-step discharge history |
+| `land_river_exchange` | Land produces component flows and sinks; river coordination manages the lateral-flow history |
+| `river_boundaries`, `reservoir_data` | I/O/setup load series and maps; reservoir calculations refresh boundary masks and values |
+| `water_diagnostics`, `output_buffers` | Coordinators and routing accumulate diagnostics; output I/O serializes buffers |
+
+These are mutation responsibilities, not an immutable type system. For example,
+`advance_land` currently also accumulates real32 output arrays, and routing
+receives diagnostics/output arguments. Moving those accumulations requires
+preserving their rounding and update order.
+
+### Array dimensions and physical scales
+
+```mermaid
+flowchart LR
+    C["Catchment index"] --> H["State: catchment × HRU<br/>soil and canopy water"]
+    C --> B["catchment_subbasin"]
+    B --> P["Soil coefficients: subbasin × HRU"]
+    C --> Z["climate_region"]
+    Z --> V["Vegetation: HRU × month × region"]
+    C --> R["River state: catchment<br/>Tables: level × catchment"]
+```
+
+HRU water depths use millimetres; catchment stores and hydraulic water volumes
+use cubic metres; routing discharges use cubic metres per second. The land
+coordinator applies HRU fractions, catchment areas and timestep conversions
+before aggregation. Soil coefficients remain real32, whereas HRU stores and
+routing calculations use real64. See source component declarations for each
+field's exact kind and shape.
+
 ## Land processes
 
 `land_step` preserves the catchment/HRU traversal, active-domain filters,
@@ -97,6 +157,22 @@ input, scientific preparation, initialization, forcing, land and river steps,
 output packing, and calendar updates. `land_step` and `river_step` expose the
 inter-process numerical dependencies.
 
+## I/O module inventory
+
+| Module | Responsibility |
+| --- | --- |
+| `configuration_io` | Namelists, run dimensions/options and initial calendar |
+| `static_input_io` | Catchment, calibrated parameter and floodplain inputs |
+| `meteorological_io` | Climatology and forcing stream lifecycle |
+| `reservoir_io` | Substitution series and reservoir maps/releases |
+| `hotstart_io` | Existing water-balance/hydraulic payloads and schedule input |
+| `output_io` | Configured output stream lifecycle and serialization |
+| `log_io`, `file_units` | Log lifecycle and fixed file-unit constants |
+
+`date_time` handles calendar/Julian conversions; `interpolation` handles tables;
+`runtime_support` supplies timer and random-seed utilities. These common modules
+import no other project modules.
+
 ## Extension and policy
 
 A new method adds its named implementation under the process directory,
@@ -112,3 +188,37 @@ circular imports, module-level mutable storage, and explicit saved state.
 Methods can use private helpers within their own process directory. Scientific
 processes depend on types and common utilities; their interactions pass
 through coordinators. Type modules depend only on other type modules.
+
+### Allowed module dependencies
+
+```mermaid
+flowchart LR
+    S["Simulation coordinators"] --> P["Process interfaces"]
+    P --> M["Methods and helpers<br/>within that process"]
+    S --> I["I/O"]
+    S --> T["Types"]
+    P --> T
+    M --> T
+    I --> T
+    T --> T2["Other type modules"]
+    S --> C["Common"]
+    P --> C
+    M --> C
+    I --> C
+```
+
+A soil method obtains ET demand from its arguments; it does not import the ET
+implementation. Reservoir methods expose boundaries consumed by routing;
+`river_step` determines when they are evaluated. This keeps scientific method
+selection local while making numerical coupling visible.
+
+The policy is executable:
+
+```bash
+python3 scripts/check_fortran_architecture.py
+```
+
+The checker also enforces explicit `only:` imports, default-private modules,
+contained procedures and the approved application entry point. It rejects
+circular dependencies, module-global mutable instances, and saved mutable
+procedure state. Tests under `tests/architecture` exercise that policy.

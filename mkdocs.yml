@@ -12,11 +12,13 @@ plugins:
   - search
 
 markdown_extensions:
+  - fenced_code
   - pymdownx.arithmatex:
       generic: true
 
 extra_javascript:
   - javascripts/site.js
+  - javascripts/diagrams.js
   - javascripts/mathjax.js
   - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
 
@@ -41,6 +43,7 @@ nav:
       - Overview: architecture/architecture.md
       - Components and dependencies: architecture/components-and-dependencies.md
       - Execution and data flow: architecture/execution-and-data-flow.md
+      - Extending scientific processes: architecture/extending-processes.md
       - I/O reference: architecture/io-reference.md
       - Design decisions: architecture/design-decisions.md
   - Development:

@@ -30,6 +30,27 @@ retains hydraulic storage and its existing cap. Complete reservoir balances
 and operating rules can extend this boundary with owned operation state and
 shared accepted transfer volumes.
 
+### Calculation versus integration
+
+```mermaid
+flowchart TD
+    Q{"What does the calculation require?"}
+    Q -->|"Scalar values, no external effects"| P["Pure calculation<br/>radiation and interception"]
+    Q -->|"Joint balance correction"| S["Accepted solution<br/>soil storage + compatible fluxes"]
+    Q -->|"Large arrays and staged network updates"| R["Explicit in-place procedures<br/>routing discharge and continuity"]
+    P --> C["Coordinator commits returned state<br/>and connects physical exchanges"]
+    S --> C
+    R --> T["Coordinator preserves phase order<br/>and numerical synchronization"]
+```
+
+Pure functions express calculations that support that contract. The soil
+method retains its diagnostic warning and coupled correction; facade dispatch
+can terminate for unsupported methods. Purity is therefore a property of
+specific calculations rather than a requirement imposed on every process.
+An accepted next storage is useful when integration and flux limiting are
+inseparable; a standalone flux is useful when a later integration can consume
+it without repeating or contradicting those constraints.
+
 ## Runtime contracts and I/O
 
 I/O modules own configuration, input, output, hotstart, and log files.
@@ -59,8 +80,42 @@ MKL/IPO link options. Scientific contract tests link the same objects used by
 the application. Supported environments remain those documented in the
 [build guide](../development/build.md).
 
+```mermaid
+flowchart LR
+    SRC["Fortran sources<br/>excluding main"] --> CORE["mgb_core OBJECT target"]
+    CORE --> APP["mgb_model + main"]
+    CORE --> TEST["Three scientific contract executables"]
+    APP --> REG["Magdalena inertial<br/>and Muskingum regressions"]
+    POLICY["Python architecture checker<br/>and harness tests"] --> CTEST["CTest validation"]
+    TEST --> CTEST
+    REG --> CTEST
+```
+
+The core target shares compiled implementation objects between the application
+and scientific tests. It is a build boundary, rather than a new runtime layer
+or a published library API.
+
 The Magdalena cases cover both routing paths. Focused tests cover accepted
 soil/canopy balances, ET memory isolation, and prescribed reservoir boundaries.
 Paired executable comparisons distinguish structural changes from existing
 cross-compiler differences. The cases leave reservoir-enabled basin runs,
 pseudo-2D behavior, and complete restart equivalence outside their coverage.
+
+### Performance boundaries
+
+| Choice | Implication |
+| --- | --- |
+| Allocatable arrays remain separate components | Whole-owner arguments pass existing storage through the call boundary; process calls do not request copies of basin arrays |
+| Scalar HRU input/result records | Small local values make dependencies inspectable without heap allocation in HRU loops |
+| In-place hydraulic arrays | Discharge/continuity avoid allocating whole-network candidate states per substep |
+| Prepared active reservoir indices | Reservoir calculations visit enabled active nodes rather than scanning the full domain each CFL step |
+| Ordered land traversal and hydraulic barriers | Existing numerical dependencies constrain safe parallelism and scheduling changes |
+
+Compilers can create temporaries for array expressions or noncontiguous
+sections, so explicit types alone do not guarantee allocation-free execution.
+The current kernels retain existing array layouts and avoid new per-HRU or
+per-CFL heap allocations. Runtime dispatch and additional procedure boundaries
+still require measurement. The refactor validation measured an approximately
+3% runtime increase on its Magdalena runs; those measurements do not establish large-basin scalability.
+The [testing guide](../development/testing.md) describes numerical comparison
+and performance tooling.

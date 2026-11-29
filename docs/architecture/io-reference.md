@@ -154,7 +154,11 @@ values per catchment in the existing order: inertial discharge, water depth,
 water-surface elevation, previous volume, current volume, flooded area, stage
 table index, face discharge, and neighbor discharge.
 
-hotstart_schedule.txt selects write times. Record lengths are calculated from
+`hotstart_schedule.txt` is loaded for write mode 2; the current writer does
+not consult that schedule. Modes 2 and 3 call the writer at each timestep
+start; modes 1 and 3 also write after the loop. See the
+[execution lifecycle](execution-and-data-flow.md#hotstart-and-shutdown).
+Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
 
