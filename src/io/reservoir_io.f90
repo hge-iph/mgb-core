@@ -73,7 +73,7 @@ contains
 
         implicit none
 
-        type(run_settings), intent(inout) :: settings
+        type(run_settings), intent(in) :: settings
         type(simulation_clock), intent(in) :: clock
         type(io_settings), intent(in) :: io
         type(catchment_geometry), intent(in) :: basin

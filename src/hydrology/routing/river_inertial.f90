@@ -3,7 +3,8 @@ module river_inertial
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
-    public :: prepare_inertial_routing, initialize_inertial_routing, route_inertial_flow
+    public :: prepare_inertial_routing, initialize_inertial_routing
+    public :: calculate_inertial_timestep, calculate_inertial_discharge, update_inertial_continuity
 
 contains
 
@@ -211,113 +212,6 @@ contains
 
     end subroutine
 
-    subroutine route_inertial_flow( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & routing_settings, &
-        & river_coefficients, &
-        & exchange, &
-        & hydraulics, &
-        & reservoir_inputs, &
-        & diagnostics, &
-        & outputs, &
-        & i_step)
-
-        use configuration_types, only: &
-            & run_settings
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & routing_options, &
-            & river_parameters, &
-            & land_river_exchange, &
-            & river_state
-        use reservoir_types, only: &
-            & reservoir_data
-        use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
-
-        implicit none
-
-        type(run_settings), intent(in) :: settings
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(routing_options), intent(in) :: routing_settings
-        type(river_parameters), intent(in) :: river_coefficients
-        type(land_river_exchange), intent(in) :: exchange
-        type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(in) :: reservoir_inputs
-        type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
-
-        ! Symbols:
-        ! i_step        current model timestep index [1]
-        ! dt_route      selected inertial substep [s]
-        ! dt_elapsed    elapsed time in the current model step [s]
-        ! dt_remaining  model timestep duration [s]
-        integer(int32), intent(in) :: i_step
-        real(real64) :: dt_elapsed
-        real(real64) :: dt_route
-        real(real64) :: dt_remaining
-
-        !Initializes aggregating time step loop variable
-        dt_elapsed = 0.0
-        dt_remaining = real(settings%model_timestep, real64)
-
-        !Intertial Routing loop
-        do while (dt_elapsed < dt_remaining)
-
-            call calculate_inertial_timestep( &
-                & settings, &
-                & basin, &
-                & channels, &
-                & routing_settings, &
-                & hydraulics, &
-                & dt_route)
-
-            ! Needed to adjust routing time step at last loop interval (i.e. in order to not exceed
-            ! Water balance timestep in seconds.
-            dt_route = min(dt_route, dt_remaining - dt_elapsed)
-
-            !Updates the loop variable
-            dt_elapsed = dt_elapsed + dt_route
-
-            call calculate_inertial_discharge( &
-                & settings, &
-                & basin, &
-                & channels, &
-                & routing_settings, &
-                & river_coefficients, &
-                & hydraulics, &
-                & reservoir_inputs, &
-                & i_step, &
-                & dt_route, &
-                & dt_elapsed, &
-                & dt_remaining)
-            call update_inertial_continuity( &
-                & settings, &
-                & basin, &
-                & channels, &
-                & routing_settings, &
-                & river_coefficients, &
-                & exchange, &
-                & hydraulics, &
-                & reservoir_inputs, &
-                & diagnostics, &
-                & outputs, &
-                & i_step, &
-                & dt_route, &
-                & dt_elapsed, &
-                & dt_remaining)
-
-        end do
-
-        return
-    end subroutine
-
     subroutine calculate_inertial_timestep( &
         & settings, &
         & basin, &
@@ -394,11 +288,8 @@ contains
         & routing_settings, &
         & river_coefficients, &
         & hydraulics, &
-        & reservoir_inputs, &
-        & i_step, &
-        & dt_route, &
-        & dt_elapsed, &
-        & dt_remaining)
+        & reservoirs, &
+        & dt_route)
 
         use omp_lib
 
@@ -412,8 +303,8 @@ contains
             & routing_options, &
             & river_parameters, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
+        use river_types, only: &
+            & reservoir_boundary
 
         implicit none
 
@@ -423,12 +314,9 @@ contains
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(in) :: river_coefficients
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(in) :: reservoir_inputs
+        type(reservoir_boundary), intent(in) :: reservoirs
 
-        integer(int32), intent(in) :: i_step
         real(real64), intent(in) :: dt_route
-        real(real64), intent(in) :: dt_elapsed
-        real(real64), intent(in) :: dt_remaining
 
         ! Symbols:
         ! i_catch       catchment index [1]
@@ -461,7 +349,6 @@ contains
         integer(int32) :: i_face
         integer(int32) :: i_face_up
         integer(int32) :: i_face_down
-        integer(int32) :: i_res
         real(real64) :: z_up
         real(real64) :: z_down
         real(real64) :: y_up
@@ -477,8 +364,6 @@ contains
         real(real64) :: n_face
         real(real64) :: q_numerator
         real(real64) :: q_denominator
-        real(real64) :: q_previous
-        real(real64) :: q_target
 
         b_face = routing_settings%overland_flow_width
         n_face = routing_settings%overland_manning_n
@@ -486,8 +371,8 @@ contains
         !$omp parallel num_threads(routing_settings%thread_count)
 
         !$omp do &
-        !$omp& private(i_sub,y_up,y_down,z_up,z_down,i_down,i_res,h_flow,dx,b_flow,n_flow,q_width_prev,s_flow,q, &
-        !$omp& q_numerator,q_denominator,q_previous,q_target)
+        !$omp& private(i_sub,y_up,y_down,z_up,z_down,i_down,h_flow,dx,b_flow,n_flow,q_width_prev,s_flow,q, &
+        !$omp& q_numerator,q_denominator)
         do i_catch = 1, basin%catchment_count
 
             ! Manual controls for specialized calibration
@@ -582,16 +467,7 @@ contains
                 q = 0.0
             end if
 
-            !! SIN_RESERV
-            i_res = reservoir_inputs%reservoir_index_by_catchment(i_catch)
-            if (i_res > 0) then
-                if (reservoir_inputs%reservoir_outflow(i_step, i_res) > -0.01) then
-                    q_previous = hydraulics%previous_outer_discharge(i_catch)
-                    q_target = reservoir_inputs%reservoir_outflow(i_step, i_res)
-                    q = q_previous + dt_elapsed/dt_remaining*(q_target - q_previous)
-                end if
-            end if
-            !! SIN_RESERV
+            if (reservoirs%release_active(i_catch)) q = reservoirs%requested_release(i_catch)
 
             ! Updates variable flow inertial:
             hydraulics%inertial_q(i_catch) = q
@@ -683,10 +559,9 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
+        & reservoirs, &
         & diagnostics, &
         & outputs, &
-        & i_step, &
         & dt_route, &
         & dt_elapsed, &
         & dt_remaining)
@@ -703,8 +578,8 @@ contains
             & river_parameters, &
             & land_river_exchange, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
+        use river_types, only: &
+            & reservoir_boundary
         use diagnostics_types, only: &
             & water_diagnostics, &
             & output_buffers
@@ -718,11 +593,10 @@ contains
         type(river_parameters), intent(in) :: river_coefficients
         type(land_river_exchange), intent(in) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(in) :: reservoir_inputs
+        type(reservoir_boundary), intent(in) :: reservoirs
         type(water_diagnostics), intent(inout) :: diagnostics
         type(output_buffers), intent(inout) :: outputs
 
-        integer(int32), intent(in) :: i_step
         real(real64), intent(in) :: dt_route
         real(real64), intent(in) :: dt_elapsed
         real(real64), intent(in) :: dt_remaining
@@ -808,14 +682,10 @@ contains
             v = max(v, 0.0)
             hydraulics%current_water_volume(i_catch) = v
 
-            !! SIN_RESERV
-            if (reservoir_inputs%reservoir_index_by_catchment(i_catch) > 0 .and. &
-                & reservoir_inputs%reservoir_start_timestep(i_catch) <= i_step) then
+            if (reservoirs%storage_limit_active(i_catch)) then
                 hydraulics%current_water_volume(i_catch) = min(hydraulics%current_water_volume(i_catch), &
-                    & river_coefficients%volume_table(2, i_catch))
-                ! max vol calha cheia
+                    & reservoirs%maximum_storage(i_catch))
             end if
-            !! SIN_RESERV
 
             !!Added to include evaporation of open waters from floodplain dynamics
             d_et_output = ((d_et*dt_route*a_flood*1000000.0/(settings%model_timestep*1000.))/(a_catch*1000))

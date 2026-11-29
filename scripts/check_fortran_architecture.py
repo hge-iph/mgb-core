@@ -32,12 +32,8 @@ CLASSIFICATION = {
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
     "file_units": "io", "runner": "runner", "land_step": "runner",
-}
-
-APPLICATION_ALLOWED_DEPENDENCIES = {
-    *(name for name, category in CLASSIFICATION.items() if category == "types"),
-    "file_units",
-    "configuration_io", "log_io", "runner",
+    "river_step": "runner", "routing": "hydrology",
+    "prescribed_release": "hydrology", "water_balance": "hydrology",
 }
 
 EXPECTED_PATHS = {
@@ -109,37 +105,62 @@ def external_procedures(items: list[Statement]) -> list[Statement]:
     return result
 
 
-def expected_location(name: str, category: str) -> str:
-    return EXPECTED_PATHS[category]
-
-
-def edge_allowed(consumer: str, dependency: str) -> bool:
+def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
+                 processes: dict[str, str]) -> bool:
+    dependency_category = categories[dependency]
     if consumer == "application":
-        return dependency in APPLICATION_ALLOWED_DEPENDENCIES
-
-    category = CLASSIFICATION[consumer]
-    dependency_category = CLASSIFICATION[dependency]
+        return dependency_category == "types" or dependency in {
+            "configuration_io", "log_io", "file_units", "runner",
+        }
+    category = categories[consumer]
     if category == "common":
         return dependency_category == "common"
     if category == "types":
         return dependency_category == "types"
-    if category == "hydrology" and (consumer, dependency) in {
-        ("evapotranspiration", "penman_monteith"), ("soil", "mgb_soil"),
-    }:
-        return True
-    if category in {"hydrology", "io"}:
+    if category == "hydrology":
         return dependency_category in {"types", "common"} or (
-            category == "io" and dependency == "file_units"
+            dependency_category == "hydrology" and processes[consumer] == processes[dependency]
         )
-    if category == "runner":
-        return True
-    return False
+    if category == "io":
+        return dependency_category in {"types", "common"} or dependency == "file_units"
+    return category == "runner"
+
+
+def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
+    errors = []
+    inside_type = False
+    in_procedures = False
+    for item in items:
+        if item.text == "contains" and not inside_type:
+            in_procedures = True
+        if re.match(r"type\s*(?:,.*)?::\s*\w+", item.text):
+            inside_type = True
+        if re.match(r"end\s*type\b", item.text):
+            inside_type = False
+        if not in_procedures and not inside_type:
+            if re.match(r"(?:integer|real|logical|character|complex|type\s*\().*::", item.text):
+                if "parameter" not in item.text.split("::")[0]:
+                    errors.append(f"{relative}:{item.line}: module-level mutable storage is forbidden")
+        if in_procedures and re.match(r"(?:integer|real|logical|character|complex).*::", item.text):
+            declaration, entities = item.text.split("::", 1)
+            if "parameter" not in declaration and re.search(r"(?<![<>=/])=(?!=|>)", entities):
+                errors.append(f"{relative}:{item.line}: initialized procedure local has implicit saved state")
+        if re.match(r"save\b", item.text) or re.search(r",\s*save\b", item.text):
+            errors.append(f"{relative}:{item.line}: saved mutable state requires an explicit owner")
+    return errors
 
 
 def check_tree(source_root: Path) -> list[str]:
     files = sorted(source_root.rglob("*.f90"))
     parsed = {path: statements(path.read_text(encoding="utf-8")) for path in files}
     modules = {name: path for path, items in parsed.items() if (name := module_name(items))}
+    categories = {}
+    processes = {}
+    for name, path in modules.items():
+        parts = path.relative_to(source_root).parts
+        categories[name] = {"simulation": "runner"}.get(parts[0], parts[0])
+        processes[name] = parts[1] if len(parts) > 2 else path.stem
+    edges: dict[str, set[str]] = {name: set() for name in modules}
     errors: list[str] = []
     programs: list[tuple[Path, Statement]] = []
 
@@ -150,12 +171,14 @@ def check_tree(source_root: Path) -> list[str]:
         consumer = name if name else "application" if program_items else None
         programs.extend((path, item) for item in program_items)
         if name:
-            if name not in CLASSIFICATION:
+            if categories[name] not in EXPECTED_PATHS:
                 errors.append(f"{relative}:1: unclassified project module '{name}'")
                 continue
-            prefix = expected_location(name, CLASSIFICATION[name])
-            if not relative.startswith(prefix):
-                errors.append(f"{relative}:1: module '{name}' must be below src/{prefix}")
+            if name in CLASSIFICATION:
+                prefix = EXPECTED_PATHS[CLASSIFICATION[name]]
+                if not relative.startswith(prefix):
+                    errors.append(f"{relative}:1: module '{name}' must be below src/{prefix}")
+            errors.extend(check_module_storage(relative, items))
             if not any(item.text == "implicit none" for item in items):
                 errors.append(f"{relative}:1: module '{name}' requires implicit none")
             if not any(item.text == "private" for item in items):
@@ -177,10 +200,30 @@ def check_tree(source_root: Path) -> list[str]:
                 continue
             if "only:" not in suffix:
                 errors.append(f"{relative}:{item.line}: project import '{dependency}' requires an only list")
-            if consumer and not edge_allowed(consumer, dependency):
+            if name:
+                edges[name].add(dependency)
+            if consumer and not edge_allowed(consumer, dependency, categories, processes):
                 errors.append(
                     f"{relative}:{item.line}: forbidden dependency {consumer} -> {dependency}"
                 )
+
+    visited: set[str] = set()
+    active: set[str] = set()
+
+    def visit(name: str) -> None:
+        if name in active:
+            errors.append(f"src:1: circular module dependency through '{name}'")
+            return
+        if name in visited:
+            return
+        visited.add(name)
+        active.add(name)
+        for dependency in sorted(edges[name]):
+            visit(dependency)
+        active.remove(name)
+
+    for name in sorted(edges):
+        visit(name)
 
     if len(programs) != 1:
         errors.append(f"src:1: expected exactly one program, found {len(programs)}")

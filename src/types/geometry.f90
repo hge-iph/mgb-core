@@ -1,15 +1,14 @@
 module geometry_types
 
     use configuration_types, only: &
-        & max_hru_count, &
-        & max_subbasin_count, &
-        & max_muskingum_reach_count
+        & max_hru_count
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
     public :: catchment_geometry
     public :: river_geometry
     public :: allocate_catchment_geometry
+    public :: allocate_river_geometry
 
     type :: catchment_geometry
         integer(int32) :: catchment_count = 0
@@ -31,7 +30,6 @@ module geometry_types
         character(10), allocatable :: hru_name(:)
         integer(int32), allocatable :: subbasin_outlet_catchment(:)
     end type catchment_geometry
-    public :: allocate_river_geometry
 
     type :: river_geometry
         real(real32), allocatable :: river_width(:)

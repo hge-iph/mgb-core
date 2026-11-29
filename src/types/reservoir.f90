@@ -1,18 +1,18 @@
 module reservoir_types
 
-    use configuration_types, only: &
-        & max_hru_count, &
-        & max_subbasin_count, &
-        & max_muskingum_reach_count
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
     public :: reservoir_data
     public :: allocate_reservoir_data
 
+    integer(int32), parameter, public :: prescribed_release_method = 1
+
     type :: reservoir_data
+        integer(int32) :: method = prescribed_release_method
         integer(int32) :: reservoir_count = 0
         integer(int32) :: reservoir_substitution_enabled = 0
+        integer(int32), allocatable :: active_catchments(:)
         integer(int32), allocatable :: reservoir_index_by_catchment(:)
         integer(int32), allocatable :: reservoir_start_timestep(:)
         real(real64), allocatable :: reservoir_outflow(:, :)

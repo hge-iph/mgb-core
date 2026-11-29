@@ -1,9 +1,5 @@
 module land_types
 
-    use configuration_types, only: &
-        & max_hru_count, &
-        & max_subbasin_count, &
-        & max_muskingum_reach_count
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -26,6 +22,11 @@ module land_types
     public :: catchment_state
     public :: evapotranspiration_memory
     public :: allocate_soil_parameters
+    public :: allocate_vegetation_parameters
+    public :: allocate_catchment_parameters
+    public :: allocate_soil_state
+    public :: allocate_canopy_state
+    public :: allocate_catchment_state
 
     type :: soil_parameters
         real(real32), allocatable :: max_soil_water_storage(:, :)
@@ -37,7 +38,6 @@ module land_types
         real(real32), allocatable :: capillary_threshold_fraction(:, :)
         real(real32), allocatable :: floodplain_infiltration_rate(:, :)
     end type soil_parameters
-    public :: allocate_vegetation_parameters
 
     type :: vegetation_parameters
         real(real32), allocatable :: albedo(:, :, :)
@@ -45,7 +45,6 @@ module land_types
         real(real32), allocatable :: vegetation_height(:, :, :)
         real(real32), allocatable :: surface_resistance(:, :, :)
     end type vegetation_parameters
-    public :: allocate_catchment_parameters
 
     type :: catchment_parameters
         real(real32), allocatable :: specific_baseflow(:)
@@ -54,18 +53,15 @@ module land_types
         real(real32), allocatable :: surface_routing_coefficient(:)
         real(real32), allocatable :: time_of_concentration(:)
     end type catchment_parameters
-    public :: allocate_soil_state
 
     type :: soil_state
         real(real64), allocatable :: soil_water_storage(:, :)
         real(real64), allocatable :: capillary_flux(:, :)
     end type soil_state
-    public :: allocate_canopy_state
 
     type :: canopy_state
         real(real64), allocatable :: interception_storage(:, :)
     end type canopy_state
-    public :: allocate_catchment_state
 
     type :: catchment_state
         real(real64), allocatable :: groundwater_storage(:)

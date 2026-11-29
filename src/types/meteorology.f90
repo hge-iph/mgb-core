@@ -1,14 +1,11 @@
 module meteorology_types
 
-    use configuration_types, only: &
-        & max_hru_count, &
-        & max_subbasin_count, &
-        & max_muskingum_reach_count
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
     public :: meteorological_options
     public :: atmospheric_forcing
+    public :: allocate_atmospheric_forcing
 
     type :: meteorological_options
         integer(int32) :: use_temperature_timeseries = 0
@@ -18,7 +15,6 @@ module meteorology_types
         integer(int32) :: use_pressure_timeseries = 0
         integer(int32) :: monthly_radiation_option = 0
     end type meteorological_options
-    public :: allocate_atmospheric_forcing
 
     type :: atmospheric_forcing
         real(real32), allocatable :: monthly_air_temperature(:, :)

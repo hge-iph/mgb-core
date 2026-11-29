@@ -1,14 +1,26 @@
 program process_contracts
     use, intrinsic :: iso_fortran_env, only: real32, real64
     use land_types, only: &
-        & soil_hru_parameters, soil_inputs, soil_solution, mgb_soil_method, &
-        & interception_solution, evapotranspiration_inputs, radiation_inputs, &
-        & radiation_fluxes, evapotranspiration_memory, evapotranspiration_context, &
+        & soil_hru_parameters, &
+        & soil_inputs, &
+        & soil_solution, &
+        & mgb_soil_method, &
+        & interception_solution, &
+        & evapotranspiration_inputs, &
+        & radiation_inputs, &
+        & radiation_fluxes, &
+        & evapotranspiration_memory, &
+        & evapotranspiration_context, &
         & penman_monteith_method
-    use soil, only: solve_soil
-    use interception, only: solve_interception
-    use radiation, only: compute_net_radiation
-    use evapotranspiration, only: prepare_evapotranspiration, compute_soil_et
+    use soil, only: &
+        & solve_soil
+    use interception, only: &
+        & solve_interception
+    use radiation, only: &
+        & compute_net_radiation
+    use evapotranspiration, only: &
+        & prepare_evapotranspiration, &
+        & compute_soil_et
     implicit none
     type(soil_hru_parameters) :: coefficients
     type(soil_inputs) :: inputs

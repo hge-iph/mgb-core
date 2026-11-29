@@ -25,10 +25,10 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     @staticmethod
     def behavior_module(name: str, body: str = "") -> str:
-        return f"module {name}\nimplicit none\nprivate\npublic :: value\ninteger :: value\n{body}\nend module\n"
+        return f"module {name}\nimplicit none\nprivate\npublic :: value\ninteger, parameter :: value = 1\n{body}\nend module\n"
 
     @staticmethod
-    def type_module(name: str, body: str = "integer :: value") -> str:
+    def type_module(name: str, body: str = "integer, parameter :: value = 1") -> str:
         return f"module {name}\nimplicit none\nprivate\npublic :: value\n{body}\nend module\n"
 
     def test_mixed_case_keywords_and_names(self) -> None:
@@ -141,6 +141,40 @@ class ArchitectureCheckerTests(unittest.TestCase):
         text = self.behavior_module("radiation").replace("private\n", "")
         self.write("hydrology/radiation.f90", text)
         self.assertTrue(any("default private" in error for error in check_tree(self.src)))
+
+    def test_new_method_in_process_directory_is_accepted(self) -> None:
+        self.write("hydrology/soil/new_soil.f90", self.behavior_module("new_soil"))
+        self.write("hydrology/soil/soil.f90", self.behavior_module("soil", "use new_soil, only: value"))
+        self.assertEqual([], check_tree(self.src))
+
+    def test_method_cannot_call_another_process(self) -> None:
+        self.write("hydrology/soil/new_soil.f90", self.behavior_module("new_soil"))
+        self.write("hydrology/et/new_et.f90", self.behavior_module("new_et", "use new_soil, only: value"))
+        self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+
+    def test_new_process_is_accepted(self) -> None:
+        self.write("types/snow.f90", self.type_module("snow_types"))
+        self.write("hydrology/snow/snow.f90", self.behavior_module("snow", "use snow_types, only: value"))
+        self.assertEqual([], check_tree(self.src))
+
+    def test_type_modules_cannot_own_instances(self) -> None:
+        self.write("types/land.f90", self.type_module("land_types", "integer :: global_water"))
+        self.assertTrue(any("mutable storage" in error for error in check_tree(self.src)))
+
+    def test_saved_procedure_local_is_rejected(self) -> None:
+        body = "contains\nsubroutine compute\nreal, save :: factor = 0.0\nend subroutine"
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+        self.assertTrue(any("saved mutable state" in error for error in check_tree(self.src)))
+
+    def test_implicitly_saved_procedure_local_is_rejected(self) -> None:
+        body = "contains\nsubroutine compute\nreal :: factor = 0.0\nend subroutine"
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+        self.assertTrue(any("implicit saved state" in error for error in check_tree(self.src)))
+
+    def test_module_cycle_is_rejected(self) -> None:
+        self.write("types/land.f90", self.type_module("land_types", "use river_types, only: value"))
+        self.write("types/river.f90", self.type_module("river_types", "use land_types, only: value"))
+        self.assertTrue(any("circular module dependency" in error for error in check_tree(self.src)))
 
     def test_external_procedure(self) -> None:
         self.write("common/orphan.f90", "subroutine orphan\nimplicit none\nend subroutine\n")

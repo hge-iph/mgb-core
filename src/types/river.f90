@@ -1,17 +1,21 @@
 module river_types
 
     use configuration_types, only: &
-        & max_hru_count, &
         & max_subbasin_count, &
         & max_muskingum_reach_count
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
+    public :: reservoir_boundary
     public :: routing_options
     public :: river_parameters
     public :: river_boundaries
     public :: land_river_exchange
     public :: river_state
+    public :: allocate_river_parameters
+    public :: allocate_river_boundaries
+    public :: allocate_land_river_exchange
+    public :: allocate_river_state
 
     type :: routing_options
         integer(int32) :: routing_mode = 0
@@ -22,7 +26,6 @@ module river_types
         real(real64) :: overland_flow_width = 0
         real(real64) :: overland_manning_n = 0
     end type routing_options
-    public :: allocate_river_parameters
 
     type :: river_parameters
         integer(int32) :: inertial_catchment_count = 0
@@ -37,15 +40,21 @@ module river_types
         real(real64), allocatable :: area_table(:, :)
         integer(int32), allocatable :: routing_downstream_catchment(:)
     end type river_parameters
-    public :: allocate_river_boundaries
+
+    type :: reservoir_boundary
+        logical, allocatable :: release_active(:)
+        real(real64), allocatable :: requested_release(:)  ! m3/s at this substep boundary
+        logical, allocatable :: storage_limit_active(:)
+        real(real64), allocatable :: maximum_storage(:)    ! m3, current prescribed method
+    end type reservoir_boundary
 
     type :: river_boundaries
+        type(reservoir_boundary) :: reservoirs
         integer(int32) :: substitution_count = 0
         integer(int32), allocatable :: substitution_enabled(:)
         integer(int32), allocatable :: substitution_catchment(:)
         real(real32), allocatable :: substituted_q(:, :)
     end type river_boundaries
-    public :: allocate_land_river_exchange
 
     type :: land_river_exchange
         real(real64), allocatable :: catchment_q_previous(:)
@@ -60,7 +69,6 @@ module river_types
         real(real64), allocatable :: potential_surface_radiation_et(:)
         real(real32), allocatable :: throughfall(:)
     end type land_river_exchange
-    public :: allocate_river_state
 
     type :: river_state
         real(real64), allocatable :: incoming_q_previous(:)
@@ -131,6 +139,12 @@ contains
         integer(int32), intent(in) :: substitution_count
         integer(int32), intent(in) :: timestep_count
 
+        allocate (data%reservoirs%release_active(catchment_count))
+        allocate (data%reservoirs%requested_release(catchment_count))
+        allocate (data%reservoirs%storage_limit_active(catchment_count))
+        allocate (data%reservoirs%maximum_storage(catchment_count))
+        data%reservoirs%release_active = .false.
+        data%reservoirs%storage_limit_active = .false.
         allocate (data%substituted_q(substitution_count, timestep_count))
         allocate (data%substitution_catchment(max_subbasin_count))
         allocate (data%substitution_enabled(catchment_count))

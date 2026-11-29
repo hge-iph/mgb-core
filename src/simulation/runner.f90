@@ -27,10 +27,8 @@ contains
             & read_climatology
         use reservoir_io, only: &
             & read_substitution_flows
-        use river_inertial, only: &
-            & prepare_inertial_routing
-        use river_muskingum, only: &
-            & calculate_muskingum_cunge_parameters
+        use routing, only: &
+            & prepare_routing
         use static_input_io, only: &
             & read_catchment_inputs, &
             & read_floodplain_inputs
@@ -123,24 +121,13 @@ contains
             & catchment_coefficients)
         write (*, *) 'Catchment parameters calculated'
         write (io_unit_log, *) 'Catchment parameters calculated'
-        call calculate_muskingum_cunge_parameters( &
+        call prepare_routing( &
             & settings, &
             & basin, &
             & channels, &
             & river_coefficients)
-        write (io_unit_log, *) 'Muskingum-Cunge parameters calculated'
-        write (*, *) 'Muskingum-Cunge parameters calculated'
-
-        if (river_coefficients%routing_method(1) == 1) then
-            call prepare_inertial_routing( &
-                & basin, &
-                & channels, &
-                & river_coefficients)
-            write (io_unit_log, *) 'Flood topology loaded'
-            write (*, *) 'Flood topology loaded'
-            write (io_unit_log, *) 'Floodplain tables built'
-            write (*, *) 'Floodplain tables built'
-        end if
+        write (io_unit_log, *) 'Routing parameters prepared'
+        write (*, *) 'Routing parameters prepared'
 
         ! End of subroutines that calculates Unit-catchments, rivers channels, and floodplains
         ! characteristics
@@ -187,10 +174,8 @@ contains
             & read_hotstart, &
             & read_hotstart_schedule, &
             & write_hotstart
-        use river_inertial, only: &
-            & initialize_inertial_routing
-        use river_muskingum, only: &
-            & initialize_muskingum_cunge_routing
+        use routing, only: &
+            & initialize_routing
         use meteorological_io, only: &
             & close_meteorological_inputs
         use output_io, only: &
@@ -199,6 +184,7 @@ contains
         use reservoir_io, only: &
             & read_reservoir_data
         use reservoirs, only: &
+            & prepare_reservoir_coupling, &
             & initialize_reservoir_state
 
         use configuration_types, only: &
@@ -235,7 +221,7 @@ contains
 
         implicit none
 
-        type(run_settings), intent(inout) :: settings
+        type(run_settings), intent(in) :: settings
         type(simulation_clock), intent(inout) :: clock
         type(io_settings), intent(inout) :: io
         type(catchment_geometry), intent(inout) :: basin
@@ -250,7 +236,7 @@ contains
         type(catchment_state), intent(inout) :: stores
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(inout) :: river_coefficients
-        type(river_boundaries), intent(in) :: boundaries
+        type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_data), intent(inout) :: reservoir_inputs
@@ -286,6 +272,15 @@ contains
             end if
         end if
 
+        if (river_coefficients%inertial_catchment_count > 0) then
+            call prepare_reservoir_coupling( &
+                & reservoir_inputs, &
+                & basin%catchment_subbasin, &
+                & settings%first_subbasin, &
+                & settings%last_subbasin, &
+                & boundaries%reservoirs)
+        end if
+
         ! Model initial conditions
         write (io_unit_log, *) 'Calling initial conditions...'
         call initialize_catchment( &
@@ -297,20 +292,16 @@ contains
             & canopy, &
             & stores, &
             & exchange)
-        call initialize_muskingum_cunge_routing( &
-            & basin, &
-            & river_coefficients, &
-            & boundaries, &
-            & exchange, &
-            & hydraulics)
-        if (river_coefficients%inertial_catchment_count > 0) call initialize_inertial_routing( &
+        call initialize_routing( &
             & basin, &
             & channels, &
             & river_coefficients, &
+            & boundaries, &
+            & exchange, &
             & hydraulics, &
             & diagnostics)
 
-        ! Read water-balance and hydraulic state only for inertial routing.
+        ! Restore the selected restart files after scientific initialization.
         if (io%hotstart_read_mode == 1) then
             call read_hotstart( &
                 & clock, &
@@ -360,7 +351,7 @@ contains
             & et_memory, &
             & i_step)
 
-        ! Hotstart output is available only with inertial routing.
+        ! Write the configured end-of-run restart files.
         if (io%hotstart_write_mode == 1 .or. io%hotstart_write_mode == 3) then
             !for the end of MGB simulation (to allow starting the model n time step after)
             io%hotstart_write_mode = 1
@@ -422,12 +413,10 @@ contains
             & advance_land
         use hotstart_io, only: &
             & write_hotstart
-        use river_inertial, only: &
-            & route_inertial_flow
         use meteorological_io, only: &
             & read_meteorological_forcing
-        use river_muskingum, only: &
-            & route_muskingum_cunge_network
+        use river_step, only: &
+            & advance_river_system
         use output_io, only: &
             & write_model_outputs
 
@@ -478,7 +467,7 @@ contains
         type(catchment_state), intent(inout) :: stores
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(in) :: river_coefficients
-        type(river_boundaries), intent(in) :: boundaries
+        type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_data), intent(in) :: reservoir_inputs
@@ -567,40 +556,19 @@ contains
                 & outputs, &
                 & et_memory)
 
-            if (river_coefficients%routing_method(1) == 0) then
-                call route_muskingum_cunge_network( &
-                    & settings, &
-                    & basin, &
-                    & channels, &
-                    & river_coefficients, &
-                    & boundaries, &
-                    & exchange, &
-                    & hydraulics, &
-                    & outputs, &
-                    & i_step)
-            end if
-
-            ! Calculates lateral inflow
-            do i_catch = 1, basin%catchment_count
-                exchange%catchment_q_current(i_catch) = exchange%groundwater_q(i_catch) + exchange%subsurface_q(i_catch) + &
-                    & exchange%surface_q(i_catch)
-                !sums surface, subsurface and
-            end do
-
-            if (river_coefficients%inertial_catchment_count > 0) then
-                call route_inertial_flow( &
-                    & settings, &
-                    & basin, &
-                    & channels, &
-                    & routing_settings, &
-                    & river_coefficients, &
-                    & exchange, &
-                    & hydraulics, &
-                    & reservoir_inputs, &
-                    & diagnostics, &
-                    & outputs, &
-                    & i_step)
-            end if
+            call advance_river_system( &
+                & settings, &
+                & basin, &
+                & channels, &
+                & routing_settings, &
+                & river_coefficients, &
+                & boundaries, &
+                & exchange, &
+                & hydraulics, &
+                & reservoir_inputs, &
+                & diagnostics, &
+                & outputs, &
+                & i_step)
 
             ! Store single-precision output records for this timestep.
             do i_catch = 1, basin%catchment_count

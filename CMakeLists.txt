@@ -27,6 +27,7 @@ set(MGB_COMMON_SOURCES
 
 set(MGB_SIMULATION_SOURCES
     src/simulation/land_step.f90
+    src/simulation/river_step.f90
     src/simulation/runner.f90
 )
 
@@ -48,9 +49,12 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/soil/soil.f90
     src/hydrology/soil/mgb_soil.f90
     src/hydrology/catchment_routing.f90
-    src/hydrology/river_muskingum.f90
-    src/hydrology/river_inertial.f90
-    src/hydrology/reservoirs.f90
+    src/hydrology/routing/routing.f90
+    src/hydrology/routing/river_muskingum.f90
+    src/hydrology/routing/river_inertial.f90
+    src/hydrology/reservoirs/reservoirs.f90
+    src/hydrology/reservoirs/prescribed_release.f90
+    src/hydrology/reservoirs/water_balance.f90
 )
 
 set(MGB_IO_SOURCES
@@ -92,6 +96,16 @@ if(BUILD_TESTING)
     target_link_libraries(process_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(process_contracts)
     add_test(NAME process_contracts COMMAND process_contracts)
+
+    add_executable(reservoir_contracts tests/science/reservoir_contracts.f90)
+    target_link_libraries(reservoir_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(reservoir_contracts)
+    add_test(NAME reservoir_contracts COMMAND reservoir_contracts)
+
+    add_executable(river_coupling_contracts tests/science/river_coupling_contracts.f90)
+    target_link_libraries(river_coupling_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(river_coupling_contracts)
+    add_test(NAME river_coupling_contracts COMMAND river_coupling_contracts)
 
     add_test(
         NAME architecture

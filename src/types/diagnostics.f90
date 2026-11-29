@@ -1,22 +1,18 @@
 module diagnostics_types
 
-    use configuration_types, only: &
-        & max_hru_count, &
-        & max_subbasin_count, &
-        & max_muskingum_reach_count
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
     public :: water_diagnostics
     public :: output_buffers
     public :: allocate_water_diagnostics
+    public :: allocate_output_buffers
 
     type :: water_diagnostics
         real(real64), allocatable :: total_water_storage(:)
         real(real64), allocatable :: evapotranspiration(:, :)
         real(real64), allocatable :: grace_total_water_storage(:)
     end type water_diagnostics
-    public :: allocate_output_buffers
 
     type :: output_buffers
         real(real32), allocatable :: q_river_output(:)

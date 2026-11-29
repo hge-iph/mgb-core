@@ -10,6 +10,7 @@ module configuration_types
     public :: max_subbasin_count
     public :: max_muskingum_reach_count
     public :: gravity
+    public :: allocate_io_settings
 
     type :: run_settings
         integer(int32) :: et_method = 1
@@ -29,7 +30,6 @@ module configuration_types
         integer(int32) :: day_of_year = 0
         real(real64) :: julian_day = 0
     end type simulation_clock
-    public :: allocate_io_settings
 
     type :: io_settings
         integer(int32) :: write_discharge = 0
