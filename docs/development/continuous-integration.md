@@ -19,10 +19,18 @@ and runs the focused architecture-checker unit tests.
 
 ## GNU Fortran regression workflow
 
-The regression workflow runs on pull requests and on demand. On Ubuntu 24.04
-it installs GNU Fortran 13, configures `build/linux-gfortran`, builds the
-executable, and runs the complete CTest suite. Failed runs upload the CTest
-log as an artifact.
+The regression workflow runs when pull requests open, reopen, or receive new
+commits, on pushes to `main`, and on demand. On Ubuntu 24.04 it installs GNU
+Fortran 13 and downloads the pinned fixture release into an empty cache
+specific to the workflow run and attempt. Archive and per-file hashes are
+verified before the build and model execution.
+
+The workflow configures `build/gfortran`, builds the executable, and runs the
+complete CTest suite: architecture, regression-harness unit tests, and both
+Magdalena routing regressions. The model runs use the verified downloaded
+archive. Public fixture downloads permit fork pull requests to use the same
+path without repository secrets. Failed runs upload the CTest logs and
+preserved runtime directories as artifacts.
 
 The [testing guide](testing.md) describes the Magdalena fixtures and the
 [build guide](build.md) records validated compiler environments. Workflow

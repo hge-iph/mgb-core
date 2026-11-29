@@ -2,7 +2,8 @@ name: Regression GNU Fortran
 
 on:
   pull_request:
-    types: [opened, reopened]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,14 +23,21 @@ jobs:
           sudo apt-get install --yes gfortran-13
           gfortran-13 --version
 
+      - name: Download and Verify Regression Fixtures
+        run: >-
+          python3 tests/regression/resolve_fixtures.py
+          --cache-dir "${{ runner.temp }}/mgb-regression-cache-${{ github.run_id }}-${{ github.run_attempt }}"
+
       - name: Configure GNU Fortran Build
-        run: FC=gfortran-13 cmake -S . -B build/linux-gfortran -DCMAKE_BUILD_TYPE=Release
+        run: >-
+          FC=gfortran-13 cmake -S . -B build/gfortran -DCMAKE_BUILD_TYPE=Release
+          -DMGB_REGRESSION_CACHE_DIR="${{ runner.temp }}/mgb-regression-cache-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: Build
-        run: cmake --build build/linux-gfortran --parallel
+        run: cmake --build build/gfortran --parallel
 
       - name: Run Regression Tests
-        run: ctest --test-dir build/linux-gfortran --verbose --output-on-failure
+        run: ctest --test-dir build/gfortran --verbose --output-on-failure
 
       - name: Upload Regression Logs
         if: failure()
@@ -37,4 +45,6 @@ jobs:
         with:
           name: regression-gfortran-logs
           if-no-files-found: ignore
-          path: build/linux-gfortran/Testing/Temporary/LastTest.log
+          path: |
+            build/gfortran/Testing/Temporary/
+            /tmp/mgb-regression-*/

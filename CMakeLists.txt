@@ -77,12 +77,28 @@ if(BUILD_TESTING)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_fortran_architecture.py
     )
 
+    set(MGB_REGRESSION_FIXTURES_DIR "" CACHE PATH "Verified extracted regression fixtures (offline)")
+    set(MGB_REGRESSION_CACHE_DIR "" CACHE PATH "Regression release archive cache")
+    set(mgb_fixture_arguments)
+    if(MGB_REGRESSION_FIXTURES_DIR)
+        list(APPEND mgb_fixture_arguments --fixtures-dir "${MGB_REGRESSION_FIXTURES_DIR}")
+    endif()
+    if(MGB_REGRESSION_CACHE_DIR)
+        list(APPEND mgb_fixture_arguments --cache-dir "${MGB_REGRESSION_CACHE_DIR}")
+    endif()
+
+    add_test(
+        NAME regression_harness
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tests/regression
+    )
+
     add_test(
         NAME regression_magdalena_inertial
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/tests/regression/run_regression.py
                 --case-dir ${CMAKE_SOURCE_DIR}/tests/regression/magdalena_inertial
                 --exe $<TARGET_FILE:mgb_model>
+                ${mgb_fixture_arguments}
     )
 
     add_test(
@@ -91,5 +107,6 @@ if(BUILD_TESTING)
                 ${CMAKE_SOURCE_DIR}/tests/regression/run_regression.py
                 --case-dir ${CMAKE_SOURCE_DIR}/tests/regression/magdalena_muskingum
                 --exe $<TARGET_FILE:mgb_model>
+                ${mgb_fixture_arguments}
     )
 endif()
