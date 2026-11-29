@@ -208,6 +208,52 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.write("hydrology/surface_energy/helper.f90", self.behavior_module("unregistered_helper"))
         self.assertTrue(any("requires an explicit process owner" in error for error in self.check()))
 
+    def test_mutable_module_declaration_forms_are_rejected(self) -> None:
+        for declaration in ("integer counter", "double precision counter", "type(memory) :: cache",
+                            "class(memory), allocatable :: cache", "procedure(compute), pointer :: callback"):
+            with self.subTest(declaration=declaration):
+                self.write("common/types/land.f90", self.type_module("land_types", declaration))
+                self.assertTrue(any("module-level mutable storage" in error for error in self.check()))
+
+    def test_all_initialized_local_forms_are_rejected(self) -> None:
+        for declaration in ("type(memory) :: cache = memory(0.0)", "real, pointer :: cache => null()",
+                            "class(memory), pointer :: cache => null()",
+                            "procedure(compute), pointer :: callback => null()",
+                            "integer :: n; data n /1/", "save", "real, save :: factor"):
+            with self.subTest(declaration=declaration):
+                self.write("hydrology/radiation.f90", self.behavior_module(
+                    "radiation", f"contains\nsubroutine compute\n{declaration}\nend subroutine"))
+                self.assertTrue(any("saved" in error for error in self.check()))
+
+    def test_local_component_defaults_and_automatic_storage_are_accepted(self) -> None:
+        body = """abstract interface
+subroutine callback(argument)
+integer :: argument
+end subroutine
+end interface
+contains
+subroutine compute
+    type :: memory
+        real :: value = 0.0
+        real, pointer :: pointer => null()
+    contains
+        procedure :: method
+    end type
+    type(memory) :: cache
+    real, pointer :: workspace
+    character(len=10) :: message
+    character(len=*), parameter :: text = 'quoted ! = ; and ''quote'''
+    real, parameter :: factor = 1.0
+    cache%value = factor
+end subroutine"""
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+        self.assertEqual([], self.check())
+
+    def test_separate_parameter_statements_have_explicit_diagnostic(self) -> None:
+        self.write("common/types/land.f90", self.type_module(
+            "land_types", "integer count\nparameter(count=1)"))
+        self.assertTrue(any("separate PARAMETER statements" in error for error in self.check()))
+
     def test_module_cycle_is_rejected(self) -> None:
         self.write("common/types/land.f90", self.type_module("land_types", "use river_types, only: value"))
         self.write("common/types/river.f90", self.type_module("river_types", "use land_types, only: value"))

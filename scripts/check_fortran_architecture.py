@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from fortran_syntax import code_part, split_top_level
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,7 +68,7 @@ def statements(text: str) -> list[Statement]:
     current = ""
     start = 0
     for number, raw in enumerate(text.splitlines(), 1):
-        code = raw.split("!", 1)[0].strip()
+        code = code_part(raw).strip()
         if not code:
             continue
         if not current:
@@ -75,7 +77,7 @@ def statements(text: str) -> list[Statement]:
         if current.endswith("&"):
             current = current[:-1].rstrip()
         else:
-            result.append(Statement(current.lower(), start))
+            result.extend(Statement(part.lower(), start) for part in split_top_level(current, ";"))
             current = ""
     if current:
         result.append(Statement(current.lower(), start))
@@ -144,27 +146,116 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
     return category == "runner"
 
 
+def declaration_parts(text: str) -> tuple[list[str], str] | None:
+    """Recognize the declaration forms allowed by the policy, including legacy kinds."""
+    match = re.match(r"(?:integer|real|logical|character|complex|double\s+precision|type|class|procedure)\b", text)
+    if not match:
+        return None
+    kind = match.group()
+    rest = text[match.end():].strip()
+    if kind in {"type", "class", "procedure"} and not rest.startswith("("):
+        return None  # Type definitions and SELECT TYPE guards are separate scopes.
+    if rest.startswith("("):
+        depth = 0
+        for index, character in enumerate(rest):
+            if character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0:
+                    rest = rest[index + 1:].strip()
+                    break
+        else:
+            raise ValueError("unbalanced declaration type selector")
+    elif rest.startswith("*"):
+        selector = re.match(r"\*(?:\d+|\([^)]*\))", rest)
+        if not selector:
+            raise ValueError("unsupported legacy kind selector")
+        rest = rest[selector.end():].strip()
+    if "::" in rest:
+        attributes, entities = rest.split("::", 1)
+        attributes = split_top_level(attributes.lstrip(","))
+    else:
+        if rest.startswith(","):
+            raise ValueError("declaration attributes require ::")
+        attributes, entities = [], rest
+    if kind == "procedure" and "pointer" not in attributes:
+        return None  # A procedure declaration has no stored variable.
+    return attributes, entities
+
+
+def has_entity_initialization(entities: str) -> bool:
+    """Find = or => outside array bounds, constructors and quoted literals."""
+    depth = 0
+    quote = None
+    index = 0
+    while index < len(entities):
+        character = entities[index]
+        if quote:
+            if character == quote:
+                if index + 1 < len(entities) and entities[index + 1] == quote:
+                    index += 2
+                    continue
+                quote = None
+        elif character in "'\"":
+            quote = character
+        elif character == "(":
+            depth += 1
+        elif character == ")":
+            depth -= 1
+        elif character == "=" and depth == 0:
+            return True
+        index += 1
+    return False
+
+
 def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
     errors = []
     inside_type = False
     in_procedures = False
+    interface_depth = 0
     for item in items:
-        if item.text == "contains" and not inside_type:
-            in_procedures = True
-        if re.match(r"type\s*(?:,.*)?::\s*\w+", item.text):
+        text = item.text
+        if re.match(r"(?:abstract\s+)?interface\b", text):
+            interface_depth += 1
+        if re.match(r"end\s*interface\b", text):
+            interface_depth -= 1
+            continue
+        if interface_depth:
+            continue
+        if re.match(r"type\s*(?:,.*?::\s*|::\s*|\s+)(?!is\b|default\b)\w+\s*$", text):
             inside_type = True
-        if re.match(r"end\s*type\b", item.text):
+            continue
+        if re.match(r"end\s*type\b", text):
             inside_type = False
-        if not in_procedures and not inside_type:
-            if re.match(r"(?:integer|real|logical|character|complex|type\s*\().*::", item.text):
-                if "parameter" not in item.text.split("::")[0]:
-                    errors.append(f"{relative}:{item.line}: module-level mutable storage is forbidden")
-        if in_procedures and re.match(r"(?:integer|real|logical|character|complex).*::", item.text):
-            declaration, entities = item.text.split("::", 1)
-            if "parameter" not in declaration and re.search(r"(?<![<>=/])=(?!=|>)", entities):
-                errors.append(f"{relative}:{item.line}: initialized procedure local has implicit saved state")
-        if re.match(r"save\b", item.text) or re.search(r",\s*save\b", item.text):
+            continue
+        if inside_type:
+            continue  # Component defaults do not give procedure-local instances SAVE.
+        if text == "contains":
+            in_procedures = True
+            continue
+        if re.match(r"save\b(?:\s*(?:::)?\s*(?:[a-z_/]|$))|data\b\s*(?=[a-z_(])", text):
             errors.append(f"{relative}:{item.line}: saved mutable state requires an explicit owner")
+            continue
+        if re.match(r"parameter\s*\(", text):
+            errors.append(f"{relative}:{item.line}: separate PARAMETER statements are unsupported; use a parameter declaration")
+            continue
+        try:
+            declaration = declaration_parts(text)
+        except ValueError as error:
+            errors.append(f"{relative}:{item.line}: {error}")
+            continue
+        if declaration is None:
+            continue
+        attributes, entities = declaration
+        if "parameter" in attributes:
+            continue
+        if "save" in attributes:
+            errors.append(f"{relative}:{item.line}: saved mutable state requires an explicit owner")
+        elif not in_procedures:
+            errors.append(f"{relative}:{item.line}: module-level mutable storage is forbidden")
+        elif has_entity_initialization(entities):
+            errors.append(f"{relative}:{item.line}: initialized procedure local has implicit saved state")
     return errors
 
 

@@ -105,6 +105,13 @@ indentation, continuation markers, line lengths, equations, declarations,
 allocation targets, imports, procedure definitions, and project subroutine
 calls. CI runs the same policy checks.
 
+The architecture checker recognizes intrinsic, derived-type, polymorphic and
+procedure-pointer declarations. Procedure-local value or pointer initialization,
+`SAVE`, and `DATA` require explicit run-owned storage. Derived-type component
+defaults and named constants retain their normal declaration semantics.
+Separate legacy `PARAMETER(...)` statements are unsupported by this policy;
+constants use a declaration with the `parameter` attribute.
+
 ## Scientific modules
 
 Hydrology directories name physical domains. Public files name processes and

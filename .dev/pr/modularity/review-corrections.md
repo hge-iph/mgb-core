@@ -24,3 +24,17 @@ ctest --test-dir build/ifx --output-on-failure
 
 Windows Visual Studio Release/Debug builds remain unavailable locally. The
 generator-specific correction requires validation on that supported platform.
+
+Both Linux compiler builds and all seven CTest cases passed at the build-path
+checkpoint, including both Magdalena cases.
+
+## Policy checkpoints
+
+Explicit process ownership separates radiation and ET within `surface_energy`.
+Unregistered hydrology modules receive an ownership diagnostic. The ownership
+checkpoint passed 27 architecture tests and a strict MkDocs build.
+
+Storage checks track type definitions and interfaces, accept component defaults,
+and reject initialized derived/pointer locals, `SAVE`, and `DATA`. Shared lexical
+helpers preserve quoted comments and semicolons. The storage checkpoint passed
+31 architecture tests, 33 regression-harness tests, and source formatting.
