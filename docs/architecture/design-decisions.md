@@ -25,6 +25,14 @@ ordering and prior/current boundary interpolation; inertial routing retains
 CFL substeps and discharge/continuity phases. These schedules express the
 actual numerical methods instead of imposing one universal integration loop.
 
+The routing facade exposes network advancement, hydraulic substep capability,
+timestep selection, discharge advancement and continuity advancement. Concrete
+method procedures remain private to the facade's imports. The river coordinator
+preserves reservoir exchanges between those phases. The land coordinator
+receives read-only routing flags, substitution masks and flooded areas;
+hydraulic work arrays remain with river routing. The physical outer step
+receives geometry and atmospheric forcing with `intent(in)`.
+
 Reservoirs form a separate process. The present prescribed-release method
 retains hydraulic storage and its existing cap. Complete reservoir balances
 and operating rules can extend this boundary with owned operation state and

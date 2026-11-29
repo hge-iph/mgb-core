@@ -15,10 +15,11 @@ module river_channel_routing
     private
     public :: prepare_routing
     public :: initialize_routing
-    public :: route_muskingum_cunge_network
-    public :: calculate_inertial_timestep
-    public :: calculate_inertial_discharge
-    public :: update_inertial_continuity
+    public :: uses_hydraulic_substeps
+    public :: advance_network_routing
+    public :: compute_hydraulic_timestep
+    public :: advance_hydraulic_discharge
+    public :: advance_hydraulic_continuity
 
 contains
 
@@ -94,5 +95,188 @@ contains
                 & diagnostics)
         end if
     end subroutine initialize_routing
+
+    pure logical function uses_hydraulic_substeps( &
+        & river_coefficients)
+        use river_types, only: &
+            & river_parameters
+        type(river_parameters), intent(in) :: river_coefficients
+
+        uses_hydraulic_substeps = river_coefficients%inertial_catchment_count > 0
+    end function uses_hydraulic_substeps
+
+    subroutine advance_network_routing( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & river_coefficients, &
+        & boundaries, &
+        & exchange, &
+        & hydraulics, &
+        & flow_diagnostics, &
+        & i_model_step)
+        use configuration_types, only: &
+            & run_settings
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & river_parameters, &
+            & river_boundaries, &
+            & land_river_exchange, &
+            & river_state
+        use diagnostics_types, only: &
+            & river_diagnostics
+
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(river_parameters), intent(in) :: river_coefficients
+        type(river_boundaries), intent(in) :: boundaries
+        type(land_river_exchange), intent(inout) :: exchange
+        type(river_state), intent(inout) :: hydraulics
+        type(river_diagnostics), intent(inout) :: flow_diagnostics
+        integer(int32), intent(in) :: i_model_step
+
+        ! The network schedule runs before the coordinator refreshes lateral history.
+        if (river_coefficients%routing_method(1) /= 0) return
+        call route_muskingum_cunge_network( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & river_coefficients, &
+            & boundaries, &
+            & exchange, &
+            & hydraulics, &
+            & flow_diagnostics, &
+            & i_model_step)
+    end subroutine advance_network_routing
+
+    subroutine compute_hydraulic_timestep( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & routing_settings, &
+        & hydraulics, &
+        & dt_route)
+        use configuration_types, only: &
+            & run_settings
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & routing_options, &
+            & river_state
+
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(routing_options), intent(in) :: routing_settings
+        type(river_state), intent(in) :: hydraulics
+        real(real64), intent(out) :: dt_route
+
+        call calculate_inertial_timestep( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & routing_settings, &
+            & hydraulics, &
+            & dt_route)
+    end subroutine compute_hydraulic_timestep
+
+    subroutine advance_hydraulic_discharge( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & routing_settings, &
+        & river_coefficients, &
+        & hydraulics, &
+        & reservoirs, &
+        & dt_route)
+        use configuration_types, only: &
+            & run_settings
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & routing_options, &
+            & river_parameters, &
+            & river_state, &
+            & reservoir_boundary
+
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(routing_options), intent(in) :: routing_settings
+        type(river_parameters), intent(in) :: river_coefficients
+        type(river_state), intent(inout) :: hydraulics
+        type(reservoir_boundary), intent(in) :: reservoirs
+        real(real64), intent(in) :: dt_route
+
+        call calculate_inertial_discharge( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & routing_settings, &
+            & river_coefficients, &
+            & hydraulics, &
+            & reservoirs, &
+            & dt_route)
+    end subroutine advance_hydraulic_discharge
+
+    subroutine advance_hydraulic_continuity( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & routing_settings, &
+        & river_coefficients, &
+        & exchange, &
+        & hydraulics, &
+        & reservoirs, &
+        & diagnostics, &
+        & dt_route, &
+        & dt_elapsed, &
+        & dt_remaining)
+        use configuration_types, only: &
+            & run_settings
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & routing_options, &
+            & river_parameters, &
+            & land_river_exchange, &
+            & river_state, &
+            & reservoir_boundary
+        use diagnostics_types, only: &
+            & water_diagnostics
+
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(routing_options), intent(in) :: routing_settings
+        type(river_parameters), intent(in) :: river_coefficients
+        type(land_river_exchange), intent(in) :: exchange
+        type(river_state), intent(inout) :: hydraulics
+        type(reservoir_boundary), intent(in) :: reservoirs
+        type(water_diagnostics), intent(inout) :: diagnostics
+        real(real64), intent(in) :: dt_route
+        real(real64), intent(in) :: dt_elapsed
+        real(real64), intent(in) :: dt_remaining
+
+        call update_inertial_continuity( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & routing_settings, &
+            & river_coefficients, &
+            & exchange, &
+            & hydraulics, &
+            & reservoirs, &
+            & diagnostics, &
+            & dt_route, &
+            & dt_elapsed, &
+            & dt_remaining)
+    end subroutine advance_hydraulic_continuity
 
 end module river_channel_routing

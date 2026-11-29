@@ -21,7 +21,9 @@ flowchart TD
 
 Solid arrows describe the current call path; dashed arrows describe an
 extension. ET, soil and reservoir dispatch use integer identifiers and `select case`
-in their facades. Routing uses mode branches and explicit phase calls. The current architecture uses explicit procedure calls, rather than
+in their facades. The routing facade owns method selection and exposes network
+advancement and hydraulic phases. Its coordinator retains their numerical
+schedule and reservoir exchanges. The current architecture uses explicit procedure calls, rather than
 an inheritance hierarchy or a dynamically registered plugin system.
 
 | Process | Interface and current method |

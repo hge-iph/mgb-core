@@ -60,10 +60,10 @@ contains
 
         type(run_settings), intent(in) :: settings
         type(simulation_clock), intent(in) :: clock
-        type(catchment_geometry), intent(inout) :: basin
+        type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
         type(meteorological_options), intent(in) :: weather_options
-        type(atmospheric_forcing), intent(inout) :: weather
+        type(atmospheric_forcing), intent(in) :: weather
         type(soil_parameters), intent(in) :: soil_coefficients
         type(vegetation_parameters), intent(in) :: vegetation
         type(catchment_parameters), intent(in) :: catchment_coefficients
@@ -92,10 +92,10 @@ contains
             & soil_storage, &
             & canopy, &
             & stores, &
-            & river_coefficients, &
-            & boundaries, &
+            & river_coefficients%routing_method, &
+            & boundaries%substitution_enabled, &
             & exchange, &
-            & hydraulics, &
+            & hydraulics%current_flooded_area, &
             & diagnostics, &
             & et_memory)
 

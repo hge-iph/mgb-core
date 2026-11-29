@@ -267,7 +267,7 @@ contains
         type(run_settings), intent(in) :: settings
         type(simulation_clock), intent(inout) :: clock
         type(io_settings), intent(in) :: io
-        type(catchment_geometry), intent(inout) :: basin
+        type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
         type(meteorological_options), intent(in) :: weather_options
         type(atmospheric_forcing), intent(inout) :: weather

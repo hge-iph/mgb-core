@@ -81,7 +81,7 @@ contains
         implicit none
 
         type(io_settings), intent(in) :: io
-        type(catchment_geometry), intent(inout) :: basin
+        type(catchment_geometry), intent(in) :: basin
         type(atmospheric_forcing), intent(inout) :: weather
 
         integer(int32) :: i_catch
@@ -219,7 +219,7 @@ contains
 
         implicit none
 
-        type(catchment_geometry), intent(inout) :: basin
+        type(catchment_geometry), intent(in) :: basin
         type(meteorological_options), intent(in) :: weather_options
         type(atmospheric_forcing), intent(inout) :: weather
 

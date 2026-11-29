@@ -98,10 +98,10 @@ contains
         & soil_storage, &
         & canopy, &
         & stores, &
-        & river_coefficients, &
-        & boundaries, &
+        & routing_method, &
+        & substitution_enabled, &
         & exchange, &
-        & hydraulics, &
+        & flooded_area, &
         & diagnostics, &
         & et_memory)
 
@@ -122,10 +122,7 @@ contains
             & catchment_state, &
             & evapotranspiration_memory
         use river_types, only: &
-            & river_parameters, &
-            & river_boundaries, &
-            & land_river_exchange, &
-            & river_state
+            & land_river_exchange
         use diagnostics_types, only: &
             & water_diagnostics
 
@@ -163,10 +160,10 @@ contains
         type(soil_state), intent(inout) :: soil_storage
         type(canopy_state), intent(inout) :: canopy
         type(catchment_state), intent(inout) :: stores
-        type(river_parameters), intent(in) :: river_coefficients
-        type(river_boundaries), intent(in) :: boundaries
+        integer(int32), intent(in) :: routing_method(:)
+        integer(int32), intent(in) :: substitution_enabled(:)
         type(land_river_exchange), intent(inout) :: exchange
-        type(river_state), intent(in) :: hydraulics
+        real(real64), intent(in) :: flooded_area(:)
         type(water_diagnostics), intent(inout) :: diagnostics
         type(evapotranspiration_memory), intent(inout) :: et_memory
         type(radiation_inputs) :: radiation_input
@@ -315,7 +312,7 @@ contains
             q_int_acc = 0.0
             q_bas_acc = 0.0
 
-            if (boundaries%substitution_enabled(i_catch) == 1) cycle
+            if (substitution_enabled(i_catch) == 1) cycle
 
             i_sub = basin%catchment_subbasin(i_catch)
 
@@ -339,7 +336,7 @@ contains
                 end if
 
                 hru_pct = basin%hru_percentage(i_catch, i_hru)
-                a_flood = hydraulics%current_flooded_area(i_catch)
+                a_flood = flooded_area(i_catch)
 
                 !Temporary variables
                 p = weather%precipitation(i_catch)
@@ -391,8 +388,7 @@ contains
 
                 if (wm .gt. 0.001) then
                     soil_parameters_hru = soil_hru_parameters(wm, b, k_int, k_bas, lambda, cap, wc, k_inf)
-                    soil_input = soil_inputs(p, et_soil, a_flood, area_catch, settings%model_timestep, &
-                        & river_coefficients%routing_method(i_catch) /= 0)
+                    soil_input = soil_inputs(p, et_soil, a_flood, area_catch, settings%model_timestep, routing_method(i_catch) /= 0)
                     soil_result = solve_soil(settings%soil_method, w, soil_parameters_hru, soil_input)
                     if (soil_result%dry_fallback) write (*, *) 'Soil went dry'
                     w = soil_result%water
@@ -404,7 +400,7 @@ contains
                     d_infil = soil_result%fluxes%floodplain_infiltration
                     et_total = et_soil + et_int
                 else
-                    if (river_coefficients%routing_method(i_catch) == 0) then
+                    if (routing_method(i_catch) == 0) then
                         ! if open water (max_soil_water_storage=0.0), surface flow equals
                         ! interception
                         d_sup = p
@@ -452,7 +448,7 @@ contains
                 diagnostics%et%interception(i_catch) = diagnostics%et%interception(i_catch) + et_int*(hru_pct/100.)
                 diagnostics%et%soil_vegetation(i_catch) = diagnostics%et%soil_vegetation(i_catch) + et_soil*(hru_pct/100.)
 
-                if (river_coefficients%routing_method(i_catch) == 1) then
+                if (routing_method(i_catch) == 1) then
                     !Summing infiltration for continuity equation
                     exchange%floodplain_infiltration(i_catch) = exchange%floodplain_infiltration(i_catch) + d_infil*hru_pct/100.* &
                         & area_catch/a_flood
@@ -496,7 +492,7 @@ contains
                 & catchment_coefficients, &
                 & stores, &
                 & exchange, &
-                & river_coefficients%routing_method(i_catch), &
+                & routing_method(i_catch), &
                 & i_catch, &
                 & i_sub)
 

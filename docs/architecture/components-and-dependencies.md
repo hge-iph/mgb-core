@@ -73,6 +73,11 @@ Land, river and shared ET diagnostics retain their real32 accumulation kinds
 and update order. Scientific routines receive those diagnostic owners.
 `output_io` copies completed diagnostics into its private serialization fields.
 
+`advance_land` receives routing flags, substitution masks and flooded-area
+arrays as read-only inputs. The river state and parameter objects remain
+outside that interface. `river_step` calls the routing facade's network and
+hydraulic phase operations; the facade owns concrete method selection.
+
 ### Array dimensions and physical scales
 
 ```mermaid

@@ -64,3 +64,21 @@ field has 601,812 finite real32 values. Expected fixtures and tolerances remain
 unchanged. The three formerly allocated record fields for incremental flow,
 groundwater flow and capillary water had no serialization call sites; their
 scientific diagnostics remain available.
+
+## Routing interface checkpoint
+
+The facade owns concrete method selection and exports network advancement,
+hydraulic substep capability, timestep selection, discharge and continuity.
+Reservoir coupling remains between the same phases. Land receives read-only
+routing flags, substitution masks and flooded-area arrays; its interface
+excludes full hydraulic state and parameter objects. Geometry and forcing
+arguments at the physical outer step are read-only. Meteorological input uses
+read-only geometry as well.
+
+Both Release compiler builds and all eight CTest cases pass. The additional
+GNU Debug build uses `-fcheck=all -ffpe-trap=invalid,zero,overflow -fbacktrace`;
+all four scientific contracts pass. `routing-paired-outputs.json` records
+byte-identical agreement with the original executables for all 19 inertial and
+18 Muskingum products on both compilers. Formatting and strict MkDocs pass.
+Diagnostic arrays and output records are allocated before the timestep loop;
+packing adds copies of completed diagnostic arrays once per outer step.

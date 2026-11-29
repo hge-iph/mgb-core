@@ -35,10 +35,11 @@ contains
         use diagnostics_types, only: &
             & water_diagnostics
         use river_channel_routing, only: &
-            & route_muskingum_cunge_network, &
-            & calculate_inertial_timestep, &
-            & calculate_inertial_discharge, &
-            & update_inertial_continuity
+            & uses_hydraulic_substeps, &
+            & advance_network_routing, &
+            & compute_hydraulic_timestep, &
+            & advance_hydraulic_discharge, &
+            & advance_hydraulic_continuity
         use reservoir_operation, only: &
             & prepare_reservoir_constraints, &
             & compute_reservoir_releases
@@ -58,25 +59,23 @@ contains
         real(real64) :: dt_elapsed
         real(real64) :: dt_remaining
 
-        if (river_coefficients%routing_method(1) == 0) then
-            call route_muskingum_cunge_network( &
-                & settings, &
-                & basin, &
-                & channels, &
-                & river_coefficients, &
-                & boundaries, &
-                & exchange, &
-                & hydraulics, &
-                & diagnostics%river, &
-                & i_step)
-        end if
+        call advance_network_routing( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & river_coefficients, &
+            & boundaries, &
+            & exchange, &
+            & hydraulics, &
+            & diagnostics%river, &
+            & i_step)
 
         do i_catch = 1, basin%catchment_count
             exchange%catchment_q_current(i_catch) = exchange%groundwater_q(i_catch) + exchange%subsurface_q(i_catch) + &
                 & exchange%surface_q(i_catch)
         end do
 
-        if (river_coefficients%inertial_catchment_count <= 0) return
+        if (.not. uses_hydraulic_substeps(river_coefficients)) return
         call prepare_reservoir_constraints( &
             & reservoir_inputs, &
             & river_coefficients%volume_table, &
@@ -85,7 +84,7 @@ contains
         dt_elapsed = 0.0
         dt_remaining = real(settings%model_timestep, real64)
         do while (dt_elapsed < dt_remaining)
-            call calculate_inertial_timestep( &
+            call compute_hydraulic_timestep( &
                 & settings, &
                 & basin, &
                 & channels, &
@@ -101,7 +100,7 @@ contains
                 & dt_elapsed, &
                 & dt_remaining, &
                 & boundaries%reservoirs)
-            call calculate_inertial_discharge( &
+            call advance_hydraulic_discharge( &
                 & settings, &
                 & basin, &
                 & channels, &
@@ -110,7 +109,7 @@ contains
                 & hydraulics, &
                 & boundaries%reservoirs, &
                 & dt_route)
-            call update_inertial_continuity( &
+            call advance_hydraulic_continuity( &
                 & settings, &
                 & basin, &
                 & channels, &
