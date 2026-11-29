@@ -71,4 +71,3 @@ def literal_is_open(line: str) -> bool:
             break
         index += 1
     return quote is not None
-

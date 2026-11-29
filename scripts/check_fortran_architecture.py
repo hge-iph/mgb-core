@@ -157,14 +157,26 @@ def declaration_parts(text: str) -> tuple[list[str], str] | None:
         return None  # Type definitions and SELECT TYPE guards are separate scopes.
     if rest.startswith("("):
         depth = 0
-        for index, character in enumerate(rest):
-            if character == "(":
+        quote = None
+        index = 0
+        while index < len(rest):
+            character = rest[index]
+            if quote:
+                if character == quote:
+                    if index + 1 < len(rest) and rest[index + 1] == quote:
+                        index += 2
+                        continue
+                    quote = None
+            elif character in "'\"":
+                quote = character
+            elif character == "(":
                 depth += 1
             elif character == ")":
                 depth -= 1
                 if depth == 0:
                     rest = rest[index + 1:].strip()
                     break
+            index += 1
         else:
             raise ValueError("unbalanced declaration type selector")
     elif rest.startswith("*"):
@@ -234,7 +246,9 @@ def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
         if text == "contains":
             in_procedures = True
             continue
-        if re.match(r"save\b(?:\s*(?:::)?\s*(?:[a-z_/]|$))|data\b\s*(?=[a-z_(])", text):
+        is_save = re.match(r"save\b(?:\s*(?:::)?\s*(?:[a-z_/]|$))", text)
+        is_data = re.match(r"data\b\s*(?=[a-z_(])", text) and not has_entity_initialization(text[4:])
+        if is_save or is_data:
             errors.append(f"{relative}:{item.line}: saved mutable state requires an explicit owner")
             continue
         if re.match(r"parameter\s*\(", text):

@@ -82,3 +82,19 @@ byte-identical agreement with the original executables for all 19 inertial and
 18 Muskingum products on both compilers. Formatting and strict MkDocs pass.
 Diagnostic arrays and output records are allocated before the timestep loop;
 packing adds copies of completed diagnostic arrays once per outer step.
+
+The Debug validation commands were:
+
+```bash
+FC=gfortran cmake -S . -B build/gfortran-check -DCMAKE_BUILD_TYPE=Debug \
+  '-DCMAKE_Fortran_FLAGS=-fcheck=all -ffpe-trap=invalid,zero,overflow -fbacktrace'
+cmake --build build/gfortran-check -j 4
+ctest --test-dir build/gfortran-check --output-on-failure -R contracts
+```
+
+## Final policy review
+
+Assignments to an array named `data` remain ordinary executable statements;
+actual `DATA` initialization still requires explicit owned storage. Quoted
+parentheses in declaration selectors preserve attribute parsing. All 34 policy
+tests and the source/scientific-test formatting check pass at this checkpoint.

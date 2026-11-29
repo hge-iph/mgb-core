@@ -254,6 +254,21 @@ end subroutine"""
             "land_types", "integer count\nparameter(count=1)"))
         self.assertTrue(any("separate PARAMETER statements" in error for error in self.check()))
 
+    def test_data_array_assignments_are_distinct_from_data_initialization(self) -> None:
+        for statement, saved in (("data(1) = 1", False), ("data(1) = f(value=1)", False),
+                                 ("data (values(i), i=1,3) /3*1/", True)):
+            with self.subTest(statement=statement):
+                self.write("hydrology/radiation.f90", self.behavior_module(
+                    "radiation", f"contains\nsubroutine compute\ninteger :: data(3)\n{statement}\nend subroutine"))
+                self.assertEqual(saved, any("saved" in error for error in self.check()))
+
+    def test_quoted_parentheses_in_type_selectors_preserve_save_detection(self) -> None:
+        for attributes, saved in (("", False), (", save", True)):
+            with self.subTest(attributes=attributes):
+                body = f"contains\nsubroutine compute\ncharacter(len=len(')::(')){attributes} :: text\nend subroutine"
+                self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+                self.assertEqual(saved, any("saved" in error for error in self.check()))
+
     def test_module_cycle_is_rejected(self) -> None:
         self.write("common/types/land.f90", self.type_module("land_types", "use river_types, only: value"))
         self.write("common/types/river.f90", self.type_module("river_types", "use land_types, only: value"))
