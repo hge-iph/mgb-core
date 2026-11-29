@@ -44,7 +44,7 @@ flowchart TD
 ```
 
 Pure functions express calculations that support that contract. The soil
-method retains its diagnostic warning and coupled correction; facade dispatch
+method returns its dry-fallback status and the land coordinator reports the warning; facade dispatch
 can terminate for unsupported methods. Purity is therefore a property of
 specific calculations rather than a requirement imposed on every process.
 An accepted next storage is useful when integration and flux limiting are

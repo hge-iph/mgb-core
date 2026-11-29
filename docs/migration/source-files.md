@@ -10,13 +10,13 @@ multiple modules after the refactor.
 | `1main.f90` | `simulation/main.f90`<br>`io/log_io.f90` | Program startup, top-level lifecycle, and log setup<br><br>Split between application control and log I/O |
 | `alloca_vars.f90` | `types/`<br>`simulation/main.f90` | Allocation and release of shared model data<br><br>Split by namespace and lifecycle |
 | `alloca_varsinerc.f90` | `types/`<br>`simulation/main.f90` | Allocation and release of inertial-routing data<br><br>Split by namespace |
-| `celula.f90` | `simulation/land_step.f90` | Catchment and HRU water balance<br><br>Consolidated into catchment procedures |
-| `condinic.f90` | `simulation/land_step.f90` | Initial water-balance conditions<br><br>Absorbed into catchment initialization |
+| `celula.f90` | `coupling/land_step.f90` | Catchment and HRU water balance<br><br>Consolidated into catchment procedures |
+| `condinic.f90` | `coupling/land_step.f90` | Initial water-balance conditions<br><br>Absorbed into catchment initialization |
 | `evapo.f90` | `hydrology/surface_energy/evapotranspiration.f90` | Evapotranspiration demand and partitioning<br><br>ET process interface |
-| `fint.f90` | `common/interpolation.f90` | Linear interpolation<br><br>Renamed and moved |
+| `fint.f90` | `hydrology/river/local_inertial.f90` | Linear interpolation<br><br>Renamed and moved |
 | `flood_continuity.f90` | `hydrology/river/local_inertial.f90` | Local-inertial continuity update<br><br>Consolidated in inertial routing |
 | `flood_discharge.f90` | `hydrology/river/local_inertial.f90` | Local-inertial discharge calculation<br><br>Consolidated in inertial routing |
-| `flood_inercial.f90` | `simulation/river_step.f90` | Inertial-routing timestep orchestration<br><br>Renamed and consolidated |
+| `flood_inercial.f90` | `coupling/river_step.f90` | Inertial-routing timestep orchestration<br><br>Renamed and consolidated |
 | `flood_ini.f90` | `hydrology/river/local_inertial.f90` | Inertial-routing initialization<br><br>Consolidated in inertial routing |
 | `flood_readfp.f90` | `io/static_input_io.f90` | Floodplain binary and connection inputs<br><br>Moved to static I/O |
 | `flood_readhot.f90` | `io/hotstart_io.f90` | Hotstart state reads<br><br>Consolidated in hotstart I/O |
@@ -40,12 +40,12 @@ multiple modules after the refactor.
 | `read_infomgb.f90` | `io/configuration_io.f90` | Runtime namelist configuration<br><br>Moved and renamed |
 | `read_met.f90` | `io/meteorological_io.f90` | Meteorological forcing records<br><br>Moved to meteorological I/O |
 | `rede.f90` | `hydrology/river/muskingum_cunge.f90` | Network routing and substitution-flow handoff<br><br>Consolidated in Muskingum-Cunge routing |
-| `semente.f90` | `common/runtime_support.f90` | Random-seed initialization<br><br>Moved and renamed |
-| `simula.f90` | `simulation/runner.f90` | Run preparation, initialization, and execution<br><br>Reorganized into lifecycle procedures |
+| `semente.f90` | Removed (unused) | Random-seed initialization<br><br>Moved and renamed |
+| `simula.f90` | `simulation/initialization.f90` and `simulation/runner.f90` | Run preparation, initialization, and execution<br><br>Reorganized into lifecycle procedures |
 | `solo.f90` | `hydrology/soil/single_layer.f90` | Soil-water balance<br><br>Combined MGB soil method |
 | `stagearea.f90` | `hydrology/river/local_inertial.f90` | Stage-area interpolation<br><br>Moved into inertial routing |
-| `tempo.f90` | `simulation/main.f90`<br>`common/runtime_support.f90` | Elapsed-time reporting<br><br>Split between application timing and support |
-| `utils_date.f90` | `common/date_time.f90` | Date parsing and formatting<br><br>Consolidated and renamed |
+| `tempo.f90` | `simulation/main.f90` | Elapsed-time reporting<br><br>Split between application timing and support |
+| `utils_date.f90` | `io/configuration_io.f90` and `io/hotstart_io.f90` | Date parsing and formatting<br><br>Consolidated and renamed |
 | `utils_time.f90` | `common/date_time.f90` | Julian-day and timestep calculations<br><br>Consolidated and renamed |
 | `vars_inerc.f90` | `types/`<br>`simulation/main.f90` | Inertial-routing shared data<br><br>Split by data ownership |
 | `vars_main.f90` | `types/`<br>`simulation/main.f90` | General shared configuration, forcing, parameters, attributes, and state<br><br>Split by responsibility |

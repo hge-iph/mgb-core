@@ -63,7 +63,7 @@ flowchart TD
 | `atmospheric_forcing` | Meteorological I/O refreshes current values; runner preserves previous temperature before the read |
 | `soil_state`, `canopy_state`, `catchment_state` | Initialization/hotstart establish stores; `land_step` commits HRU solutions and catchment routing updates |
 | `evapotranspiration_memory` | `land_step` commits the next resistance factor after each ET preparation |
-| `river_state` | Routing updates hydraulic arrays in place; runner records real32 outer-step discharge history |
+| `river_state` | Routing updates hydraulic arrays in place; coupled_step records real32 outer-step discharge history |
 | `land_river_exchange` | Land produces component flows and sinks; river coordination manages the lateral-flow history |
 | `river_boundaries`, `reservoir_data` | I/O/setup load series and maps; reservoir calculations refresh boundary masks and values |
 | `water_diagnostics`, `output_buffers` | Coordinators and routing accumulate diagnostics; output I/O serializes buffers |
@@ -107,7 +107,7 @@ have these responsibilities:
 | `catchment_routing` | Prepare concentration time and update the three terrestrial linear stores |
 
 The current ET method is `penman_monteith`; the current soil method is
-`mgb_soil`. The latter combines ARNO runoff, Brooks–Corey drainage, groundwater
+`single_layer`. The latter combines ARNO runoff, Brooks–Corey drainage, groundwater
 drainage, capillarity, floodplain infiltration, and the existing iterative
 water-availability correction. Its next storage and accepted fluxes form one
 solution.
@@ -141,7 +141,7 @@ no full-domain reservoir scan. `reservoir_boundary` supplies requested flows
 and volume limits to routing.
 
 The current prescribed method retains the established hydraulic storage owner
-and bankfull cap. `water_balance` currently prepares that cap; complete
+and bankfull cap. `prescribed_release` prepares that cap; complete
 reservoir storage integration and operating rules are scientific extensions.
 A future conservative coupling assigns each physical store one owner and
 uses the same accepted transfer volume in both balances.
@@ -152,10 +152,7 @@ I/O reads and serializes explicit objects and owns runtime files. Namelist
 adapters retain existing bare keys while transferring values into domain
 objects. Scientific routines receive no paths or file-unit state.
 
-`main` owns data instances and the application lifecycle. `runner` coordinates
-input, scientific preparation, initialization, forcing, land and river steps,
-output packing, and calendar updates. `land_step` and `river_step` expose the
-inter-process numerical dependencies.
+`main` owns the instances. `initialization` allocates and prepares them. The runner schedules forcing, physical intervals, checkpoints and output. Within each interval, `coupled_step` calls land and river and records discharge history.
 
 ## I/O module inventory
 
@@ -169,9 +166,7 @@ inter-process numerical dependencies.
 | `output_io` | Configured output stream lifecycle and serialization |
 | `log_io`, `file_units` | Log lifecycle and fixed file-unit constants |
 
-`date_time` handles calendar/Julian conversions; `interpolation` handles tables;
-`runtime_support` supplies timer and random-seed utilities. These common modules
-import no other project modules.
+`date_time` supplies shared calendar arithmetic. Configuration and restart I/O own their text formats. Local-inertial routing owns its lookup-table interpolation.
 
 ## Extension and policy
 

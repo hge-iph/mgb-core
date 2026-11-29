@@ -43,13 +43,13 @@ nav:
       - Overview: architecture/architecture.md
       - Components and dependencies: architecture/components-and-dependencies.md
       - Execution and data flow: architecture/execution-and-data-flow.md
-      - Extending scientific processes: architecture/extending-processes.md
       - I/O reference: architecture/io-reference.md
       - Design decisions: architecture/design-decisions.md
   - Development:
       - Setup and build: development/build.md
       - Testing and debugging: development/testing.md
       - Automation and documentation: development/continuous-integration.md
+      - Extending scientific processes: development/extending-processes.md
       - Coding conventions: development/coding-conventions.md
       - Contributing: https://github.com/HGE-IPH/MGB-model/blob/main/CONTRIBUTING.md
   - Legacy migration reference:

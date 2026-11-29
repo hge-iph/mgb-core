@@ -332,7 +332,7 @@ and dimensions are retained.
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
-| `HDFLAG(:)` | `river_parameters%routing_method(:)` | Per-catchment routing flag read from `mini.gtp`; the runner currently replaces the array with the global `routing_mode` |
+| `HDFLAG(:)` | `river_parameters%routing_method(:)` | Per-catchment routing flag read from `mini.gtp`; initialization replaces the array with the global `routing_mode` |
 | `NSUBT(:)` | `river_parameters%muskingum_reach_count(:)` | Number of Muskingum reach subdivisions; catchment vector |
 | `DT(:)` | `river_parameters%muskingum_timestep(:)` | Internal Muskingum routing timestep, seconds |
 | `CEL(:)` | `river_parameters%wave_celerity(:)` | Muskingum-Cunge wave celerity, m/s |

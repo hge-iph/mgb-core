@@ -104,3 +104,17 @@ The format checker runs fprettify on a temporary copy, then validates
 indentation, continuation markers, line lengths, equations, declarations,
 allocation targets, imports, procedure definitions, and project subroutine
 calls. CI runs the same policy checks.
+
+## Scientific modules
+
+Hydrology directories name physical domains. Public files name processes and
+method files name formulations. Module names join the domain and file stem:
+`soil/water_balance.f90` declares `soil_water_balance`.
+A public process with one fixed implementation can re-export its method.
+Coordinators import public processes. Methods receive explicit physical inputs.
+
+Functions return one coherent result, including an accepted storage and its
+compatible fluxes. Prefer pure functions for calculations. Subroutines prepare
+reusable data, update owned state or large arrays, perform I/O, or advance an
+interval. Use `compute` and `solve` for calculations, `initialize` for initial
+values, `prepare` for coefficients and tables, and `advance` for coordination.

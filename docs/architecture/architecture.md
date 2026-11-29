@@ -7,40 +7,28 @@ arguments; type modules contain definitions and allocation routines.
 
 ```text
 src/
-├── simulation/
-│   ├── main.f90
-│   ├── runner.f90
-│   ├── land_step.f90
-│   └── river_step.f90
-├── types/
-│   ├── configuration.f90
-│   ├── geometry.f90
-│   ├── meteorology.f90
-│   ├── land.f90
-│   ├── river.f90
-│   ├── reservoir.f90
-│   └── diagnostics.f90
-├── hydrology/
-│   ├── radiation.f90
-│   ├── interception.f90
-│   ├── catchment_routing.f90
-│   ├── evapotranspiration/
-│   │   ├── evapotranspiration.f90
-│   │   └── penman_monteith.f90
-│   ├── soil/
-│   │   ├── soil.f90
-│   │   └── mgb_soil.f90
-│   ├── routing/
-│   │   ├── routing.f90
-│   │   ├── river_muskingum.f90
-│   │   └── river_inertial.f90
-│   └── reservoirs/
-│       ├── reservoirs.f90
-│       ├── prescribed_release.f90
-│       └── water_balance.f90
-├── io/           configuration, static inputs, meteorology, reservoirs,
-│                 hotstarts, outputs, log, and file-unit constants
-└── common/       dates, interpolation, and runtime utilities
+  common/
+    date_time.f90
+  coupling/
+    coupled_step.f90, land_step.f90, river_step.f90
+  hydrology/canopy/
+    interception.f90, storage_capacity.f90
+  hydrology/catchment/
+    linear_stores.f90, runoff_routing.f90
+  hydrology/reservoir/
+    operation.f90, prescribed_release.f90
+  hydrology/river/
+    channel_routing.f90, local_inertial.f90, muskingum_cunge.f90
+  hydrology/soil/
+    single_layer.f90, water_balance.f90
+  hydrology/surface_energy/
+    evapotranspiration.f90, penman_monteith.f90, radiation.f90, surface_radiation_balance.f90
+  io/
+    configuration_io.f90, file_units.f90, hotstart_io.f90, log_io.f90, meteorological_io.f90, output_io.f90, reservoir_io.f90, static_input_io.f90
+  simulation/
+    initialization.f90, main.f90, runner.f90
+  types/
+    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, reservoir.f90, river.f90
 ```
 
 ## From a basin to a simulation
@@ -73,7 +61,7 @@ hydraulic state into the following land evaluation. The
 | When does a process run and which values does it see? | `simulation/`: lifecycle and land/river coordinators |
 | How does a value enter or leave a run? | `io/`: configuration, input, output and restart formats |
 
-`common/` supplies calendar, interpolation and runtime utilities. It holds
+`common/` supplies calendar arithmetic. It holds
 neither scientific storage nor simulation scheduling.
 
 ## Dependency direction
@@ -81,8 +69,9 @@ neither scientific storage nor simulation scheduling.
 ```mermaid
 flowchart TD
     A["main<br/>application and owned instances"] --> B["runner<br/>lifecycle and outer timestep"]
-    B --> L["land_step"]
-    B --> R["river_step"]
+    B --> K["coupled_step"]
+    K --> L["land_step"]
+    K --> R["river_step"]
     B --> I["I/O modules"]
     L --> LP["radiation · interception · ET<br/>soil · catchment_routing"]
     R --> RP["routing · reservoirs"]
@@ -95,8 +84,7 @@ flowchart TD
 ```
 
 Arrows show dependency direction, rather than water movement. The diagram
-collects runtime dependencies into architectural groups; runner also calls
-catchment/routing preparation and reservoir initialization directly. Individual
+collects runtime dependencies into architectural groups; initialization owns scientific preparation. Individual
 procedures also import the type definitions used by their argument lists.
 
 Cross-process calls belong to the simulation coordinators. The ET, soil,
@@ -116,7 +104,7 @@ from serialization buffers.
    process boundaries, mutation rights and module rules.
 2. [Execution and data flow](execution-and-data-flow.md): startup, one land
    evaluation, both river schedules, and values crossing timestep boundaries.
-3. [Extending scientific processes](extending-processes.md): an existing
+3. [Extending scientific processes](../development/extending-processes.md): an existing
    interface, method selection, and coupling choices for additional processes.
 4. [I/O reference](io-reference.md): external contracts and restart payloads.
 5. [Design decisions](design-decisions.md): numerical, performance and testing

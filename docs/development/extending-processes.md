@@ -12,7 +12,7 @@ flowchart TD
     CONFIG["Configuration selector<br/>run_settings or process options"] --> COORD["Simulation coordinator"]
     COORD -->|"Physical inputs + coefficients + prior state"| API["Process interface<br/>example: soil.solve_soil"]
     API --> SELECT{"Selected method"}
-    SELECT --> CURRENT["mgb_soil.solve_mgb_soil"]
+    SELECT --> CURRENT["soil_single_layer.solve_single_layer"]
     SELECT -. "Future method" .-> NEW["Another named soil formulation"]
     CURRENT --> RESULT["soil_solution<br/>next water + accepted fluxes"]
     NEW -.-> RESULT
@@ -27,9 +27,9 @@ an inheritance hierarchy or a dynamically registered plugin system.
 | Process | Interface and current method |
 | --- | --- |
 | Evapotranspiration | `evapotranspiration.f90` → `penman_monteith.f90`; `et_method = 1` |
-| Soil | `soil.f90` → `mgb_soil.f90`; `soil_method = 1` |
-| River routing | `routing.f90` → `river_muskingum.f90` or `river_inertial.f90`; global `routing_mode` |
-| Reservoirs | `reservoirs.f90` → `prescribed_release.f90` and `water_balance.f90`; `reservoir_method = 1` |
+| Soil | `water_balance.f90` → `single_layer.f90`; `soil_method = 1` |
+| River routing | `channel_routing.f90` → `muskingum_cunge.f90` or `local_inertial.f90`; global `routing_mode` |
+| Reservoirs | `operation.f90` → `prescribed_release.f90`; `reservoir_method = 1` |
 
 The ET, soil and reservoir selectors are optional keys in the `/model/`
 namelist and default to the existing formulation. Unsupported method IDs
@@ -56,7 +56,7 @@ than the basin, file configuration, or unrelated river work arrays.
 ```mermaid
 flowchart LR
     P["soil_hru_parameters<br/>capacity, runoff shape,<br/>conductivities and thresholds"] --> S["solve_soil"]
-    I["soil_inputs<br/>throughfall, ET demand,<br/>areas, interval, routing flag"] --> S
+    I["soil_inputs<br/>throughfall, ET demand,<br/>areas, interval, floodplain coupling"] --> S
     W["initial_water<br/>mm"] --> S
     S --> N["soil_solution.water<br/>accepted next storage, mm"]
     S --> F["soil_solution.fluxes<br/>actual ET, runoff, drainage,<br/>capillary rise and infiltration"]
@@ -97,7 +97,7 @@ A method source belongs under its process, such as
 `hydrology/` with its domain definitions under `types/` and its connection in
 `land_step`, `river_step`, or the run lifecycle. CMake lists compiled sources
 explicitly. The architecture checker classifies new process/method files by
-their directory and permits helpers within the same process.
+their directory. Register the new public module in PUBLIC_PROCESSES so coupling can import it.
 
 Scientific implementations import their own helpers, domain types and common
 utilities. A new ET method does not call a soil method; its demand travels
@@ -126,7 +126,7 @@ flowchart TD
     TRANSFER -.-> ROUTE
 ```
 
-Today `water_balance.f90` prepares the established bankfull storage cap; it
+Today `prescribed_release.f90` prepares the established bankfull storage cap; it
 does not integrate an independent reservoir balance. A future operating-rule
 method can require feedback about accepted release, an independent storage
 owner, or joint iteration. The coordinator must expose that schedule, and
@@ -154,3 +154,34 @@ multiple hydraulic substeps. These complement the basin regressions. Restart,
 reservoir-enabled basin and pseudo-2D coverage remain separate requirements
 when changes affect those paths. The [testing guide](../development/testing.md)
 provides commands and the supported validation workflow.
+
+## Two additions at different scales
+
+A second soil formulation adds a module and a CMake source under the soil domain.
+Its contract returns accepted storage and fluxes. This illustrative dispatch
+assumes the same storage and coefficient contract as the existing formulation:
+
+```fortran
+case (alternative_method)
+    solution = solve_alternative(initial_water, coefficients, inputs)
+```
+
+A snow process needs a store, phase partitioning and a declared area basis.
+For a formulation where snowmelt reaches soil after canopy interception,
+the land coordinator would assemble the current HRU input as follows:
+
+```fortran
+snow = solve_snow(previous_snow, snowfall, energy)
+soil_input%throughfall = canopy%throughfall + snow%meltwater
+```
+
+Each new store needs an initial condition, a restart decision and a balance
+test. Add a coordinator test for transfer timing and run both Magdalena cases.
+
+| Future domain | Coupling decision |
+| --- | --- |
+| Glacier | Track ice and seasonal snow separately and define the area of each melt contribution. |
+| Lake | Project directional wind forcing onto hydraulic connections before continuity. |
+| Reservoir | Match operating decisions to hydraulic substeps and reconcile requested and accepted releases. |
+| Water use | Debit the source and credit irrigation delivery, consumption and return flow on a declared interval. |
+| External assimilation | Exchange dated checkpoints externally. Existing files omit ET memory and previous outer discharge. |

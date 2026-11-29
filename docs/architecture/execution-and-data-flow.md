@@ -9,7 +9,7 @@ defines the objects and process contracts.
 
 `main` opens the log, reads configuration into domain objects, allocates
 storage, and calls `prepare_simulation`. Static input initially supplies a
-routing flag per catchment; the runner replaces the entire array with the
+routing flag per catchment; initialization replaces the entire array with the
 global `routing_mode`. The runtime uses one routing method for the domain.
 
 Catchment concentration time and Muskingum reference parameters are prepared

@@ -5,7 +5,7 @@ scientific methods. Simulation coordinators define how those processes
 interact. The boundaries accommodate planned processes, including reservoir
 operations, as well as the calculations present today.
 
-The baseline structure is implemented. Validation and checkpoint notes are in
+The design below records the first modularity checkpoint. The [current architecture](../../docs/architecture/architecture.md) supersedes its source tree and module names. Domain restructuring and verification are recorded in [the domain checkpoint](../pr/modularity/domain-validation.md). Validation and checkpoint notes are in
 [the refactor record](../pr/modularity/validation.md). Complete conservative
 reservoir integration remains a scientific extension; the current method
 retains prescribed releases and its hydraulic storage cap.
