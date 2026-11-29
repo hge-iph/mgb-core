@@ -25,6 +25,12 @@ previous bytes, as listed in the release metadata.
 - The architecture checker and strict MkDocs build pass; `git diff --check` is clean.
 - Draft release download matched the archive SHA-256 and all 35 file digests.
 - Publication and a fresh anonymous download passed before deleting fixture data.
+- GNU Fortran 14.2 also passes all four CTest entries after fixture removal,
+  using a separate cold public download cache.
+- A clean clone of commit `9d16d6a` builds with GNU 14.2 and passes all four CTest
+  entries through another cold public download. Its working tree remains clean.
+- Repacking the fixture archive produces identical bytes. Every archived input
+  and preserved legacy expected product matches its original source bytes.
 - Windows validation is unavailable in this environment.
 
 ## Commands
@@ -46,3 +52,14 @@ ctest --test-dir build/gfortran --verbose --output-on-failure
 The preparation script records the initial migration and requires the original
 source fixtures before their removal from Git. Ordinary runs use the resolver
 and never regenerate baselines.
+
+## GitHub Actions
+
+[Regression run 46205817726](https://github.com/hge-iph/mgb-core/actions/runs/46205817726)
+passes on implementation commit `9d16d6a77513957a64dfa98093c77f246fb74d17`.
+The Ubuntu 24.04 runner reports GNU Fortran 13.3.0
+(`13.3.0-6ubuntu2~24.04.1`). The explicit cold release download and integrity
+verification, CMake Release build, 33 harness unit tests, architecture check,
+and both routing regressions all pass. The workflow uses the public asset
+without repository secrets. Subsequent evidence-only documentation records
+these completed checks.

@@ -70,3 +70,17 @@ The attached `fixtures.json` pins the archive and individual file hashes.
 
 Earlier fixture releases remain available; later baseline updates receive a
 new version rather than replacing this asset.
+
+## Published-download verification
+
+[GNU Fortran CI](https://github.com/hge-iph/mgb-core/actions/runs/46205817726)
+passes with GNU Fortran 13.3.0 on Ubuntu 24.04: cold public download, archive
+and per-file verification, Release build, all 33 harness unit tests, architecture
+check, and both routing regressions. The implementation commit is
+`9d16d6a77513957a64dfa98093c77f246fb74d17`.
+
+Both local compiler suites pass against the public asset after publication.
+A separate clean clone also passes all four CTest entries with GNU 14.2 and
+another cold public download after the fixture data leaves Git tracking.
+Repacking produces the identical archive hash, and every input and preserved
+legacy product matches its original source bytes.
