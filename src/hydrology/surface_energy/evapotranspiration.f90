@@ -1,4 +1,4 @@
-module evapotranspiration
+module surface_energy_evapotranspiration
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use land_types, only: &
@@ -7,7 +7,7 @@ module evapotranspiration
         & evapotranspiration_memory, &
         & evapotranspiration_context, &
         & penman_monteith_method
-    use penman_monteith, only: &
+    use surface_energy_penman_monteith, only: &
         & prepare_penman_monteith, &
         & finish_penman_monteith
     implicit none
@@ -53,4 +53,4 @@ contains
         end select
     end function compute_soil_et
 
-end module evapotranspiration
+end module surface_energy_evapotranspiration

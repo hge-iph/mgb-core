@@ -6,8 +6,8 @@ program reservoir_contracts
     use river_types, only: &
         & river_boundaries, &
         & allocate_river_boundaries
-    use reservoirs, only: &
-        & initialize_reservoir_state, &
+    use reservoir_operation, only: &
+        & initialize_reservoir_mapping, &
         & prepare_reservoir_coupling, &
         & compute_reservoir_releases, &
         & prepare_reservoir_constraints
@@ -27,7 +27,7 @@ program reservoir_contracts
         & 2, &
         & 0, &
         & 2)
-    call initialize_reservoir_state( &
+    call initialize_reservoir_mapping( &
         & data)
     call prepare_reservoir_coupling( &
         & data, &

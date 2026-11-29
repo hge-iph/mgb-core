@@ -13,7 +13,7 @@ module land_types
     public :: soil_fluxes
     public :: soil_solution
     public :: penman_monteith_method
-    public :: mgb_soil_method
+    public :: single_layer_method
     public :: soil_parameters
     public :: vegetation_parameters
     public :: catchment_parameters
@@ -74,7 +74,7 @@ module land_types
     end type evapotranspiration_memory
 
     integer(int32), parameter :: penman_monteith_method = 1
-    integer(int32), parameter :: mgb_soil_method = 1
+    integer(int32), parameter :: single_layer_method = 1
 
     type :: radiation_inputs
         real(real64) :: solar

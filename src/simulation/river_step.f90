@@ -36,12 +36,12 @@ contains
         use diagnostics_types, only: &
             & water_diagnostics, &
             & output_buffers
-        use routing, only: &
+        use river_channel_routing, only: &
             & route_muskingum_cunge_network, &
             & calculate_inertial_timestep, &
             & calculate_inertial_discharge, &
             & update_inertial_continuity
-        use reservoirs, only: &
+        use reservoir_operation, only: &
             & prepare_reservoir_constraints, &
             & compute_reservoir_releases
         type(run_settings), intent(in) :: settings

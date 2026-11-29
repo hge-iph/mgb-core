@@ -21,8 +21,6 @@ set(CMAKE_Fortran_FLAGS_RELEASE "" CACHE STRING "Bootstrap release flags" FORCE)
 
 set(MGB_COMMON_SOURCES
     src/common/date_time.f90
-    src/common/interpolation.f90
-    src/common/runtime_support.f90
 )
 
 set(MGB_SIMULATION_SOURCES
@@ -42,26 +40,24 @@ set(MGB_TYPE_SOURCES
 )
 
 set(MGB_HYDROLOGY_SOURCES
-    src/hydrology/radiation.f90
-    src/hydrology/interception.f90
-    src/hydrology/evapotranspiration/evapotranspiration.f90
-    src/hydrology/evapotranspiration/penman_monteith.f90
-    src/hydrology/soil/soil.f90
-    src/hydrology/soil/mgb_soil.f90
-    src/hydrology/catchment_routing.f90
-    src/hydrology/routing/routing.f90
-    src/hydrology/routing/river_muskingum.f90
-    src/hydrology/routing/river_inertial.f90
-    src/hydrology/reservoirs/reservoirs.f90
-    src/hydrology/reservoirs/prescribed_release.f90
-    src/hydrology/reservoirs/water_balance.f90
+    src/hydrology/catchment/runoff_routing.f90
+    src/hydrology/canopy/interception.f90
+    src/hydrology/surface_energy/radiation.f90
+    src/hydrology/surface_energy/surface_radiation_balance.f90
+    src/hydrology/canopy/storage_capacity.f90
+    src/hydrology/surface_energy/evapotranspiration.f90
+    src/hydrology/surface_energy/penman_monteith.f90
+    src/hydrology/soil/water_balance.f90
+    src/hydrology/soil/single_layer.f90
+    src/hydrology/catchment/linear_stores.f90
+    src/hydrology/river/channel_routing.f90
+    src/hydrology/river/muskingum_cunge.f90
+    src/hydrology/river/local_inertial.f90
+    src/hydrology/reservoir/operation.f90
+    src/hydrology/reservoir/prescribed_release.f90
 )
 
 set(MGB_IO_SOURCES
-    src/io/file_units.f90
-    src/io/file_units.f90
-    src/io/file_units.f90
-    src/io/file_units.f90
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90

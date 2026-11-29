@@ -1,4 +1,4 @@
-module river_muskingum
+module river_muskingum_cunge
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
     implicit none
@@ -694,4 +694,4 @@ contains
         return
     end subroutine route_muskingum_cunge
 
-end module river_muskingum
+end module river_muskingum_cunge

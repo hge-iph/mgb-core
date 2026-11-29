@@ -1,11 +1,11 @@
-module routing
+module river_channel_routing
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
-    use river_muskingum, only: &
+    use river_muskingum_cunge, only: &
         & calculate_muskingum_cunge_parameters, &
         & initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
-    use river_inertial, only: &
+    use river_local_inertial, only: &
         & prepare_inertial_routing, &
         & initialize_inertial_routing, &
         & calculate_inertial_timestep, &
@@ -95,4 +95,4 @@ contains
         end if
     end subroutine initialize_routing
 
-end module routing
+end module river_channel_routing

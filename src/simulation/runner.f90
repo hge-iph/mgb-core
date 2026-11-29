@@ -20,14 +20,14 @@ contains
         & routing_settings, &
         & river_coefficients, &
         & boundaries)
-        use catchment_routing, only: &
+        use catchment_runoff_routing, only: &
             & calculate_catchment_time_of_concentration
         use meteorological_io, only: &
             & open_meteorological_inputs, &
             & read_climatology
         use reservoir_io, only: &
             & read_substitution_flows
-        use routing, only: &
+        use river_channel_routing, only: &
             & prepare_routing
         use static_input_io, only: &
             & read_catchment_inputs, &
@@ -174,7 +174,7 @@ contains
             & read_hotstart, &
             & read_hotstart_schedule, &
             & write_hotstart
-        use routing, only: &
+        use river_channel_routing, only: &
             & initialize_routing
         use meteorological_io, only: &
             & close_meteorological_inputs
@@ -183,9 +183,9 @@ contains
             & open_model_outputs
         use reservoir_io, only: &
             & read_reservoir_data
-        use reservoirs, only: &
+        use reservoir_operation, only: &
             & prepare_reservoir_coupling, &
-            & initialize_reservoir_state
+            & initialize_reservoir_mapping
 
         use configuration_types, only: &
             & run_settings, &
@@ -254,7 +254,7 @@ contains
         ! Check options for reservoir and substitution flows, currently only working with
         ! inertial module
         if (river_coefficients%routing_method(1) == 1) then
-            call initialize_reservoir_state( &
+            call initialize_reservoir_mapping( &
                 & reservoir_inputs)
             !! SIN_RESERV
             if (reservoir_inputs%reservoir_substitution_enabled == 1) then

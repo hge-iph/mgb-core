@@ -133,16 +133,16 @@ contains
             & water_diagnostics, &
             & output_buffers
 
-        use radiation, only: &
+        use surface_energy_radiation, only: &
             & compute_net_radiation
-        use interception, only: &
+        use canopy_interception, only: &
             & solve_interception
-        use evapotranspiration, only: &
+        use surface_energy_evapotranspiration, only: &
             & prepare_evapotranspiration, &
             & compute_soil_et
-        use soil, only: &
+        use soil_water_balance, only: &
             & solve_soil
-        use catchment_routing, only: &
+        use catchment_runoff_routing, only: &
             & update_catchment_routing
         use land_types, only: &
             & radiation_inputs, &

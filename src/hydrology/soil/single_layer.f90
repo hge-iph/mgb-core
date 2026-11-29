@@ -1,13 +1,13 @@
-module mgb_soil
+module soil_single_layer
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
-    public :: solve_mgb_soil
+    public :: solve_single_layer
 
 contains
 
-    function solve_mgb_soil( &
+    function solve_single_layer( &
         & initial_water, &
         & coefficients, &
         & inputs) result(solution)
@@ -215,6 +215,6 @@ contains
         solution%fluxes%groundwater_drainage = d_bas
         solution%fluxes%capillary_rise = cap
         solution%fluxes%floodplain_infiltration = d_infil
-    end function solve_mgb_soil
+    end function solve_single_layer
 
-end module mgb_soil
+end module soil_single_layer

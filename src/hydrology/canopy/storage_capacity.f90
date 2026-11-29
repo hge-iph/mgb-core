@@ -1,4 +1,4 @@
-module interception
+module canopy_storage_capacity
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
@@ -32,4 +32,4 @@ contains
         solution%remaining_energy_fraction = (wet_canopy_demand - solution%evaporation)/wet_canopy_demand
     end function solve_interception
 
-end module interception
+end module canopy_storage_capacity

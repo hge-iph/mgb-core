@@ -1,4 +1,4 @@
-module penman_monteith
+module surface_energy_penman_monteith
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
@@ -111,4 +111,4 @@ contains
         et = et*1.0
     end function finish_penman_monteith
 
-end module penman_monteith
+end module surface_energy_penman_monteith

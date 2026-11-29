@@ -1,4 +1,4 @@
-module catchment_routing
+module catchment_linear_stores
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
@@ -128,4 +128,4 @@ contains
 
     end subroutine update_catchment_routing
 
-end module catchment_routing
+end module catchment_linear_stores

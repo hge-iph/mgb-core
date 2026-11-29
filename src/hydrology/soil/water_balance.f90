@@ -1,13 +1,13 @@
-module soil
+module soil_water_balance
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use land_types, only: &
         & soil_hru_parameters, &
         & soil_inputs, &
         & soil_solution, &
-        & mgb_soil_method
-    use mgb_soil, only: &
-        & solve_mgb_soil
+        & single_layer_method
+    use soil_single_layer, only: &
+        & solve_single_layer
     implicit none
     private
     public :: solve_soil
@@ -25,11 +25,11 @@ contains
         type(soil_inputs), intent(in) :: inputs
         type(soil_solution) :: solution
         select case (method)
-        case (mgb_soil_method)
-            solution = solve_mgb_soil(initial_water, coefficients, inputs)
+        case (single_layer_method)
+            solution = solve_single_layer(initial_water, coefficients, inputs)
         case default
             error stop 'Unknown soil method'
         end select
     end function solve_soil
 
-end module soil
+end module soil_water_balance

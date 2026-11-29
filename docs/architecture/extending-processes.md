@@ -38,7 +38,7 @@ routing currently expose one implementation each.
 
 ## A concrete soil boundary
 
-The current signature in `hydrology/soil/soil.f90` accepts one HRU's values:
+The current signature in `hydrology/soil/water_balance.f90` accepts one HRU's values:
 
 ```fortran
 function solve_soil(method, initial_water, coefficients, inputs) result(solution)

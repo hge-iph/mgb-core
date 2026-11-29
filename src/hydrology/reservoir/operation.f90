@@ -1,4 +1,4 @@
-module reservoirs
+module reservoir_operation
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use reservoir_types, only: &
@@ -9,7 +9,7 @@ module reservoirs
     implicit none
     private
     public :: prepare_reservoir_coupling
-    public :: initialize_reservoir_state
+    public :: initialize_reservoir_mapping
     public :: prepare_reservoir_constraints
     public :: compute_reservoir_releases
 
@@ -50,7 +50,7 @@ contains
         boundary%storage_limit_active = .false.
     end subroutine prepare_reservoir_coupling
 
-    subroutine initialize_reservoir_state( &
+    subroutine initialize_reservoir_mapping( &
         & reservoir_inputs)
         use reservoir_types, only: &
             & reservoir_data
@@ -60,14 +60,14 @@ contains
         type(reservoir_data), intent(inout) :: reservoir_inputs
 
         reservoir_inputs%reservoir_index_by_catchment = 0
-    end subroutine initialize_reservoir_state
+    end subroutine initialize_reservoir_mapping
 
     subroutine prepare_reservoir_constraints( &
         & data, &
         & volume_table, &
         & i_step, &
         & boundary)
-        use water_balance, only: &
+        use reservoir_prescribed_release, only: &
             & prepare_prescribed_storage_constraints
         type(reservoir_data), intent(in) :: data
         real(real64), intent(in) :: volume_table(:, :)
@@ -92,7 +92,7 @@ contains
         & elapsed, &
         & duration, &
         & boundary)
-        use prescribed_release, only: &
+        use reservoir_prescribed_release, only: &
             & interpolate_prescribed_release
         type(reservoir_data), intent(in) :: data
         real(real32), intent(in) :: previous_discharge(:)
@@ -122,4 +122,4 @@ contains
         end select
     end subroutine compute_reservoir_releases
 
-end module reservoirs
+end module reservoir_operation

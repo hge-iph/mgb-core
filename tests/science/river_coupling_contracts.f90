@@ -25,8 +25,8 @@ program river_coupling_contracts
         & output_buffers, &
         & allocate_water_diagnostics, &
         & allocate_output_buffers
-    use reservoirs, only: &
-        & initialize_reservoir_state, &
+    use reservoir_operation, only: &
+        & initialize_reservoir_mapping, &
         & prepare_reservoir_coupling
     use river_step, only: &
         & advance_river_system
@@ -75,7 +75,7 @@ program river_coupling_contracts
     call allocate_output_buffers( &
         & outputs, &
         & 1)
-    call initialize_reservoir_state( &
+    call initialize_reservoir_mapping( &
         & reservoir_inputs)
     settings%first_subbasin = 1
     settings%last_subbasin = 1

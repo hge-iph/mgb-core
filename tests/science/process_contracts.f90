@@ -4,7 +4,7 @@ program process_contracts
         & soil_hru_parameters, &
         & soil_inputs, &
         & soil_solution, &
-        & mgb_soil_method, &
+        & single_layer_method, &
         & interception_solution, &
         & evapotranspiration_inputs, &
         & radiation_inputs, &
@@ -12,13 +12,13 @@ program process_contracts
         & evapotranspiration_memory, &
         & evapotranspiration_context, &
         & penman_monteith_method
-    use soil, only: &
+    use soil_water_balance, only: &
         & solve_soil
-    use interception, only: &
+    use canopy_interception, only: &
         & solve_interception
-    use radiation, only: &
+    use surface_energy_radiation, only: &
         & compute_net_radiation
-    use evapotranspiration, only: &
+    use surface_energy_evapotranspiration, only: &
         & prepare_evapotranspiration, &
         & compute_soil_et
     implicit none
@@ -60,7 +60,7 @@ program process_contracts
             inputs%timestep = 3600._real32
             coefficients%max_capillary_flux = 2._real64
         end select
-        solution = solve_soil(mgb_soil_method, initial_water, coefficients, inputs)
+        solution = solve_soil(single_layer_method, initial_water, coefficients, inputs)
         residual = initial_water + inputs%throughfall + solution%fluxes%capillary_rise &
             & - solution%water - solution%fluxes%actual_et - solution%fluxes%surface_runoff &
             & - solution%fluxes%subsurface_drainage - solution%fluxes%groundwater_drainage

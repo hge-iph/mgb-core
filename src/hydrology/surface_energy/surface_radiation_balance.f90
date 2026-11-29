@@ -1,4 +1,4 @@
-module radiation
+module surface_energy_surface_radiation_balance
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
@@ -59,4 +59,4 @@ contains
 
     end function compute_net_radiation
 
-end module radiation
+end module surface_energy_surface_radiation_balance
