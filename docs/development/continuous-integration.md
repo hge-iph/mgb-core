@@ -11,6 +11,15 @@ uses Python 3.12, installs `requirements-docs.txt`, and runs
 `python -m mkdocs build --strict`. A successful push to `main` uploads the
 generated `site/` directory and deploys it to GitHub Pages.
 
+Each pull-request revision also includes a `documentation-preview` artifact
+containing the rendered site. Its pages use `.html` links, so the extracted
+`index.html` opens directly in a browser. Diagram rendering and mathematical
+typesetting load their existing CDN dependencies. The preview build uses:
+
+```bash
+python -m mkdocs build --strict --no-directory-urls --site-dir build/docs-preview
+```
+
 ## Fortran format and architecture workflow
 
 The format workflow runs on pull requests and pushes. It installs the pinned
