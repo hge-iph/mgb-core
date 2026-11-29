@@ -303,8 +303,7 @@ contains
         & exchange, &
         & hydraulics, &
         & reservoir_inputs, &
-        & diagnostics, &
-        & outputs)
+        & diagnostics)
         use configuration_types, only: &
             & run_settings, &
             & io_settings, &
@@ -344,9 +343,7 @@ contains
             & allocate_reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics, &
-            & output_buffers, &
-            & allocate_water_diagnostics, &
-            & allocate_output_buffers
+            & allocate_water_diagnostics
 
         type(run_settings), intent(inout) :: settings
         type(io_settings), intent(inout) :: io
@@ -365,7 +362,6 @@ contains
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_data), intent(inout) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
 
         call allocate_io_settings( &
             & io, &
@@ -441,9 +437,6 @@ contains
             & basin%catchment_count, &
             & basin%hru_count)
 
-        call allocate_output_buffers( &
-            & outputs, &
-            & basin%catchment_count)
 
     end subroutine allocate_domains
 

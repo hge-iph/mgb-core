@@ -319,8 +319,13 @@ CFL intervals with defined discharge history, current lateral flow, a prescribed
 release, and the existing storage cap. These executables link the same
 scientific objects as `mgb_model`.
 
+`output_independence_contracts` advances two identical cases with two active
+HRUs over three outer steps and multiple hydraulic substeps. One case packs
+records twice per step. Finite physical trajectories, ET memory and diagnostic
+accumulation remain identical to the case that performs no output packing.
+
 ```bash
-ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts"
+ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts|output_independence_contracts"
 ```
 
 Reservoir boundary tests use defined discharge history. The Magdalena fixtures

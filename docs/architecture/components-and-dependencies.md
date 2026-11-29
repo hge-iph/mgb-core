@@ -19,7 +19,7 @@ types, constants, and allocation procedures. Their public names end in
 | `common/types/land.f90` | Soil and vegetation coefficients, soil/canopy and catchment stores, ET memory, scalar process inputs and solutions |
 | `common/types/river.f90` | Prepared routing data, hydraulic state and history, external river boundaries, land/river exchanges, and reservoir boundary constraints |
 | `common/types/reservoir.f90` | Reservoir mapping, prescribed series, method selection, and prepared active reservoir indices |
-| `common/types/diagnostics.f90` | Scientific diagnostics and real32 serialization buffers |
+| `common/types/diagnostics.f90` | Scientific diagnostics and ordered real32 accumulators |
 
 Soil parameter arrays retain `(subbasin, HRU)` dimensions and real32 values;
 soil storage retains `(catchment, HRU)` dimensions and real64 values. Vegetation
@@ -45,7 +45,7 @@ flowchart TD
     M --> F["Forcing<br/>refreshed by meteorological I/O"]
     M --> S["Persistent scientific state<br/>soil, canopy, catchment, river, ET memory"]
     M --> X["Exchange and boundary objects<br/>values connecting processes"]
-    M --> D["Diagnostics + output buffers"]
+    M --> D["Scientific diagnostics"]
     G --> C["Simulation coordinators<br/>explicit arguments"]
     F --> C
     S --> C
@@ -66,12 +66,12 @@ flowchart TD
 | `river_state` | Routing updates hydraulic arrays in place; advance records real32 outer-step discharge history |
 | `land_river_exchange` | Land produces component flows and sinks; river coordination manages the lateral-flow history |
 | `river_boundaries`, `reservoir_data` | I/O/setup load series and maps; reservoir calculations refresh boundary masks and values |
-| `water_diagnostics`, `output_buffers` | Coordinators and routing accumulate diagnostics; output I/O serializes buffers |
+| `water_diagnostics` and its land, river and ET components | Coordinators and routing accumulate physical diagnostics |
+| `output_buffers` in `output_io` | The runner owns opaque records; output I/O packs and serializes their private fields |
 
-These are mutation responsibilities, not an immutable type system. For example,
-`advance_land` currently also accumulates real32 output arrays, and routing
-receives diagnostics/output arguments. Moving those accumulations requires
-preserving their rounding and update order.
+Land, river and shared ET diagnostics retain their real32 accumulation kinds
+and update order. Scientific routines receive those diagnostic owners.
+`output_io` copies completed diagnostics into its private serialization fields.
 
 ### Array dimensions and physical scales
 

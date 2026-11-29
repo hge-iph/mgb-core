@@ -103,7 +103,6 @@ contains
         & exchange, &
         & hydraulics, &
         & diagnostics, &
-        & outputs, &
         & et_memory)
 
         use configuration_types, only: &
@@ -128,8 +127,7 @@ contains
             & land_river_exchange, &
             & river_state
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
 
         use surface_energy_radiation, only: &
             & compute_net_radiation
@@ -170,7 +168,6 @@ contains
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(in) :: hydraulics
         type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
         type(evapotranspiration_memory), intent(inout) :: et_memory
         type(radiation_inputs) :: radiation_input
         type(radiation_fluxes) :: radiation_flux
@@ -298,15 +295,15 @@ contains
         exchange%floodplain_infiltration = 0.0
 
         ! Initializes other variables to accumulate (are used to write output files)
-        outputs%et_output = 0.0
-        outputs%soil_water_output = 0.0
-        outputs%interception_et_output = 0.0
-        outputs%soil_vegetation_et_output = 0.0
-        outputs%open_water_et_output = 0.0
-        outputs%interception_storage_output = 0.0
-        outputs%capillary_water_output = 0.0
-        outputs%catchment_q_output = 0.0
-        outputs%water_hru_et_output = 0.0
+        diagnostics%et%total = 0.0
+        diagnostics%land%soil_water = 0.0
+        diagnostics%et%interception = 0.0
+        diagnostics%et%soil_vegetation = 0.0
+        diagnostics%et%open_water = 0.0
+        diagnostics%land%interception_storage = 0.0
+        diagnostics%land%capillary_water = 0.0
+
+        diagnostics%et%water_hru = 0.0
 
         ! Catchments loop
         exchange%throughfall = weather%precipitation
@@ -451,9 +448,9 @@ contains
                 q_bas_acc = q_bas_acc + q_bas
 
                 !Storing evapotranspiration
-                outputs%et_output(i_catch) = outputs%et_output(i_catch) + (et_soil + et_int)*(hru_pct/100.)
-                outputs%interception_et_output(i_catch) = outputs%interception_et_output(i_catch) + et_int*(hru_pct/100.)
-                outputs%soil_vegetation_et_output(i_catch) = outputs%soil_vegetation_et_output(i_catch) + et_soil*(hru_pct/100.)
+                diagnostics%et%total(i_catch) = diagnostics%et%total(i_catch) + (et_soil + et_int)*(hru_pct/100.)
+                diagnostics%et%interception(i_catch) = diagnostics%et%interception(i_catch) + et_int*(hru_pct/100.)
+                diagnostics%et%soil_vegetation(i_catch) = diagnostics%et%soil_vegetation(i_catch) + et_soil*(hru_pct/100.)
 
                 if (river_coefficients%routing_method(i_catch) == 1) then
                     !Summing infiltration for continuity equation
@@ -475,8 +472,8 @@ contains
                 ! VAS - GRACE
 
                 ! Storages
-                outputs%soil_water_output(i_catch) = outputs%soil_water_output(i_catch) + w*(hru_pct/100.0)
-                outputs%interception_storage_output(i_catch) = outputs%interception_storage_output(i_catch) + si*(hru_pct/100.0)
+                diagnostics%land%soil_water(i_catch) = diagnostics%land%soil_water(i_catch) + w*(hru_pct/100.0)
+                diagnostics%land%interception_storage(i_catch) = diagnostics%land%interception_storage(i_catch) + si*(hru_pct/100.0)
 
             end do
             ! end HRU loop
@@ -492,7 +489,7 @@ contains
 
             ! Calculate soil moisture as saturation degree
             ! (soil_water_storage/max_soil_water_storage weighted by HRU) !ASF 2020
-            outputs%soil_saturation_output(i_catch) = w_mean_acc/wm_mean_acc
+            diagnostics%land%soil_saturation(i_catch) = w_mean_acc/wm_mean_acc
 
             call update_catchment_routing( &
                 & settings, &
@@ -522,14 +519,14 @@ contains
                 & (area_catch*1000.0)
             ! VAS - GRACE
 
-            outputs%groundwater_storage_depth_output(i_catch) = stores%groundwater_storage(i_catch)/(area_catch*1000.0)
-            outputs%subsurface_storage_depth_output(i_catch) = stores%subsurface_storage(i_catch)/(area_catch*1000.0)
-            outputs%surface_storage_depth_output(i_catch) = stores%surface_storage(i_catch)/(area_catch*1000.0)
+            diagnostics%land%groundwater_storage_depth(i_catch) = stores%groundwater_storage(i_catch)/(area_catch*1000.0)
+            diagnostics%land%subsurface_storage_depth(i_catch) = stores%subsurface_storage(i_catch)/(area_catch*1000.0)
+            diagnostics%land%surface_storage_depth(i_catch) = stores%surface_storage(i_catch)/(area_catch*1000.0)
 
             !Changed to runoff aggregated
-            outputs%groundwater_runoff_depth_output(i_catch) = (q_bas_acc/(area_catch*1000.0))*settings%model_timestep
-            outputs%subsurface_runoff_depth_output(i_catch) = (q_int_acc/(area_catch*1000.0))*settings%model_timestep
-            outputs%surface_runoff_depth_output(i_catch) = (q_sup_acc/(area_catch*1000.0))*settings%model_timestep
+            diagnostics%land%groundwater_runoff_depth(i_catch) = (q_bas_acc/(area_catch*1000.0))*settings%model_timestep
+            diagnostics%land%subsurface_runoff_depth(i_catch) = (q_int_acc/(area_catch*1000.0))*settings%model_timestep
+            diagnostics%land%surface_runoff_depth(i_catch) = (q_sup_acc/(area_catch*1000.0))*settings%model_timestep
 
         end do
         !End catchment loop

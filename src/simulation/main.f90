@@ -56,10 +56,7 @@ program mgb_model
         & reservoir_data, &
         & allocate_reservoir_data
     use diagnostics_types, only: &
-        & water_diagnostics, &
-        & output_buffers, &
-        & allocate_water_diagnostics, &
-        & allocate_output_buffers
+        & water_diagnostics
     use file_units, only: &
         & io_unit_log
 
@@ -84,7 +81,6 @@ program mgb_model
     type(river_state) :: hydraulics
     type(reservoir_data) :: reservoir_inputs
     type(water_diagnostics) :: diagnostics
-    type(output_buffers) :: outputs
     type(evapotranspiration_memory) :: et_memory
 
     !States that non declared variables cannot be used
@@ -149,8 +145,7 @@ program mgb_model
         & exchange, &
         & hydraulics, &
         & reservoir_inputs, &
-        & diagnostics, &
-        & outputs)
+        & diagnostics)
     call prepare_simulation( &
         & settings, &
         & io, &
@@ -254,7 +249,6 @@ program mgb_model
         & hydraulics, &
         & reservoir_inputs, &
         & diagnostics, &
-        & outputs, &
         & et_memory)
 
     !  After running the model, finish the time count, close all files, and clean all variables

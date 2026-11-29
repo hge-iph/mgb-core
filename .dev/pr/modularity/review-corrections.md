@@ -38,3 +38,29 @@ Storage checks track type definitions and interfaces, accept component defaults,
 and reject initialized derived/pointer locals, `SAVE`, and `DATA`. Shared lexical
 helpers preserve quoted comments and semicolons. The storage checkpoint passed
 31 architecture tests, 33 regression-harness tests, and source formatting.
+
+The formatting checkpoint covers both `src` and `tests/science` by default,
+using one project-procedure catalogue. All 32 policy tests and the scientific
+contracts passed on both compilers.
+
+## Diagnostic ownership checkpoint
+
+Land, river and ET diagnostic types own the existing real32 accumulators.
+The shared ET total retains every per-HRU and per-substep rounded update.
+Output I/O owns private serialization fields; the runner allocates its records
+once. Scientific APIs receive physical diagnostics rather than file records.
+
+Both compiler builds and all eight CTest cases pass. The new independence
+contract checks finite physical trajectories and diagnostic accumulation over
+three outer steps with two active HRUs and multiple hydraulic intervals,
+comparing repeated packing against a case without packing.
+
+`diagnostics-paired-outputs.json` compares saved `addf9b2` executables with this
+checkpoint using each compiler's same Release settings. The verified Magdalena
+inputs and routing configurations were staged as usual, with additional land
+ET, soil, linear-storage, runoff and potential-ET products enabled. All 19
+inertial and 18 Muskingum binaries are byte-identical on both compilers. Each
+field has 601,812 finite real32 values. Expected fixtures and tolerances remain
+unchanged. The three formerly allocated record fields for incremental flow,
+groundwater flow and capillary water had no serialization call sites; their
+scientific diagnostics remain available.

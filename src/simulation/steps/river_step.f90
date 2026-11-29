@@ -18,7 +18,6 @@ contains
         & hydraulics, &
         & reservoir_inputs, &
         & diagnostics, &
-        & outputs, &
         & i_step)
         use configuration_types, only: &
             & run_settings
@@ -34,8 +33,7 @@ contains
         use reservoir_types, only: &
             & reservoir_data
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
         use river_channel_routing, only: &
             & route_muskingum_cunge_network, &
             & calculate_inertial_timestep, &
@@ -54,7 +52,6 @@ contains
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_data), intent(in) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
         integer(int32), intent(in) :: i_step
         integer(int32) :: i_catch
         real(real64) :: dt_route
@@ -70,7 +67,7 @@ contains
                 & boundaries, &
                 & exchange, &
                 & hydraulics, &
-                & outputs, &
+                & diagnostics%river, &
                 & i_step)
         end if
 
@@ -123,7 +120,6 @@ contains
                 & hydraulics, &
                 & boundaries%reservoirs, &
                 & diagnostics, &
-                & outputs, &
                 & dt_route, &
                 & dt_elapsed, &
                 & dt_remaining)

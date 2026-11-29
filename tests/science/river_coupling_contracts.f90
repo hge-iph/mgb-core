@@ -22,9 +22,7 @@ program river_coupling_contracts
         & allocate_reservoir_data
     use diagnostics_types, only: &
         & water_diagnostics, &
-        & output_buffers, &
-        & allocate_water_diagnostics, &
-        & allocate_output_buffers
+        & allocate_water_diagnostics
     use reservoir_operation, only: &
         & initialize_reservoir_mapping, &
         & prepare_reservoir_coupling
@@ -64,7 +62,6 @@ program river_coupling_contracts
     type(river_state) :: hydraulics
     type(reservoir_data) :: reservoir_inputs
     type(water_diagnostics) :: diagnostics
-    type(output_buffers) :: outputs
 
     call allocate_catchment_geometry( &
         & basin, &
@@ -94,9 +91,6 @@ program river_coupling_contracts
     call allocate_water_diagnostics( &
         & diagnostics, &
         & 1, &
-        & 1)
-    call allocate_output_buffers( &
-        & outputs, &
         & 1)
     call initialize_reservoir_mapping( &
         & reservoir_inputs)
@@ -135,8 +129,8 @@ program river_coupling_contracts
     exchange%potential_open_water_et = 0
     exchange%floodplain_infiltration = 0
     diagnostics%total_water_storage = 0
-    outputs%et_output = 0
-    outputs%open_water_et_output = 0
+    diagnostics%et%total = 0
+    diagnostics%et%open_water = 0
     reservoir_inputs%reservoir_count = 1
     reservoir_inputs%reservoir_index_by_catchment = 1
     reservoir_inputs%reservoir_start_timestep = 1
@@ -161,7 +155,6 @@ program river_coupling_contracts
         & hydraulics, &
         & reservoir_inputs, &
         & diagnostics, &
-        & outputs, &
         & 1)
     if (hydraulics%inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
     if (hydraulics%current_water_volume(1) /= 100._real64) error stop 'Prescribed volume cap'
@@ -173,7 +166,6 @@ program river_coupling_contracts
     boundaries%substitution_enabled = 1
     allocate (weather%precipitation(1))
     weather%precipitation = 0
-    outputs%q_river_output = -99
     call advance_one_step( &
         & settings, &
         & clock, &
@@ -194,9 +186,7 @@ program river_coupling_contracts
         & hydraulics, &
         & reservoir_inputs, &
         & diagnostics, &
-        & outputs, &
         & memory, &
         & 1)
     if (hydraulics%previous_outer_discharge(1) /= 4) error stop 'Outer step did not record discharge'
-    if (outputs%q_river_output(1) /= -99) error stop 'History depends on output packing'
 end program river_coupling_contracts

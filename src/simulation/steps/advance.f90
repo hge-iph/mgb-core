@@ -24,7 +24,6 @@ contains
         & hydraulics, &
         & reservoir_inputs, &
         & diagnostics, &
-        & outputs, &
         & et_memory, &
         & i_step)
         use configuration_types, only: &
@@ -53,8 +52,7 @@ contains
         use reservoir_types, only: &
             & reservoir_data
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
         use land_step, only: &
             & advance_land
         use river_step, only: &
@@ -79,7 +77,6 @@ contains
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_data), intent(in) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
         type(evapotranspiration_memory), intent(inout) :: et_memory
         integer(int32), intent(in) :: i_step
 
@@ -100,7 +97,6 @@ contains
             & exchange, &
             & hydraulics, &
             & diagnostics, &
-            & outputs, &
             & et_memory)
 
         call advance_river_system( &
@@ -114,7 +110,6 @@ contains
             & hydraulics, &
             & reservoir_inputs, &
             & diagnostics, &
-            & outputs, &
             & i_step)
 
         hydraulics%previous_outer_discharge = real(hydraulics%inertial_q, real32)

@@ -559,7 +559,6 @@ contains
         & hydraulics, &
         & reservoirs, &
         & diagnostics, &
-        & outputs, &
         & dt_route, &
         & dt_elapsed, &
         & dt_remaining)
@@ -579,8 +578,7 @@ contains
         use river_types, only: &
             & reservoir_boundary
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
 
         implicit none
 
@@ -593,7 +591,6 @@ contains
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_boundary), intent(in) :: reservoirs
         type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
 
         real(real64), intent(in) :: dt_route
         real(real64), intent(in) :: dt_elapsed
@@ -641,7 +638,7 @@ contains
         real(real64) :: d_et_output
         real(real64) :: d_storage
 
-        outputs%surface_water_output = 0.0
+        diagnostics%river%surface_water = 0.0
 
         !$omp parallel num_threads(routing_settings%thread_count)
         !$omp do &
@@ -687,9 +684,9 @@ contains
 
             !!Added to include evaporation of open waters from floodplain dynamics
             d_et_output = ((d_et*dt_route*a_flood*1000000.0/(settings%model_timestep*1000.))/(a_catch*1000))
-            outputs%et_output(i_catch) = outputs%et_output(i_catch) + d_et_output
+            diagnostics%et%total(i_catch) = diagnostics%et%total(i_catch) + d_et_output
             ! mm per model timestep
-            outputs%open_water_et_output(i_catch) = outputs%open_water_et_output(i_catch) + d_et_output
+            diagnostics%et%open_water(i_catch) = diagnostics%et%open_water(i_catch) + d_et_output
             ! mm per model timestep
 
             !Interpolates the Area and Level from Volume
@@ -722,7 +719,7 @@ contains
                 !Update Terrestrial Water Storage at the end of inertial loop
                 d_storage = real(hydraulics%current_water_volume(i_catch)/real(a_catch*1000.0, real64), real32)
                 diagnostics%total_water_storage(i_catch) = diagnostics%total_water_storage(i_catch) + d_storage
-                outputs%surface_water_output(i_catch) = outputs%surface_water_output(i_catch) + d_storage
+                diagnostics%river%surface_water(i_catch) = diagnostics%river%surface_water(i_catch) + d_storage
 
             end if
 

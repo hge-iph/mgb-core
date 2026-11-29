@@ -111,6 +111,11 @@ if(BUILD_TESTING)
     mgb_configure_fortran_target(river_coupling_contracts)
     add_test(NAME river_coupling_contracts COMMAND river_coupling_contracts)
 
+    add_executable(output_independence_contracts tests/science/output_independence_contracts.f90)
+    target_link_libraries(output_independence_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(output_independence_contracts)
+    add_test(NAME output_independence_contracts COMMAND output_independence_contracts)
+
     add_test(
         NAME architecture
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_fortran_architecture.py

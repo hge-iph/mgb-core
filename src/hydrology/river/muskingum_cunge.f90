@@ -188,7 +188,7 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & outputs, &
+        & flow_diagnostics, &
         & i_model_step)
         !This Sub-Routine calculates the flow routing in drainage network .
 
@@ -203,7 +203,7 @@ contains
             & land_river_exchange, &
             & river_state
         use diagnostics_types, only: &
-            & output_buffers
+            & river_diagnostics
 
         implicit none
 
@@ -214,7 +214,7 @@ contains
         type(river_boundaries), intent(in) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(output_buffers), intent(inout) :: outputs
+        type(river_diagnostics), intent(inout) :: flow_diagnostics
 
         integer(int32), intent(in) :: i_model_step
 
@@ -579,8 +579,8 @@ contains
             !STORE OUTPUT INFORMATION
             hydraulics%inertial_q(i_catch) = q
             !Saves in inertial_q #v1.41
-            outputs%incremental_q_output(i_catch) = r
-            outputs%groundwater_q_output(i_catch) = r_groundwater
+            flow_diagnostics%incremental_q(i_catch) = r
+            flow_diagnostics%groundwater_q(i_catch) = r_groundwater
 
             !Iteration to find river velocity by inversion of manning eq.
             h_prev = 3.0

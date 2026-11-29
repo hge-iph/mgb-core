@@ -3,10 +3,69 @@ module output_io
     use, intrinsic :: iso_fortran_env, only: int32, real32
     implicit none
     private
+    public :: output_buffers
+    public :: allocate_output_buffers
     public :: pack_model_outputs
     public :: open_model_outputs, write_model_outputs, close_model_outputs
 
+    type :: output_buffers
+        private
+        real(real32), allocatable :: q_river_output(:)
+        real(real32), allocatable :: water_surface_elevation_output(:)
+        real(real32), allocatable :: total_water_storage_output(:)
+        real(real32), allocatable :: flooded_area_output(:)
+        real(real32), allocatable :: hand_output(:)
+        real(real32), allocatable :: et_output(:)
+        real(real32), allocatable :: soil_saturation_output(:)
+        real(real32), allocatable :: interception_et_output(:)
+        real(real32), allocatable :: soil_vegetation_et_output(:)
+        real(real32), allocatable :: open_water_et_output(:)
+        real(real32), allocatable :: water_hru_et_output(:)
+        real(real32), allocatable :: potential_open_water_et_output(:)
+        real(real32), allocatable :: soil_water_output(:)
+        real(real32), allocatable :: interception_storage_output(:)
+        real(real32), allocatable :: surface_storage_depth_output(:)
+        real(real32), allocatable :: subsurface_storage_depth_output(:)
+        real(real32), allocatable :: groundwater_storage_depth_output(:)
+        real(real32), allocatable :: surface_runoff_depth_output(:)
+        real(real32), allocatable :: subsurface_runoff_depth_output(:)
+        real(real32), allocatable :: groundwater_runoff_depth_output(:)
+        real(real32), allocatable :: surface_water_output(:)
+        real(real32), allocatable :: catchment_q_output(:)
+    end type output_buffers
+
 contains
+
+    subroutine allocate_output_buffers( &
+        & data, &
+        & catchment_count)
+
+        type(output_buffers), intent(inout) :: data
+        integer(int32), intent(in) :: catchment_count
+
+        allocate (data%q_river_output(catchment_count))
+        allocate (data%water_surface_elevation_output(catchment_count))
+        allocate (data%flooded_area_output(catchment_count))
+        allocate (data%total_water_storage_output(catchment_count))
+        allocate (data%hand_output(catchment_count))
+        allocate (data%et_output(catchment_count))
+        allocate (data%interception_et_output(catchment_count))
+        allocate (data%water_hru_et_output(catchment_count))
+        allocate (data%soil_vegetation_et_output(catchment_count))
+        allocate (data%open_water_et_output(catchment_count))
+        allocate (data%potential_open_water_et_output(catchment_count))
+        allocate (data%soil_water_output(catchment_count))
+        allocate (data%interception_storage_output(catchment_count))
+        allocate (data%groundwater_storage_depth_output(catchment_count))
+        allocate (data%surface_storage_depth_output(catchment_count))
+        allocate (data%subsurface_storage_depth_output(catchment_count))
+        allocate (data%groundwater_runoff_depth_output(catchment_count))
+        allocate (data%surface_runoff_depth_output(catchment_count))
+        allocate (data%subsurface_runoff_depth_output(catchment_count))
+        allocate (data%catchment_q_output(catchment_count))
+        allocate (data%surface_water_output(catchment_count))
+        allocate (data%soil_saturation_output(catchment_count))
+    end subroutine allocate_output_buffers
 
     subroutine open_model_outputs( &
         & io, &
@@ -16,8 +75,6 @@ contains
             & io_settings
         use geometry_types, only: &
             & catchment_geometry
-        use diagnostics_types, only: &
-            & output_buffers
 
         implicit none
 
@@ -40,8 +97,6 @@ contains
             & io_settings
         use geometry_types, only: &
             & catchment_geometry
-        use diagnostics_types, only: &
-            & output_buffers
 
         implicit none
 
@@ -66,8 +121,6 @@ contains
             & io_settings
         use geometry_types, only: &
             & catchment_geometry
-        use diagnostics_types, only: &
-            & output_buffers
         use file_units, only: &
             & io_unit_discharge_output, &
             & io_unit_et_output, &
@@ -198,8 +251,6 @@ contains
             & io_settings
         use geometry_types, only: &
             & catchment_geometry
-        use diagnostics_types, only: &
-            & output_buffers
         use file_units, only: &
             & io_unit_discharge_output, &
             & io_unit_et_output, &
@@ -369,8 +420,7 @@ contains
             & land_river_exchange, &
             & river_state
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
 
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -394,5 +444,20 @@ contains
             outputs%potential_open_water_et_output(i_catch) = real(exchange%potential_open_water_et(i_catch), real32)
         end do
 
+        outputs%et_output = diagnostics%et%total
+        outputs%interception_et_output = diagnostics%et%interception
+        outputs%soil_vegetation_et_output = diagnostics%et%soil_vegetation
+        outputs%open_water_et_output = diagnostics%et%open_water
+        outputs%water_hru_et_output = diagnostics%et%water_hru
+        outputs%soil_water_output = diagnostics%land%soil_water
+        outputs%soil_saturation_output = diagnostics%land%soil_saturation
+        outputs%interception_storage_output = diagnostics%land%interception_storage
+        outputs%surface_storage_depth_output = diagnostics%land%surface_storage_depth
+        outputs%subsurface_storage_depth_output = diagnostics%land%subsurface_storage_depth
+        outputs%groundwater_storage_depth_output = diagnostics%land%groundwater_storage_depth
+        outputs%surface_runoff_depth_output = diagnostics%land%surface_runoff_depth
+        outputs%subsurface_runoff_depth_output = diagnostics%land%subsurface_runoff_depth
+        outputs%groundwater_runoff_depth_output = diagnostics%land%groundwater_runoff_depth
+        outputs%surface_water_output = diagnostics%river%surface_water
     end subroutine pack_model_outputs
 end module output_io

@@ -245,7 +245,7 @@ flowchart TD
     BND --> RIVER
     GEO --> RIVER
     RIVER --> HYD["river_state"]
-    LAND --> OUT["Diagnostics and output_buffers"]
+    LAND --> OUT["Scientific diagnostics"]
     RIVER --> OUT
     OUT --> OI["output_io → configured files"]
     HS["hotstart_io<br/>restore / serialize existing payload"] <--> STORES

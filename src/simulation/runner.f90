@@ -28,7 +28,6 @@ contains
         & hydraulics, &
         & reservoir_inputs, &
         & diagnostics, &
-        & outputs, &
         & et_memory)
         use initialization, only: &
             & initialize_state
@@ -38,6 +37,8 @@ contains
         use meteorological_io, only: &
             & close_meteorological_inputs
         use output_io, only: &
+            & output_buffers, &
+            & allocate_output_buffers, &
             & close_model_outputs, &
             & open_model_outputs
 
@@ -68,8 +69,7 @@ contains
         use reservoir_types, only: &
             & reservoir_data
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
         use file_units, only: &
             & io_unit_log
 
@@ -95,10 +95,14 @@ contains
         type(river_state), intent(inout) :: hydraulics
         type(reservoir_data), intent(inout) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
-        type(output_buffers), intent(inout) :: outputs
+        type(output_buffers) :: outputs
         type(evapotranspiration_memory), intent(inout) :: et_memory
 
         integer(int32) :: i_step
+
+        call allocate_output_buffers( &
+            & outputs, &
+            & basin%catchment_count)
 
         call open_model_outputs( &
             & io, &
@@ -225,6 +229,7 @@ contains
         use meteorological_io, only: &
             & read_meteorological_forcing
         use output_io, only: &
+            & output_buffers, &
             & pack_model_outputs, &
             & write_model_outputs
 
@@ -255,8 +260,7 @@ contains
         use reservoir_types, only: &
             & reservoir_data
         use diagnostics_types, only: &
-            & water_diagnostics, &
-            & output_buffers
+            & water_diagnostics
 
         implicit none
 
@@ -365,7 +369,6 @@ contains
                 & hydraulics, &
                 & reservoir_inputs, &
                 & diagnostics, &
-                & outputs, &
                 & et_memory, &
                 & i_step)
 

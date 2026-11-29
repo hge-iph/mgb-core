@@ -64,6 +64,12 @@ precipitation is immutable to scientific consumers; derived throughfall is a
 land/river exchange. Previous real32 discharge is river history even when it
 has the same value as a serialized output record.
 
+Land, river and shared ET diagnostics retain the original real32 assignment
+rounding after each HRU and hydraulic substep. The runner owns opaque
+`output_buffers` records defined by `output_io`; their components are private.
+Packing copies completed diagnostics and physical state into those records.
+Scientific methods operate independently of serialization buffers.
+
 ## Visibility and dependency checks
 
 Project imports use `only` lists. All modules have default-private visibility
@@ -84,7 +90,7 @@ the application. Supported environments remain those documented in the
 flowchart LR
     SRC["Fortran sources<br/>excluding main"] --> CORE["mgb_core OBJECT target"]
     CORE --> APP["mgb_model + main"]
-    CORE --> TEST["Three scientific contract executables"]
+    CORE --> TEST["Four scientific contract executables"]
     APP --> REG["Magdalena inertial<br/>and Muskingum regressions"]
     POLICY["Python architecture checker<br/>and harness tests"] --> CTEST["CTest validation"]
     TEST --> CTEST

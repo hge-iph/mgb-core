@@ -123,35 +123,50 @@ and dimensions are retained.
 | `iminute` | `simulation_clock%minute` | Current calendar fields |
 | `jday` | `simulation_clock%julian_day` | Current Julian date |
 
-## output_buffers — `src/common/types/diagnostics.f90`
+## output_buffers — `src/io/output_io.f90`
 
-| Legacy identifier | Current component | Meaning and migration note |
+| Legacy variable | Current component | Meaning |
 | --- | --- | --- |
 | `QTUDO(:)` | `output_buffers%q_river_output(:)` | Discharge output buffer, m³/s per catchment |
 | `YTUDO(:)` | `output_buffers%water_surface_elevation_output(:)` | Water-surface elevation output buffer, m |
 | `TWSTUDO(:)` | `output_buffers%total_water_storage_output(:)` | Total water storage output buffer, mm |
 | `ALAGTUDO(:)` | `output_buffers%flooded_area_output(:)` | Flooded area output buffer, km² |
 | `HANDTUDO(:)` | `output_buffers%hand_output(:)` | HAND-relative flooded-level output buffer, m |
-| `QITUDO(:)` | `output_buffers%incremental_q_output(:)` | Incremental discharge output buffer, m³/s |
-| `EVAPTUDO(:)` | `output_buffers%et_output(:)` | Total evapotranspiration output buffer, mm |
-| `QBASTUDO(:)` | `output_buffers%groundwater_q_output(:)` | Groundwater-flow output buffer, m³/s |
-| `WSATDEGREE(:)` | `output_buffers%soil_saturation_output(:)` | Soil saturation output buffer, dimensionless |
-| `ETINTERC(:)` | `output_buffers%interception_et_output(:)` | Component evapotranspiration output buffers, mm |
-| `ETSOILPLANT(:)` | `output_buffers%soil_vegetation_et_output(:)` | Component evapotranspiration output buffers, mm |
-| `ETOPENWAT(:)` | `output_buffers%open_water_et_output(:)` | Component evapotranspiration output buffers, mm |
-| `EVAPURHAGUA(:)` | `output_buffers%water_hru_et_output(:)` | Component evapotranspiration output buffers, mm |
 | `POTETWAT(:)` | `output_buffers%potential_open_water_et_output(:)` | Potential open-water ET output buffer, mm |
-| `SOILWATER(:)` | `output_buffers%soil_water_output(:)` | Soil, capillary, and interception output buffers, mm |
-| `CAPWATER(:)` | `output_buffers%capillary_water_output(:)` | Soil, capillary, and interception output buffers, mm |
-| `VINTERC(:)` | `output_buffers%interception_storage_output(:)` | Soil, capillary, and interception output buffers, mm |
-| `VBASMMDIA(:)` | `output_buffers%groundwater_storage_depth_output(:)` | Storage-depth output buffers, mm |
-| `VINTMMDIA(:)` | `output_buffers%subsurface_storage_depth_output(:)` | Storage-depth output buffers, mm |
-| `VSUPMMDIA(:)` | `output_buffers%surface_storage_depth_output(:)` | Storage-depth output buffers, mm |
-| `DBASMMDIA(:)` | `output_buffers%groundwater_runoff_depth_output(:)` | Runoff-depth output buffers, mm/timestep |
-| `DINTMMDIA(:)` | `output_buffers%subsurface_runoff_depth_output(:)` | Runoff-depth output buffers, mm/timestep |
-| `DSUPMMDIA(:)` | `output_buffers%surface_runoff_depth_output(:)` | Runoff-depth output buffers, mm/timestep |
-| `SURFWAT(:)` | `output_buffers%surface_water_output(:)` | Surface-water depth and catchment discharge output buffers |
 | `QCELTUDO(:)` | `output_buffers%catchment_q_output(:)` | Surface-water depth and catchment discharge output buffers |
+
+## evapotranspiration_diagnostics — `src/common/types/diagnostics.f90`
+
+| Legacy variable | Current component | Meaning |
+| --- | --- | --- |
+| `EVAPTUDO(:)` | `evapotranspiration_diagnostics%total(:)` | Total evapotranspiration diagnostic accumulator, mm |
+| `ETINTERC(:)` | `evapotranspiration_diagnostics%interception(:)` | Component evapotranspiration diagnostic accumulators, mm |
+| `ETSOILPLANT(:)` | `evapotranspiration_diagnostics%soil_vegetation(:)` | Component evapotranspiration diagnostic accumulators, mm |
+| `ETOPENWAT(:)` | `evapotranspiration_diagnostics%open_water(:)` | Component evapotranspiration diagnostic accumulators, mm |
+| `EVAPURHAGUA(:)` | `evapotranspiration_diagnostics%water_hru(:)` | Component evapotranspiration diagnostic accumulators, mm |
+
+## land_diagnostics — `src/common/types/diagnostics.f90`
+
+| Legacy variable | Current component | Meaning |
+| --- | --- | --- |
+| `WSATDEGREE(:)` | `land_diagnostics%soil_saturation(:)` | Soil saturation diagnostic accumulator, dimensionless |
+| `SOILWATER(:)` | `land_diagnostics%soil_water(:)` | Soil, capillary, and interception diagnostic accumulators, mm |
+| `CAPWATER(:)` | `land_diagnostics%capillary_water(:)` | Soil, capillary, and interception diagnostic accumulators, mm |
+| `VINTERC(:)` | `land_diagnostics%interception_storage(:)` | Soil, capillary, and interception diagnostic accumulators, mm |
+| `VBASMMDIA(:)` | `land_diagnostics%groundwater_storage_depth(:)` | Storage-depth diagnostic accumulators, mm |
+| `VINTMMDIA(:)` | `land_diagnostics%subsurface_storage_depth(:)` | Storage-depth diagnostic accumulators, mm |
+| `VSUPMMDIA(:)` | `land_diagnostics%surface_storage_depth(:)` | Storage-depth diagnostic accumulators, mm |
+| `DBASMMDIA(:)` | `land_diagnostics%groundwater_runoff_depth(:)` | Runoff-depth diagnostic accumulators, mm/timestep |
+| `DINTMMDIA(:)` | `land_diagnostics%subsurface_runoff_depth(:)` | Runoff-depth diagnostic accumulators, mm/timestep |
+| `DSUPMMDIA(:)` | `land_diagnostics%surface_runoff_depth(:)` | Runoff-depth diagnostic accumulators, mm/timestep |
+
+## river_diagnostics — `src/common/types/diagnostics.f90`
+
+| Legacy variable | Current component | Meaning |
+| --- | --- | --- |
+| `QITUDO(:)` | `river_diagnostics%incremental_q(:)` | Incremental discharge diagnostic accumulator, m³/s |
+| `QBASTUDO(:)` | `river_diagnostics%groundwater_q(:)` | Groundwater-flow diagnostic accumulator, m³/s |
+| `SURFWAT(:)` | `river_diagnostics%surface_water(:)` | Surface-water depth and catchment discharge diagnostic accumulators |
 
 ## water_diagnostics — `src/common/types/diagnostics.f90`
 
