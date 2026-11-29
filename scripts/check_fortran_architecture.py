@@ -36,8 +36,18 @@ CLASSIFICATION = {
     "prescribed_release": "hydrology", "water_balance": "hydrology",
 }
 
-PUBLIC_PROCESSES = {"surface_energy_radiation", "surface_energy_evapotranspiration", "canopy_interception",
-                    "soil_water_balance", "catchment_runoff_routing", "river_channel_routing", "reservoir_operation"}
+# Each facade owns its methods and helpers, independently of physical directories.
+PROCESS_MODULES = {
+    "surface_energy_radiation": ("surface_energy_surface_radiation_balance",),
+    "surface_energy_evapotranspiration": ("surface_energy_penman_monteith",),
+    "canopy_interception": ("canopy_storage_capacity",),
+    "soil_water_balance": ("soil_single_layer",),
+    "catchment_runoff_routing": ("catchment_linear_stores",),
+    "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial"),
+    "reservoir_operation": ("reservoir_prescribed_release",),
+}
+
+PUBLIC_PROCESSES = frozenset(PROCESS_MODULES)
 
 EXPECTED_PATHS = {
     "common": "common/", "types": "common/types/", "hydrology": "hydrology/", "io": "io/",
@@ -109,7 +119,7 @@ def external_procedures(items: list[Statement]) -> list[Statement]:
 
 
 def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
-                 processes: dict[str, str]) -> bool:
+                 processes: dict[str, str], public_processes=PUBLIC_PROCESSES) -> bool:
     dependency_category = categories[dependency]
     if consumer == "application":
         return dependency_category == "types" or dependency in {
@@ -123,12 +133,12 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
     if category == "hydrology":
         return dependency_category in {"types", "common"} or (
             dependency_category == "hydrology" and processes[consumer] == processes[dependency]
-            and dependency not in PUBLIC_PROCESSES
+            and dependency not in public_processes
         )
     if category == "io":
         return dependency_category in {"types", "common"} or dependency == "file_units"
     if category in {"steps", "runner"} and dependency_category == "hydrology":
-        return dependency in PUBLIC_PROCESSES
+        return dependency in public_processes
     if category == "steps":
         return dependency_category in {"types", "common", "steps"}
     return category == "runner"
@@ -158,7 +168,14 @@ def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
     return errors
 
 
-def check_tree(source_root: Path) -> list[str]:
+def check_tree(source_root: Path, process_modules=None) -> list[str]:
+    registry = PROCESS_MODULES if process_modules is None else process_modules
+    owners = {}
+    for facade, helpers in registry.items():
+        for module in (facade, *helpers):
+            if module in owners:
+                raise ValueError(f"Module '{module}' has multiple process owners")
+            owners[module] = facade
     files = sorted(source_root.rglob("*.f90"))
     parsed = {path: statements(path.read_text(encoding="utf-8")) for path in files}
     modules = {name: path for path, items in parsed.items() if (name := module_name(items))}
@@ -172,7 +189,7 @@ def check_tree(source_root: Path) -> list[str]:
             categories[name] = "steps"
         else:
             categories[name] = {"simulation": "runner"}.get(parts[0], parts[0])
-        processes[name] = parts[1] if len(parts) > 2 else path.stem
+        processes[name] = owners.get(name, name)
     edges: dict[str, set[str]] = {name: set() for name in modules}
     errors: list[str] = []
     programs: list[tuple[Path, Statement]] = []
@@ -184,6 +201,8 @@ def check_tree(source_root: Path) -> list[str]:
         consumer = name if name else "application" if program_items else None
         programs.extend((path, item) for item in program_items)
         if name:
+            if categories[name] == "hydrology" and name not in owners:
+                errors.append(f"{relative}:1: hydrology module '{name}' requires an explicit process owner in PROCESS_MODULES")
             if categories[name] not in EXPECTED_PATHS:
                 errors.append(f"{relative}:1: unclassified project module '{name}'")
                 continue
@@ -215,7 +234,7 @@ def check_tree(source_root: Path) -> list[str]:
                 errors.append(f"{relative}:{item.line}: project import '{dependency}' requires an only list")
             if name:
                 edges[name].add(dependency)
-            if consumer and not edge_allowed(consumer, dependency, categories, processes):
+            if consumer and not edge_allowed(consumer, dependency, categories, processes, registry):
                 errors.append(
                     f"{relative}:{item.line}: forbidden dependency {consumer} -> {dependency}"
                 )

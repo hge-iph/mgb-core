@@ -96,8 +96,10 @@ A method source belongs under its process, such as
 `hydrology/soil/<scientific_name>.f90`. A new process belongs under
 `hydrology/` with its domain definitions under `common/types/` and its connection in
 `land_step`, `river_step`, or the run lifecycle. CMake lists compiled sources
-explicitly. The architecture checker classifies new process/method files by
-their directory. Register the new public module in PUBLIC_PROCESSES so simulation steps can import it.
+explicitly. The architecture checker records process ownership in `PROCESS_MODULES`. Each
+entry names a public facade and its method/helper modules. Simulation steps
+import those facades; methods and helpers share that explicit owner. This
+metadata distinguishes processes that share a physical-domain directory.
 
 Scientific implementations import their own helpers, domain types and common
 utilities. A new ET method does not call a soil method; its demand travels

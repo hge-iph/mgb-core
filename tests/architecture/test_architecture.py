@@ -6,14 +6,20 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_fortran_architecture import check_tree  # noqa: E402
+from check_fortran_architecture import PROCESS_MODULES, check_tree  # noqa: E402
 
 
 class ArchitectureCheckerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.src = Path(self.temporary_directory.name) / "src"
+        self.process_modules = {**PROCESS_MODULES, **{
+            name: () for name in ("radiation", "interception", "river_muskingum", "river_inertial", "reservoirs")
+        }}
         self.write("simulation/main.f90", "program mgb_model\nimplicit none\nend program\n")
+
+    def check(self) -> list[str]:
+        return check_tree(self.src, self.process_modules)
 
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
@@ -34,40 +40,40 @@ class ArchitectureCheckerTests(unittest.TestCase):
     def test_mixed_case_keywords_and_names(self) -> None:
         module = self.behavior_module("DaTe_TiMe").replace("module", "MoDuLe")
         self.write("common/date_time.f90", module)
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_all_type_modules_are_accepted(self) -> None:
         for name in ("configuration_types", "geometry_types", "meteorology_types", "land_types", "river_types", "reservoir_types", "diagnostics_types"):
             self.write(f"common/types/{name.removesuffix('_types')}.f90", self.type_module(name))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_all_hydrology_modules_are_accepted(self) -> None:
         for name in ("radiation", "interception", "river_muskingum", "river_inertial", "reservoirs"):
             self.write(f"hydrology/{name}.f90", self.behavior_module(name))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_continued_use_only_is_accepted(self) -> None:
         self.write("common/types/land.f90", self.type_module("land_types"))
         body = "use land_types, only: &\n  value\n"
         self.write("io/configuration_io.f90", self.behavior_module("configuration_io", body))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_intrinsic_and_compiler_modules_are_external(self) -> None:
         body = "use, intrinsic :: iso_fortran_env, only: real64\nuse omp_lib\n"
         self.write("hydrology/river_inertial.f90", self.behavior_module("river_inertial", body))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_hydrology_may_use_types(self) -> None:
         self.write("common/types/river.f90", self.type_module("river_types"))
         body = "use river_types, only: value\n"
         self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_hydrology_may_not_call_another_hydrology_module(self) -> None:
         self.write("hydrology/radiation.f90", self.behavior_module("radiation"))
         body = "use radiation, only: value\n"
         self.write("hydrology/river_inertial.f90", self.behavior_module("river_inertial", body))
-        self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+        self.assertTrue(any("forbidden dependency" in error for error in self.check()))
 
     def test_application_approved_dependencies_are_accepted(self) -> None:
         for name in ("configuration_types", "geometry_types", "meteorology_types", "land_types", "river_types", "reservoir_types", "diagnostics_types"):
@@ -89,7 +95,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
             "implicit none\n"
             "end program\n",
         )
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_application_may_not_depend_on_hydrology(self) -> None:
         self.write("hydrology/radiation.f90", self.behavior_module("radiation"))
@@ -101,7 +107,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
             "end program\n",
         )
         self.assertTrue(any("forbidden dependency application -> radiation" in error
-                            for error in check_tree(self.src)))
+                            for error in self.check()))
 
     def test_application_may_not_depend_on_runtime_io(self) -> None:
         self.write("io/meteorological_io.f90", self.behavior_module("meteorological_io"))
@@ -113,77 +119,103 @@ class ArchitectureCheckerTests(unittest.TestCase):
             "end program\n",
         )
         self.assertTrue(any("forbidden dependency application -> meteorological_io" in error
-                            for error in check_tree(self.src)))
+                            for error in self.check()))
 
     def test_types_may_not_depend_on_project_modules(self) -> None:
         self.write("common/date_time.f90", self.behavior_module("date_time"))
         body = "use date_time, only: value\ninteger :: stored_value"
         self.write("common/types/land.f90", self.type_module("land_types", body))
-        self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+        self.assertTrue(any("forbidden dependency" in error for error in self.check()))
 
     def test_unrestricted_project_use_is_rejected(self) -> None:
         self.write("common/types/land.f90", self.type_module("land_types"))
         body = self.behavior_module("configuration_io", "use land_types\n")
         self.write("io/configuration_io.f90", body)
-        self.assertTrue(any("requires an only list" in error for error in check_tree(self.src)))
+        self.assertTrue(any("requires an only list" in error for error in self.check()))
 
     def test_type_module_requires_default_private(self) -> None:
         text = self.type_module("land_types").replace("private\n", "")
         self.write("common/types/land.f90", text)
-        self.assertTrue(any("default private" in error for error in check_tree(self.src)))
+        self.assertTrue(any("default private" in error for error in self.check()))
 
     def test_type_module_defines_derived_type(self) -> None:
         body = "type :: soil_state\ninteger :: water\nend type soil_state"
         self.write("common/types/land.f90", self.type_module("land_types", body))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_behavior_module_requires_default_private(self) -> None:
         text = self.behavior_module("radiation").replace("private\n", "")
         self.write("hydrology/radiation.f90", text)
-        self.assertTrue(any("default private" in error for error in check_tree(self.src)))
+        self.assertTrue(any("default private" in error for error in self.check()))
 
     def test_new_method_in_process_directory_is_accepted(self) -> None:
+        self.process_modules["soil"] = ("new_soil",)
         self.write("hydrology/soil/new_soil.f90", self.behavior_module("new_soil"))
         self.write("hydrology/soil/soil.f90", self.behavior_module("soil", "use new_soil, only: value"))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_coupling_imports_process_api(self) -> None:
         self.write("hydrology/soil/single_layer.f90", self.behavior_module("soil_single_layer"))
         self.write("simulation/steps/example.f90", self.behavior_module("example", "use soil_single_layer, only: value"))
-        self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+        self.assertTrue(any("forbidden dependency" in error for error in self.check()))
 
     def test_method_cannot_call_another_process(self) -> None:
         self.write("hydrology/soil/new_soil.f90", self.behavior_module("new_soil"))
         self.write("hydrology/et/new_et.f90", self.behavior_module("new_et", "use new_soil, only: value"))
-        self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+        self.assertTrue(any("forbidden dependency" in error for error in self.check()))
 
     def test_new_process_is_accepted(self) -> None:
+        self.process_modules["snow"] = ()
         self.write("common/types/snow.f90", self.type_module("snow_types"))
         self.write("hydrology/snow/snow.f90", self.behavior_module("snow", "use snow_types, only: value"))
-        self.assertEqual([], check_tree(self.src))
+        self.assertEqual([], self.check())
 
     def test_type_modules_cannot_own_instances(self) -> None:
         self.write("common/types/land.f90", self.type_module("land_types", "integer :: global_water"))
-        self.assertTrue(any("mutable storage" in error for error in check_tree(self.src)))
+        self.assertTrue(any("mutable storage" in error for error in self.check()))
 
     def test_saved_procedure_local_is_rejected(self) -> None:
         body = "contains\nsubroutine compute\nreal, save :: factor = 0.0\nend subroutine"
         self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
-        self.assertTrue(any("saved mutable state" in error for error in check_tree(self.src)))
+        self.assertTrue(any("saved mutable state" in error for error in self.check()))
 
     def test_implicitly_saved_procedure_local_is_rejected(self) -> None:
         body = "contains\nsubroutine compute\nreal :: factor = 0.0\nend subroutine"
         self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
-        self.assertTrue(any("implicit saved state" in error for error in check_tree(self.src)))
+        self.assertTrue(any("implicit saved state" in error for error in self.check()))
+
+    def test_surface_energy_processes_remain_independent(self) -> None:
+        pairs = (
+            ("surface_energy_evapotranspiration", "surface_energy_surface_radiation_balance"),
+            ("surface_energy_radiation", "surface_energy_penman_monteith"),
+        )
+        for consumer, dependency in pairs:
+            with self.subTest(consumer=consumer):
+                self.write(f"hydrology/surface_energy/{dependency}.f90", self.behavior_module(dependency))
+                self.write(f"hydrology/surface_energy/{consumer}.f90",
+                           self.behavior_module(consumer, f"use {dependency}, only: value"))
+                self.assertTrue(any(f"forbidden dependency {consumer} -> {dependency}" in error
+                                    for error in self.check()))
+
+    def test_registered_process_helpers_are_accepted(self) -> None:
+        self.process_modules["surface_energy_radiation"] += ("radiation_helper",)
+        self.write("hydrology/surface_energy/helper.f90", self.behavior_module("radiation_helper"))
+        self.write("hydrology/surface_energy/radiation.f90", self.behavior_module(
+            "surface_energy_radiation", "use radiation_helper, only: value"))
+        self.assertEqual([], self.check())
+
+    def test_unregistered_hydrology_module_is_rejected(self) -> None:
+        self.write("hydrology/surface_energy/helper.f90", self.behavior_module("unregistered_helper"))
+        self.assertTrue(any("requires an explicit process owner" in error for error in self.check()))
 
     def test_module_cycle_is_rejected(self) -> None:
         self.write("common/types/land.f90", self.type_module("land_types", "use river_types, only: value"))
         self.write("common/types/river.f90", self.type_module("river_types", "use land_types, only: value"))
-        self.assertTrue(any("circular module dependency" in error for error in check_tree(self.src)))
+        self.assertTrue(any("circular module dependency" in error for error in self.check()))
 
     def test_external_procedure(self) -> None:
         self.write("common/orphan.f90", "subroutine orphan\nimplicit none\nend subroutine\n")
-        self.assertTrue(any("external project procedure" in error for error in check_tree(self.src)))
+        self.assertTrue(any("external project procedure" in error for error in self.check()))
 
 
 if __name__ == "__main__":

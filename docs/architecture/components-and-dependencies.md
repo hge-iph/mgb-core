@@ -177,8 +177,8 @@ contract explicitly. A new process adds its domain definitions, scientific
 module, and coordinator connection. Sibling process implementations remain
 independent.
 
-The architecture checker classifies new method/process files by their source
-directory. It checks visibility, explicit imports, dependency direction,
+The architecture checker records explicit facade, method and helper ownership
+in `PROCESS_MODULES`, independently of physical-domain directories. It checks visibility, explicit imports, dependency direction,
 circular imports, module-level mutable storage, and explicit saved state.
 Methods can use private helpers within their own process directory. Scientific
 processes depend on types and common utilities; their interactions pass
