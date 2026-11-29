@@ -80,7 +80,13 @@ add_library(mgb_core OBJECT
 set_target_properties(mgb_core PROPERTIES
     Fortran_MODULE_DIRECTORY "${CMAKE_BINARY_DIR}/modules"
 )
-target_include_directories(mgb_core PUBLIC "${CMAKE_BINARY_DIR}/modules")
+set(mgb_module_include_dir "${CMAKE_BINARY_DIR}/modules")
+# Visual Studio's Intel Fortran projects append the active configuration.
+if(CMAKE_GENERATOR MATCHES "^Visual Studio"
+    AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
+    string(APPEND mgb_module_include_dir "/$<CONFIG>")
+endif()
+target_include_directories(mgb_core PUBLIC "${mgb_module_include_dir}")
 mgb_configure_fortran_target(mgb_core)
 
 add_executable(mgb_model src/simulation/main.f90)
