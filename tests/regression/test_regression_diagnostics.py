@@ -280,13 +280,24 @@ class RunnerDiagnosticsTests(unittest.TestCase):
 
     def test_without_results_dir_cleans_temporary_run_and_skips_report(self) -> None:
         temporary_run = tempfile.TemporaryDirectory(dir=self.root)
-        with patch("run_regression.tempfile.TemporaryDirectory", return_value=temporary_run), patch(
+        with patch("run_regression.tempfile.mkdtemp", return_value=temporary_run.name), patch(
             "run_regression.subprocess.run",
             side_effect=lambda command, **kwargs: self.write_model_outputs(kwargs["cwd"], [1, 2, 3, 4]),
         ), patch("run_regression.write_report") as report:
             run_case(self.case_dir, self.root / "mgb_model")
         self.assertFalse(Path(temporary_run.name).exists())
         report.assert_not_called()
+
+    def test_failed_temporary_run_survives_runner_exit(self) -> None:
+        runtime = self.root / "failed-run"
+        runtime.mkdir()
+        with patch("run_regression.tempfile.mkdtemp", return_value=str(runtime)), patch(
+            "run_regression.subprocess.run", return_value=SimpleNamespace(returncode=4)
+        ):
+            with self.assertRaises(SystemExit):
+                run_case(self.case_dir, self.root / "mgb_model")
+        self.assertTrue((runtime / "input" / "config.nml").exists())
+        self.assertTrue((runtime / "output").exists())
 
     def test_results_dir_recreates_run_artifacts_and_preserves_other_files(self) -> None:
         results_dir = self.root / "results"

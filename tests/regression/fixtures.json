@@ -1,0 +1,171 @@
+{
+  "layout_version": 1,
+  "repository": "hge-iph/mgb-core",
+  "release_tag": "regression-data-v1",
+  "asset_name": "magdalena-fixtures-v1.tar.gz",
+  "sha256": "def82c7c798642014e12de3aec472f079525164be8409dfdb6adfa13c3d41794",
+  "source_commit": "51e3813a7a9dc417ecb96ead0948670abe5c7445",
+  "baseline_environment": "Debian GNU/Linux 13 x64; Intel ifx 2026.2.0; CMake 3.31.6; Release; OpenMP",
+  "preserved_legacy_expected_files": [
+    "magdalena_inertial/expected/evapotranspiration.bin",
+    "magdalena_inertial/expected/groundwater_flux.bin",
+    "magdalena_inertial/expected/groundwater_storage.bin",
+    "magdalena_inertial/expected/interception_evaporation.bin",
+    "magdalena_inertial/expected/interception_storage.bin",
+    "magdalena_inertial/expected/model_performance.txt",
+    "magdalena_inertial/expected/open_water_evaporation.bin",
+    "magdalena_inertial/expected/runoff.bin",
+    "magdalena_inertial/expected/soil_diagnostics.txt",
+    "magdalena_inertial/expected/soil_saturation.bin",
+    "magdalena_inertial/expected/soil_vegetation_evapotranspiration.bin",
+    "magdalena_inertial/expected/soil_water.bin",
+    "magdalena_inertial/expected/subsurface_flux.bin",
+    "magdalena_inertial/expected/subsurface_storage.bin",
+    "magdalena_inertial/expected/surface_flux.bin",
+    "magdalena_inertial/expected/surface_storage.bin",
+    "magdalena_inertial/expected/surface_water.bin",
+    "magdalena_inertial/expected/water_hru_evaporation.bin"
+  ],
+  "files": {
+    "magdalena_inertial/expected/discharge.bin": {
+      "sha256": "10ffc1e465240c201997448a5c1b1e94e09cf693f6b7567f213860591d16ab4d",
+      "size": 2407248
+    },
+    "magdalena_inertial/expected/evapotranspiration.bin": {
+      "sha256": "2625df8bbca1fc1c72e7af69c2b60a451c826b6747b3eced0aab155f6670f025",
+      "size": 2407248
+    },
+    "magdalena_inertial/expected/flooded_area.bin": {
+      "sha256": "45933cd586af396fab2ba9a8f7b1417a4e710c68abd0a6d70c9fd46c64d05b9c",
+      "size": 2407248
+    },
+    "magdalena_inertial/expected/groundwater_flux.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/groundwater_storage.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/interception_evaporation.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/interception_storage.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/level.bin": {
+      "sha256": "37a971d5b8cb21fb4c64ef70864d54d79bb1c46d9186e9fbd1709fdc8e861ef7",
+      "size": 2407248
+    },
+    "magdalena_inertial/expected/model_performance.txt": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/open_water_evaporation.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/runoff.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/soil_diagnostics.txt": {
+      "sha256": "74e32581ee4f9b9b9f8be6046b8b4a06f85dc55f41c7dc2b7977f0216c206e6f",
+      "size": 180018
+    },
+    "magdalena_inertial/expected/soil_saturation.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/soil_vegetation_evapotranspiration.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/soil_water.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/subsurface_flux.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/subsurface_storage.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/surface_flux.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/surface_storage.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/surface_water.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/expected/total_water_storage.bin": {
+      "sha256": "bae27b4e99af7df395a83842f3cd5f7c3d821dc8e71711b6574ee76ad442c0a9",
+      "size": 2407248
+    },
+    "magdalena_inertial/expected/water_hru_evaporation.bin": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "magdalena_inertial/input/climate.reg": {
+      "sha256": "57e0b65a88efd63b2e63f5448f29357b93572a5a79dac0c6c0b69dbfea37a2f3",
+      "size": 5973
+    },
+    "magdalena_inertial/input/flood_area.bin": {
+      "sha256": "e3b4a49249e74bdd490ad2d364ee7d0444d346c5f03f51b20f29a4f8ed517756",
+      "size": 366400
+    },
+    "magdalena_inertial/input/flood_stage.bin": {
+      "sha256": "9704056d797d9acddee30ff0d95fdd843405d24c502ccb83415ff9fa7b5f7080",
+      "size": 1832
+    },
+    "magdalena_inertial/input/hru.def": {
+      "sha256": "1205872fb687c5d9a3512e4294b454a812eee357d79d952051d76051ce457f2c",
+      "size": 213
+    },
+    "magdalena_inertial/input/mini.gtp": {
+      "sha256": "30b4247288a9276b6655a56e883b366fa5783a933431b33609cf12bb2a36916b",
+      "size": 131273
+    },
+    "magdalena_inertial/input/monthly_climatology.bin": {
+      "sha256": "dc7ba7de125f0ccc559e96ff667d7e95f9dab87db8a86640b1b982a2e906e3c5",
+      "size": 109920
+    },
+    "magdalena_inertial/input/observed_discharge.dat": {
+      "sha256": "716c8828dae5cc857967603b77a1a160ae0c422e575899d7a5dc5f9d6d9dcb80",
+      "size": 3921531
+    },
+    "magdalena_inertial/input/precipitation.bin": {
+      "sha256": "ab43b8c0b15d2c5fc997d31ad4c261f3339b6f67a0adc62b2d0c2adcd6b81a6c",
+      "size": 24088968
+    },
+    "magdalena_inertial/input/soil.par": {
+      "sha256": "edbe6ec6dcb1da381ce29b2b44bd33a21adfead4e74567ab08c4e4ff6c052ab8",
+      "size": 305135
+    },
+    "magdalena_inertial/input/vegetation.par": {
+      "sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+      "size": 20734
+    },
+    "magdalena_muskingum/expected/discharge.bin": {
+      "sha256": "8315c8288b0b3a3cbb6149f1f21f33ba8f8072d7a7760bbc4762d00c9a51e28a",
+      "size": 2407248
+    },
+    "magdalena_muskingum/expected/runoff.bin": {
+      "sha256": "87e29ed531d94108f6fae468cd5e4eed522d752020eff2f76c64d364538573af",
+      "size": 2407248
+    },
+    "magdalena_muskingum/expected/total_water_storage.bin": {
+      "sha256": "a0bdf57ca379c3d0252446f69a8558311716224909ac656f5898993e79efc9df",
+      "size": 2407248
+    }
+  }
+}

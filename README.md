@@ -10,7 +10,7 @@ names while runtime input filenames remain established MGB names.
 
 The model represents distributed land-surface water and energy balances,
 catchment runoff generation, river routing, and floodplain processes. This
-repository contains the executable, its CMake build, regression fixtures, and
+repository contains the executable, its CMake build, regression manifests, and
 the documentation needed to understand and maintain the current implementation.
 The documented supported baselines are Windows x64 and Linux x64 with Intel
 `ifx`, plus Linux x64 with GNU Fortran 13.3.

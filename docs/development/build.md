@@ -122,8 +122,11 @@ Optional compiler diagnostics and failure-investigation workflows are in
 - The validated compilers are Intel `ifx` and GNU Fortran 13.3 on Linux.
 - OpenMP for Fortran is the required parallel runtime.
 
-With `BUILD_TESTING` enabled, CTest registers the architecture check and the
-inertial and Muskingum-Cunge Magdalena regression cases.
+With `BUILD_TESTING` enabled, CTest registers the architecture check,
+regression-harness unit tests, and the inertial and Muskingum-Cunge Magdalena
+regression cases. The regression cases resolve pinned release fixtures; the
+[testing guide](testing.md) describes downloads, caching, and offline CMake
+options.
 
 ## Portability status
 

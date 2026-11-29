@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import os
 import shutil
 import subprocess
@@ -10,16 +11,16 @@ from pathlib import Path
 
 from compare_regression import RegressionFailure, case_shape, compare_manifest, load_manifest
 from report_regression import ReportFailure, validate_thresholds, write_report
+from resolve_fixtures import FixtureFailure, load_metadata, resolve_fixtures
 
 
 class RunFailure(RuntimeError):
     pass
 
 
-def prepare_results_dir(results_dir: Path | None) -> tuple[Path, tempfile.TemporaryDirectory[str] | None]:
+def prepare_results_dir(results_dir: Path | None) -> tuple[Path, bool]:
     if results_dir is None:
-        temp_dir = tempfile.TemporaryDirectory(prefix="mgb-regression-")
-        return Path(temp_dir.name), temp_dir
+        return Path(tempfile.mkdtemp(prefix="mgb-regression-")), True
 
     results_dir.mkdir(parents=True, exist_ok=True)
     for name in ("input", "output", "report.html"):
@@ -28,11 +29,13 @@ def prepare_results_dir(results_dir: Path | None) -> tuple[Path, tempfile.Tempor
             generated.unlink()
         elif generated.is_dir():
             shutil.rmtree(generated)
-    return results_dir, None
+    return results_dir, False
 
 
-def stage_case(case_dir: Path, manifest: dict, results_dir: Path) -> Path:
-    input_dir = case_dir / manifest["input_dir"]
+def stage_case(case_dir: Path, manifest: dict, results_dir: Path,
+               fixture_root: Path | None = None) -> Path:
+    input_dir = (fixture_root / manifest["fixtures"]["input_dir"] if fixture_root is not None
+                 else case_dir / manifest["input_dir"])
     output_dir = results_dir / "output"
     shutil.copytree(input_dir, results_dir / "input")
     for relative_path in manifest.get("input_overrides", []):
@@ -48,6 +51,8 @@ def run_case(
     results_dir: Path | None = None,
     threshold_abs: float = 1.0e-2,
     threshold_rel: float = 1.0e-3,
+    fixtures_dir: Path | None = None,
+    cache_dir: Path | None = None,
 ) -> None:
     validate_thresholds(threshold_abs, threshold_rel)
     manifest_path = case_dir / "manifest.json"
@@ -55,13 +60,35 @@ def run_case(
     case_root = case_dir.resolve()
     if results_dir is not None:
         result_root = results_dir.resolve()
-        if result_root == case_root or result_root in case_root.parents:
+        if result_root == case_root or result_root in case_root.parents or case_root in result_root.parents:
             raise ValueError("results-dir must be outside the case directory and its parents")
-    runtime_root, temp_dir = prepare_results_dir(results_dir)
+        if fixtures_dir is not None:
+            fixture_path = fixtures_dir.resolve()
+            if (result_root == fixture_path or result_root in fixture_path.parents
+                    or fixture_path in result_root.parents):
+                raise ValueError("results-dir must not overlap the offline fixtures directory")
+    runtime_root, temporary = prepare_results_dir(results_dir)
     keep_temp_dir = False
+    fixture_context = ExitStack()
 
     try:
-        output_dir = stage_case(case_dir, manifest, runtime_root)
+        fixture_root = None
+        expected_dir = case_dir / manifest["expected_dir"]
+        if "fixtures" in manifest:
+            fixture_spec = manifest["fixtures"]
+            metadata_path = case_dir / fixture_spec["metadata"]
+            metadata = load_metadata(metadata_path)
+            for entry in manifest["comparisons"]:
+                name = f"{fixture_spec['expected_dir']}/{entry['path']}"
+                if name not in metadata["files"]:
+                    raise FixtureFailure(f"Missing fixture digest for compared output: {name}")
+            fixture_root = fixture_context.enter_context(
+                resolve_fixtures(metadata_path, fixtures_dir, cache_dir)
+            )
+            expected_dir = fixture_root / fixture_spec["expected_dir"]
+        elif fixtures_dir is not None:
+            raise FixtureFailure("This case has no release fixture metadata")
+        output_dir = stage_case(case_dir, manifest, runtime_root, fixture_root)
         config_path = runtime_root / "input" / "config.nml"
         shape = case_shape(manifest, config_path)
 
@@ -86,7 +113,7 @@ def run_case(
 
         try:
             results = compare_manifest(
-                manifest_path, case_dir / manifest["expected_dir"], output_dir, config_path
+                manifest_path, expected_dir, output_dir, config_path
             )
         except RegressionFailure as exc:
             if results_dir is not None:
@@ -114,8 +141,9 @@ def run_case(
             print(f"Temporary work directory preserved at: {runtime_root}", file=sys.stderr)
         raise SystemExit(1) from exc
     finally:
-        if temp_dir is not None and not keep_temp_dir:
-            temp_dir.cleanup()
+        fixture_context.close()
+        if temporary and not keep_temp_dir:
+            shutil.rmtree(runtime_root)
 
 
 def main() -> int:
@@ -123,6 +151,8 @@ def main() -> int:
     parser.add_argument("--case-dir", required=True, type=Path)
     parser.add_argument("--exe", required=True, type=Path)
     parser.add_argument("--results-dir", type=Path)
+    parser.add_argument("--fixtures-dir", type=Path)
+    parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--threshold-abs", type=float, default=0.1)
     parser.add_argument("--threshold-rel", type=float, default=0.01)
     args = parser.parse_args()
@@ -134,6 +164,8 @@ def main() -> int:
             args.results_dir.resolve() if args.results_dir else None,
             args.threshold_abs,
             args.threshold_rel,
+            args.fixtures_dir.resolve() if args.fixtures_dir else None,
+            args.cache_dir.resolve() if args.cache_dir else None,
         )
     except ValueError as exc:
         parser.error(str(exc))

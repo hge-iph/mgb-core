@@ -3,16 +3,68 @@
 The regression suite covers both routing branches with the Magdalena fixture.
 This page describes the test system and its reference commands. Change-specific
 checks and pull-request expectations are maintained in
-[CONTRIBUTING.md](https://github.com/HGE-IPH/MGB-model/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/hge-iph/mgb-core/blob/main/CONTRIBUTING.md).
 
 ## Test layout
 
-- The inertial fixture and manifest are in
-  `tests/regression/magdalena_inertial/`.
-- The Muskingum-Cunge manifest and configuration override are in
-  `tests/regression/magdalena_muskingum/`.
-- The regression runner is `tests/regression/run_regression.py`.
-- The regression comparator is `tests/regression/compare_regression.py`.
+The tracked case manifests and configurations are in
+`tests/regression/magdalena_inertial/` and
+`tests/regression/magdalena_muskingum/`. Both cases use the shared inputs from
+the [Magdalena regression data v1 release](https://github.com/hge-iph/mgb-core/releases/tag/regression-data-v1).
+The release contains the inputs and expected outputs; `fixtures.json` pins
+its tag, asset name, archive SHA-256, per-file hashes, and baseline provenance.
+
+`run_regression.py` stages and runs each case, `resolve_fixtures.py` verifies
+release data, and `compare_regression.py` compares local output files. CTest
+also runs the architecture check and regression-harness unit tests.
+
+## Release downloads and offline fixtures
+
+Ordinary CTest runs download the pinned release automatically. This public
+repository permits anonymous downloads. `MGB_GITHUB_TOKEN` or `GITHUB_TOKEN`
+supplies optional authentication; redirect requests omit the token.
+
+The download-only command verifies the complete fixture set:
+
+```bash
+python3 tests/regression/resolve_fixtures.py
+```
+
+The resolver stores the archive under
+`~/.cache/mgb-model/regression/<sha256>/`. Each run verifies the archive,
+extracts it into a temporary directory, and checks every file against the
+tracked inventory. Cache integrity failures identify the archive to remove
+before retrying. `--cache-dir` selects another cache directory.
+
+An offline fixture directory contains `magdalena_inertial/input/`,
+`magdalena_inertial/expected/`, and `magdalena_muskingum/expected/`, extracted
+from the release archive. Its contents match the tracked inventory, including
+legacy empty products. Configurations remain in Git and are applied during
+staging. The explicit offline directory takes precedence over the cache and
+network:
+
+```bash
+python3 tests/regression/run_regression.py \
+  --case-dir tests/regression/magdalena_inertial \
+  --exe build/gfortran/mgb_model --fixtures-dir /path/to/fixtures
+python3 tests/regression/run_regression.py \
+  --case-dir tests/regression/magdalena_muskingum \
+  --exe build/gfortran/mgb_model --fixtures-dir /path/to/fixtures
+```
+
+CMake exposes `MGB_REGRESSION_FIXTURES_DIR` for offline CTest runs and
+`MGB_REGRESSION_CACHE_DIR` for an alternative archive cache. These options
+apply to both routing cases in any compiler build tree:
+
+```bash
+cmake -S . -B build/gfortran -DMGB_REGRESSION_FIXTURES_DIR=/path/to/fixtures
+ctest --test-dir build/gfortran --verbose --output-on-failure
+```
+
+Setting `MGB_REGRESSION_FIXTURES_DIR` to an empty value restores automatic
+release resolution. Fixture integrity errors stop execution before the model
+starts. Offline fixtures and results directories occupy separate directory
+trees.
 
 ## Windows x64 with Intel ifx (validated)
 
@@ -59,12 +111,12 @@ python tests/regression/run_regression.py --case-dir tests/regression/magdalena_
 
 For each run, the regression harness performs this sequence:
 
-1. The harness creates a runtime directory.
-2. It copies the manifest input directory to `<runtime>/input` and applies any
-   case-specific input overrides.
+1. The harness creates a runtime directory and resolves verified release data.
+2. It copies the shared fixture input directory to `<runtime>/input` and applies
+   the tracked case configuration.
 3. It creates `<runtime>/output`.
 4. It runs the model with `cwd=<runtime>` and `MGB_NONINTERACTIVE=1`.
-5. It compares selected outputs with the case's `expected` directory.
+5. It compares selected outputs with the verified case references.
 
 ## Temporary output handling
 
@@ -112,6 +164,7 @@ tests run without a compiler:
 python3 scripts/check_fortran_format.py
 python3 scripts/check_fortran_architecture.py
 python3 -m unittest discover -s tests/architecture
+python3 -m unittest discover -s tests/regression
 ```
 
 ## Documentation checks
@@ -185,3 +238,28 @@ either threshold. The report records both thresholds and selected IDs. It is
 generated when comparisons finish, including tolerance failures, while model
 startup or execution errors retain their ordinary runner message. Open the
 report directly in a browser; its Plotly JavaScript is embedded in the file.
+
+## Baseline versions
+
+Release `regression-data-v1` records model state after PR #22, source commit
+`51e3813a7a9dc417ecb96ead0948670abe5c7445`. Intel `ifx` 2026.2.0 on Debian 13
+x64 produced the compared references using CMake 3.31.6, Release optimization,
+and the tracked configurations. Output records remain `float32`; the model
+state uses `real64`. Existing tolerances remain `atol = 1.0`, `rtol = 0.1`.
+
+Relative to the previous references, inertial discharge has four values
+outside tolerance, with maximum absolute drift of 2.5754776 m3/s and maximum
+relative drift of 0.0439895. All other compared products remain within the
+previous tolerances. The release includes `baseline-drift.json` with p99,
+maximum errors, locations, and counts for all seven comparisons. These
+statistics document the precision change and its accepted reference update.
+Unused legacy expected products retain their previous bytes; the release
+metadata lists them separately from refreshed comparisons.
+
+Each baseline update receives a new release tag and archive. Earlier source
+revisions retain their pinned release. Release preparation records the source
+commit, exact compiler environment, unchanged or deliberately changed inputs,
+and comparison statistics. The archive is verified locally before publication,
+and both routing regressions use a fresh published download before fixture
+files leave Git tracking. Baseline generation is an explicit maintenance step;
+ordinary tests consume the pinned data.

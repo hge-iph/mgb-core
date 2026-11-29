@@ -2,14 +2,14 @@
 
 ## Objective and boundary
 
-Stop adding or replacing large regression binaries in Git while preserving reproducible input and expected-output versions. Store the fixture as a versioned asset in a release of the private `HGE-IPH/MGB-model` repository. Keep small case manifests and configuration overrides in the source tree. This change removes binaries from future Git revisions; it does not erase blobs already present in repository history.
+Stop adding or replacing large regression binaries in Git while preserving reproducible input and expected-output versions. Store the fixture as a versioned asset in a release of the public `hge-iph/mgb-core` repository. Keep small case manifests and configuration overrides in the source tree. This change removes binaries from future Git revisions; it does not erase blobs already present in repository history.
 
-## Repository state and evidence
+## Repository snapshot before implementation
 
 - `tests/regression/magdalena_inertial/` occupies about 40 MB and `tests/regression/magdalena_muskingum/` about 7 MB. `precipitation.bin` is about 24 MB; each main expected output is 2,407,248 bytes. The current fixture has 458 catchments and 1,314 output records.
 - `tests/regression/magdalena_inertial/manifest.json` points to local `input` and `expected`. `tests/regression/magdalena_muskingum/manifest.json` reuses the inertial input and applies its own `config.nml` override, then compares against its own `expected`.
 - `tests/regression/run_regression.py` copies local input into a disposable work directory and passes the local expected directory to `compare_regression.py`. It has no download, cache, or integrity layer.
-- The repository currently has no GitHub Releases. `.github/workflows/regression-gfortran.yml` grants `contents: read` and already runs both CTest regressions. The repository is private, so release downloads need authenticated repository read access.
+- The repository currently has no GitHub Releases. `.github/workflows/regression-gfortran.yml` grants `contents: read` and already runs both CTest regressions. The repository is public, so release downloads permit anonymous read access.
 - Some tracked expected outputs are empty because their corresponding output stream was disabled. Preserve their bytes in the archive; comparison remains controlled by the case manifests.
 
 ## Release artifact and tracked metadata
@@ -23,8 +23,8 @@ Stop adding or replacing large regression binaries in Git while preserving repro
 
 - Add a small Python fixture resolver used by `run_regression.py`, leaving `compare_regression.py` concerned only with local files. Resolve in this order: explicit `--fixtures-dir`, verified archive cache, authenticated release download. `--fixtures-dir` names an extracted directory with the archive roots above; validate required paths and their tracked per-file digests before running.
 - Cache the downloaded archive under a digest-specific path, for example `~/.cache/mgb-model/regression/<sha256>/`. Hash the archive before reuse. Download to a temporary file, verify SHA-256, and atomically place it in the cache. Extract only after verifying that members are ordinary files under allowed roots; reject traversal, absolute paths, links, unexpected files, and duplicate names.
-- In CI, use the job's `GITHUB_TOKEN` with repository `contents: read`. Locally, accept an explicit token environment variable or use the configured Git credential helper for `github.com`. Do not require `gh`. Never print a token, credential-helper response, authenticated URL, or request header.
-- Stage verified input files into the existing disposable runtime directory, then overlay the case's tracked `config.nml`. Point comparison at the verified expected directory. Fail clearly on missing credentials, inaccessible release, absent asset, hash mismatch, invalid archive layout, or missing file. Do not fall back silently to an older release or an unverified local copy.
+- Public release downloads use anonymous access in CI and locally. Optional `MGB_GITHUB_TOKEN` or `GITHUB_TOKEN` authentication is supported, and redirect requests strip authentication. The Python resolver does not require `gh`. Never print a token, credential-helper response, authenticated URL, or request header.
+- Stage verified input files into the existing disposable runtime directory, then overlay the case's tracked `config.nml`. Point comparison at the verified expected directory. Fail clearly on inaccessible release, absent asset, hash mismatch, invalid archive layout, or missing file. Do not fall back silently to an older release or an unverified local copy.
 - Remove tracked large input and expected files only after the release exists and a clean checkout passes both routing regressions through the resolver. Keep repository documentation aligned with the new download and offline commands.
 
 ## Validation commands and scenarios
@@ -48,7 +48,21 @@ Automated resolver tests use a local HTTP fixture or mocked GitHub responses. Co
 
 ## Acceptance gates
 
-- A clean checkout with repository read access downloads the pinned release and passes both Magdalena regressions.
+- A clean checkout downloads the pinned release and passes both Magdalena regressions.
 - An offline run with a verified extracted fixture passes both regressions without network access.
 - The archive and every staged file match tracked hashes; credentials stay out of logs.
 - Large fixture files are removed from current Git tracking only after the release and both end-to-end paths are verified. Prior release versions remain available.
+
+## Implementation decisions for PR #22
+
+- Refresh the seven compared products using Intel `ifx` 2026.2.0 Release on
+  Linux, preserving unused legacy expected files and the existing tolerances.
+- Keep a shared `tests/regression/fixtures.json` inventory and case-specific
+  fixture paths in each manifest. Both tracked configurations overlay the
+  archive input during runtime staging.
+- Cache verified archives and extract into isolated temporary directories per
+  invocation. Explicit offline trees contain exactly the inventoried files.
+- Expose `--fixtures-dir` and `--cache-dir`, with corresponding CMake cache
+  settings. Ordinary CTest commands fetch data automatically.
+- CI verifies a cold public download on every pull-request update, main push,
+  and manual run. Full numerical drift and validation evidence are in `.dev/pr/`.
