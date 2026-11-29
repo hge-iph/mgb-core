@@ -4,20 +4,28 @@ module log_io
     private
     public :: open_model_log, close_model_log
 
+
 contains
 
-    subroutine open_model_log
-        use config, only: &
-            & io_unit_log, &
-            & output_directory
+    subroutine open_model_log( &
+        & io)
+
+        use configuration_types, only: &
+            & io_settings
+        use file_units, only: &
+            & io_unit_log
 
         implicit none
 
-        open (io_unit_log, file=output_directory//'model.log', status='UNKNOWN')
+        type(io_settings), intent(in) :: io
+
+        open (io_unit_log, file=io%output_directory//'model.log', status='UNKNOWN')
     end subroutine open_model_log
 
     subroutine close_model_log
-        use config, only: io_unit_log
+
+        use file_units, only: &
+            & io_unit_log
 
         implicit none
 

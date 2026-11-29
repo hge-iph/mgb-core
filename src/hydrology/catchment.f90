@@ -5,35 +5,42 @@ module catchment
     private
     public :: calculate_catchment_time_of_concentration, initialize_catchment, update_catchment
 
+
 contains
 
-    subroutine initialize_catchment
-        use config, only: &
-            & catchment_count, &
-            & hru_count, &
-            & initial_soil_water_fraction
-        use forcing, only: air_temperature
-        use attributes, only: &
-            & catchment_area, &
-            & catchment_subbasin
-        use parameters, only: &
-            & time_of_concentration, &
-            & groundwater_routing_coefficient, &
-            & max_soil_water_storage, &
-            & specific_baseflow, &
-            & subsurface_routing_coefficient, &
-            & surface_routing_coefficient
-        use state, only: &
-            & groundwater_q, &
-            & groundwater_storage, &
-            & interception_storage, &
-            & soil_water_storage, &
-            & subsurface_q, &
-            & subsurface_storage, &
-            & surface_q, &
-            & surface_storage
+    subroutine initialize_catchment( &
+        & basin, &
+        & weather, &
+        & soil_coefficients, &
+        & catchment_coefficients, &
+        & soil_storage, &
+        & canopy, &
+        & stores, &
+        & exchange)
+
+        use geometry_types, only: &
+            & catchment_geometry
+        use meteorology_types, only: &
+            & atmospheric_forcing
+        use land_types, only: &
+            & soil_parameters, &
+            & catchment_parameters, &
+            & soil_state, &
+            & canopy_state, &
+            & catchment_state
+        use river_types, only: &
+            & land_river_exchange
 
         implicit none
+
+        type(catchment_geometry), intent(in) :: basin
+        type(atmospheric_forcing), intent(inout) :: weather
+        type(soil_parameters), intent(in) :: soil_coefficients
+        type(catchment_parameters), intent(in) :: catchment_coefficients
+        type(soil_state), intent(inout) :: soil_storage
+        type(canopy_state), intent(inout) :: canopy
+        type(catchment_state), intent(inout) :: stores
+        type(land_river_exchange), intent(inout) :: exchange
 
         ! Symbols:
         ! i_catch  catchment index [1]
@@ -51,41 +58,48 @@ contains
         integer(int32) :: tk_sup
         real(real64) :: v_bas
 
-        interception_storage = 0.0
-        do i_catch = 1, catchment_count
-            i_sub = catchment_subbasin(i_catch)
-            do i_hru = 1, hru_count
-                soil_water_storage(i_catch, i_hru) = max_soil_water_storage(i_sub, i_hru)*initial_soil_water_fraction
+        canopy%interception_storage = 0.0
+        do i_catch = 1, basin%catchment_count
+            i_sub = basin%catchment_subbasin(i_catch)
+            do i_hru = 1, basin%hru_count
+                soil_storage%soil_water_storage(i_catch, i_hru) = soil_coefficients%max_soil_water_storage(i_sub, i_hru)*0.15
             end do
         end do
-        do i_catch = 1, catchment_count
-            i_sub = catchment_subbasin(i_catch)
-            v_bas = specific_baseflow(i_sub)*catchment_area(i_catch)
-            v_bas = v_bas*groundwater_routing_coefficient(i_sub)
-            groundwater_storage(i_catch) = v_bas*3600.
-            subsurface_storage(i_catch) = 0.0
-            surface_storage(i_catch) = 0.0
+        do i_catch = 1, basin%catchment_count
+            i_sub = basin%catchment_subbasin(i_catch)
+            v_bas = catchment_coefficients%specific_baseflow(i_sub)*basin%catchment_area(i_catch)
+            v_bas = v_bas*catchment_coefficients%groundwater_routing_coefficient(i_sub)
+            stores%groundwater_storage(i_catch) = v_bas*3600.
+            stores%subsurface_storage(i_catch) = 0.0
+            stores%surface_storage(i_catch) = 0.0
         end do
-        do i_catch = 1, catchment_count
-            i_sub = catchment_subbasin(i_catch)
-            tk_bas = groundwater_routing_coefficient(i_sub)*3600.
-            groundwater_q(i_catch) = groundwater_storage(i_catch)/tk_bas
-            tk_int = subsurface_routing_coefficient(i_sub)*time_of_concentration(i_catch)
-            subsurface_q(i_catch) = subsurface_storage(i_catch)/tk_int
-            tk_sup = surface_routing_coefficient(i_sub)*time_of_concentration(i_catch)
-            surface_q(i_catch) = surface_storage(i_catch)/tk_sup
+        do i_catch = 1, basin%catchment_count
+            i_sub = basin%catchment_subbasin(i_catch)
+            tk_bas = catchment_coefficients%groundwater_routing_coefficient(i_sub)*3600.
+            exchange%groundwater_q(i_catch) = stores%groundwater_storage(i_catch)/tk_bas
+            tk_int = catchment_coefficients%subsurface_routing_coefficient(i_sub)* &
+                & catchment_coefficients%time_of_concentration(i_catch)
+            exchange%subsurface_q(i_catch) = stores%subsurface_storage(i_catch)/tk_int
+            tk_sup = catchment_coefficients%surface_routing_coefficient(i_sub)*catchment_coefficients%time_of_concentration(i_catch)
+            exchange%surface_q(i_catch) = stores%surface_storage(i_catch)/tk_sup
         end do
-        air_temperature = 20.0
+        weather%air_temperature = 20.0
     end subroutine initialize_catchment
 
-    subroutine calculate_catchment_time_of_concentration
-        use config, only: catchment_count
-        use attributes, only: &
-            & longest_reach_length, &
-            & longest_reach_slope
-        use parameters, only: time_of_concentration
+    subroutine calculate_catchment_time_of_concentration( &
+        & basin, &
+        & catchment_coefficients)
+
+        use geometry_types, only: &
+            & catchment_geometry
+        use land_types, only: &
+            & catchment_parameters
 
         implicit none
+
+        type(catchment_geometry), intent(in) :: basin
+        type(catchment_parameters), intent(inout) :: catchment_coefficients
+
         ! Symbols:
         ! i_catch catchment index [1]
         ! l_reach longest reach length [km]
@@ -95,96 +109,82 @@ contains
         real(real64) :: dh
 
         ! Calculates Time of Concentration (i.e. time of travel) for Catchment
-        do i_catch = 1, catchment_count
-            l_reach = longest_reach_length(i_catch)
-            dh = longest_reach_slope(i_catch)*longest_reach_length(i_catch)
-            time_of_concentration(i_catch) = 3600.*((0.868*l_reach**3.0)/dh)**0.385
+        do i_catch = 1, basin%catchment_count
+            l_reach = basin%longest_reach_length(i_catch)
+            dh = basin%longest_reach_slope(i_catch)*basin%longest_reach_length(i_catch)
+            catchment_coefficients%time_of_concentration(i_catch) = 3600.*((0.868*l_reach**3.0)/dh)**0.385
         end do
 
         return
     end
 
-    subroutine update_catchment
-        use date_time, only: calculate_integer_julian_day
-        use config, only: &
-            & catchment_count, &
-            & first_subbasin, &
-            & hru_count, &
-            & last_subbasin, &
-            & model_timestep, &
-            & routing_method, &
-            & substitution_enabled
-        use forcing, only: &
-            & air_pressure, &
-            & air_temperature, &
-            & precipitation, &
-            & previous_air_temperature, &
-            & relative_humidity, &
-            & solar_input, &
-            & wind_speed
-        use attributes, only: &
-            & catchment_area, &
-            & catchment_subbasin, &
-            & catchment_lat, &
-            & climate_region, &
-            & hru_percentage
-        use parameters, only: &
-            & albedo, &
-            & b_arno, &
-            & lambda_brooks_corey, &
-            & capillary_threshold_fraction, &
-            & time_of_concentration, &
-            & floodplain_infiltration_rate, &
-            & groundwater_conductivity, &
-            & groundwater_routing_coefficient, &
-            & leaf_area_index, &
-            & max_capillary_flux, &
-            & max_soil_water_storage, &
-            & subsurface_conductivity, &
-            & subsurface_routing_coefficient, &
-            & surface_resistance, &
-            & surface_routing_coefficient, &
-            & vegetation_height
-        use state, only: &
-            & capillary_flux, &
-            & capillary_water_output, &
-            & catchment_q_output, &
-            & current_flooded_area, &
-            & day, &
-            & day_of_year, &
-            & evapotranspiration, &
-            & interception_storage, &
-            & open_water_evaporation_q, &
-            & potential_open_water_et, &
-            & potential_surface_radiation_et, &
-            & potential_top_radiation_et, &
-            & floodplain_infiltration, &
-            & groundwater_q, &
-            & groundwater_storage, &
-            & soil_water_storage, &
-            & subsurface_q, &
-            & subsurface_storage, &
-            & surface_q, &
-            & surface_storage, &
-            & total_water_storage, &
-            & month, &
-            & year, &
-            & et_output, &
-            & groundwater_runoff_depth_output, &
-            & groundwater_storage_depth_output, &
-            & interception_et_output, &
-            & interception_storage_output, &
-            & open_water_et_output, &
-            & soil_saturation_output, &
-            & soil_vegetation_et_output, &
-            & soil_water_output, &
-            & subsurface_runoff_depth_output, &
-            & subsurface_storage_depth_output, &
-            & surface_runoff_depth_output, &
-            & surface_storage_depth_output, &
-            & water_hru_et_output
+    subroutine update_catchment( &
+        & settings, &
+        & clock, &
+        & basin, &
+        & weather_options, &
+        & weather, &
+        & soil_coefficients, &
+        & vegetation, &
+        & catchment_coefficients, &
+        & soil_storage, &
+        & canopy, &
+        & stores, &
+        & river_coefficients, &
+        & boundaries, &
+        & exchange, &
+        & hydraulics, &
+        & diagnostics, &
+        & outputs, &
+        & et_memory)
+        use date_time, only: &
+            & calculate_integer_julian_day
+
+        use configuration_types, only: &
+            & run_settings, &
+            & simulation_clock
+        use geometry_types, only: &
+            & catchment_geometry
+        use meteorology_types, only: &
+            & meteorological_options, &
+            & atmospheric_forcing
+        use land_types, only: &
+            & soil_parameters, &
+            & vegetation_parameters, &
+            & catchment_parameters, &
+            & soil_state, &
+            & canopy_state, &
+            & catchment_state, &
+            & evapotranspiration_memory
+        use river_types, only: &
+            & river_parameters, &
+            & river_boundaries, &
+            & land_river_exchange, &
+            & river_state
+        use diagnostics_types, only: &
+            & water_diagnostics, &
+            & output_buffers
 
         implicit none
+
+        type(run_settings), intent(in) :: settings
+        type(simulation_clock), intent(inout) :: clock
+        type(catchment_geometry), intent(in) :: basin
+        type(meteorological_options), intent(in) :: weather_options
+        type(atmospheric_forcing), intent(in) :: weather
+        type(soil_parameters), intent(in) :: soil_coefficients
+        type(vegetation_parameters), intent(in) :: vegetation
+        type(catchment_parameters), intent(in) :: catchment_coefficients
+        type(soil_state), intent(inout) :: soil_storage
+        type(canopy_state), intent(inout) :: canopy
+        type(catchment_state), intent(inout) :: stores
+        type(river_parameters), intent(in) :: river_coefficients
+        type(river_boundaries), intent(in) :: boundaries
+        type(land_river_exchange), intent(inout) :: exchange
+        type(river_state), intent(in) :: hydraulics
+        type(water_diagnostics), intent(inout) :: diagnostics
+        type(output_buffers), intent(inout) :: outputs
+        type(evapotranspiration_memory), intent(inout) :: et_memory
 
         ! Symbols:
         ! i_catch      catchment index [1]
@@ -303,80 +303,83 @@ contains
         real(real64), parameter :: rho_w = 1000.0
 
         ! Gets day of the year (day_of_year) for computing radiation
-        day_of_year = calculate_integer_julian_day(year, month, day) - calculate_integer_julian_day(year, 1, 1) + 1
+        clock%day_of_year = calculate_integer_julian_day(clock%year, clock%month, clock%day) - &
+            & calculate_integer_julian_day(clock%year, 1, 1) + 1
 
         ! Initialize variables accumulated across HRUs.
-        total_water_storage = 0.0
-        floodplain_infiltration = 0.0
+        diagnostics%total_water_storage = 0.0
+        exchange%floodplain_infiltration = 0.0
 
         ! Initializes other variables to accumulate (are used to write output files)
-        et_output = 0.0
-        soil_water_output = 0.0
-        interception_et_output = 0.0
-        soil_vegetation_et_output = 0.0
-        open_water_et_output = 0.0
-        interception_storage_output = 0.0
-        capillary_water_output = 0.0
-        catchment_q_output = 0.0
-        water_hru_et_output = 0.0
+        outputs%et_output = 0.0
+        outputs%soil_water_output = 0.0
+        outputs%interception_et_output = 0.0
+        outputs%soil_vegetation_et_output = 0.0
+        outputs%open_water_et_output = 0.0
+        outputs%interception_storage_output = 0.0
+        outputs%capillary_water_output = 0.0
+        outputs%catchment_q_output = 0.0
+        outputs%water_hru_et_output = 0.0
 
         ! Catchments loop
-        do i_catch = 1, catchment_count
+        exchange%throughfall = weather%precipitation
+
+        do i_catch = 1, basin%catchment_count
 
             !Reset Surface, subsurface and groundwater runoff at each unit-catchment loop
             q_sup_acc = 0.0
             q_int_acc = 0.0
             q_bas_acc = 0.0
 
-            if (substitution_enabled(i_catch) == 1) cycle
+            if (boundaries%substitution_enabled(i_catch) == 1) cycle
 
-            i_sub = catchment_subbasin(i_catch)
+            i_sub = basin%catchment_subbasin(i_catch)
 
             ! Manual controls for specialized calibration
-            if ((i_sub < first_subbasin) .or. (i_sub > last_subbasin)) cycle
+            if ((i_sub < settings%first_subbasin) .or. (i_sub > settings%last_subbasin)) cycle
 
-            area_catch = catchment_area(i_catch)
+            area_catch = basin%catchment_area(i_catch)
 
             w_mean_acc = 0.0
             wm_mean_acc = 0.0
             q_cap_acc = 0.0
 
-            open_water_evaporation_q(i_catch) = 0.0
+            exchange%open_water_evaporation_q(i_catch) = 0.0
             !Direct evaporation from open waters
 
             ! HRU loop
-            do i_hru = 1, hru_count
+            do i_hru = 1, basin%hru_count
 
-                if (hru_percentage(i_catch, i_hru) .lt. 0.0001) then
+                if (basin%hru_percentage(i_catch, i_hru) .lt. 0.0001) then
                     cycle
                 end if
 
-                hru_pct = hru_percentage(i_catch, i_hru)
-                a_flood = current_flooded_area(i_catch)
+                hru_pct = basin%hru_percentage(i_catch, i_hru)
+                a_flood = hydraulics%current_flooded_area(i_catch)
 
                 !Temporary variables
-                p = precipitation(i_catch)
-                w = soil_water_storage(i_catch, i_hru)
-                si = interception_storage(i_catch, i_hru)
-                wm = max_soil_water_storage(i_sub, i_hru)
-                lat = catchment_lat(i_catch)
-                pa = air_pressure(i_catch)
-                ta = air_temperature(i_catch)
-                wind = wind_speed(i_catch)
-                rh = relative_humidity(i_catch)
-                solar = solar_input(i_catch)
-                lambda = lambda_brooks_corey(i_sub, i_hru)
-                t_prev = previous_air_temperature(i_catch)
-                lai = leaf_area_index(i_hru, month, climate_region(i_catch))
-                alb = albedo(i_hru, month, climate_region(i_catch))
-                z_veg = vegetation_height(i_hru, month, climate_region(i_catch))
-                rs = surface_resistance(i_hru, month, climate_region(i_catch))
-                b = b_arno(i_sub, i_hru)
-                k_int = subsurface_conductivity(i_sub, i_hru)
-                k_bas = groundwater_conductivity(i_sub, i_hru)
-                cap = max_capillary_flux(i_sub, i_hru)
-                wc = capillary_threshold_fraction(i_sub, i_hru)
-                k_inf = floodplain_infiltration_rate(i_sub, i_hru)
+                p = weather%precipitation(i_catch)
+                w = soil_storage%soil_water_storage(i_catch, i_hru)
+                si = canopy%interception_storage(i_catch, i_hru)
+                wm = soil_coefficients%max_soil_water_storage(i_sub, i_hru)
+                lat = basin%catchment_lat(i_catch)
+                pa = weather%air_pressure(i_catch)
+                ta = weather%air_temperature(i_catch)
+                wind = weather%wind_speed(i_catch)
+                rh = weather%relative_humidity(i_catch)
+                solar = weather%solar_input(i_catch)
+                lambda = soil_coefficients%lambda_brooks_corey(i_sub, i_hru)
+                t_prev = weather%previous_air_temperature(i_catch)
+                lai = vegetation%leaf_area_index(i_hru, clock%month, basin%climate_region(i_catch))
+                alb = vegetation%albedo(i_hru, clock%month, basin%climate_region(i_catch))
+                z_veg = vegetation%vegetation_height(i_hru, clock%month, basin%climate_region(i_catch))
+                rs = vegetation%surface_resistance(i_hru, clock%month, basin%climate_region(i_catch))
+                b = soil_coefficients%b_arno(i_sub, i_hru)
+                k_int = soil_coefficients%subsurface_conductivity(i_sub, i_hru)
+                k_bas = soil_coefficients%groundwater_conductivity(i_sub, i_hru)
+                cap = soil_coefficients%max_capillary_flux(i_sub, i_hru)
+                wc = soil_coefficients%capillary_threshold_fraction(i_sub, i_hru)
+                k_inf = soil_coefficients%floodplain_infiltration_rate(i_sub, i_hru)
                 d_infil = 0.0
 
                 if (ta .lt. -50.0 .or. ta .gt. 50.0) stop 'ERROR AIR TEMP SUB CELULA'
@@ -385,6 +388,10 @@ contains
 
                 ! Calculates radiation, ET demand, and interception (updates p)
                 call calculate_et_demand( &
+                    & settings, &
+                    & clock, &
+                    & weather_options, &
+                    & et_memory, &
                     & p, &
                     & w, &
                     & wm, &
@@ -412,6 +419,8 @@ contains
                 ! Soil water balance
                 if (wm .gt. 0.001) then
                     call update_soil_water_balance( &
+                        & river_coefficients, &
+                        & hydraulics, &
                         & p, &
                         & et_soil, &
                         & w, &
@@ -426,20 +435,21 @@ contains
                         & cap, &
                         & wc, &
                         & d_infil, &
-                        & model_timestep, &
+                        & settings%model_timestep, &
                         & i_catch, &
                         & area_catch, &
                         & k_inf)
                     et_total = et_soil + et_int
                 else
-                    if (routing_method(i_catch) == 0) then
+                    if (river_coefficients%routing_method(i_catch) == 0) then
                         ! if open water (max_soil_water_storage=0.0), surface flow equals
                         ! interception
                         d_sup = p
                         d_int = 0.0
                         d_bas = 0.0
                         cap = 0.0
-                        open_water_evaporation_q(i_catch) = (et_water_pot*1000.*area_catch*(hru_pct/100.))/model_timestep
+                        exchange%open_water_evaporation_q(i_catch) = (et_water_pot*1000.*area_catch*(hru_pct/100.))/ &
+                            & settings%model_timestep
                         !Direct evaporation from open waters in m3/s
                     else
                         ! Considers evaporation in floodplain water
@@ -447,16 +457,16 @@ contains
                         d_int = 0.0
                         d_bas = 0.0
                         cap = 0.0
-                        open_water_evaporation_q(i_catch) = et_water_pot
+                        exchange%open_water_evaporation_q(i_catch) = et_water_pot
                     end if
                     et_total = et_int_pot
                 end if
 
-                evapotranspiration(i_catch, i_hru) = et_total
+                diagnostics%evapotranspiration(i_catch, i_hru) = et_total
 
-                soil_water_storage(i_catch, i_hru) = w
-                interception_storage(i_catch, i_hru) = si
-                capillary_flux(i_catch, i_hru) = cap
+                soil_storage%soil_water_storage(i_catch, i_hru) = w
+                canopy%interception_storage(i_catch, i_hru) = si
+                soil_storage%capillary_flux(i_catch, i_hru) = cap
 
                 !HRU area  fraction
                 w_mean_acc = w_mean_acc + w*(hru_pct/100.)
@@ -465,9 +475,9 @@ contains
                 !Average max_soil_water_storage in the catchment
 
                 !Flow to linear reservoirs
-                q_sup = ((d_sup*1000.)*area_catch*(hru_pct/100.))/(model_timestep)
-                q_int = ((d_int*1000.)*area_catch*(hru_pct/100.))/(model_timestep)
-                q_bas = ((d_bas*1000.)*area_catch*(hru_pct/100.))/(model_timestep)
+                q_sup = ((d_sup*1000.)*area_catch*(hru_pct/100.))/(settings%model_timestep)
+                q_int = ((d_int*1000.)*area_catch*(hru_pct/100.))/(settings%model_timestep)
+                q_bas = ((d_bas*1000.)*area_catch*(hru_pct/100.))/(settings%model_timestep)
 
                 !Accumulate generated Runoff (m³/s)
                 q_sup_acc = q_sup_acc + q_sup
@@ -475,131 +485,135 @@ contains
                 q_bas_acc = q_bas_acc + q_bas
 
                 !Storing evapotranspiration
-                et_output(i_catch) = et_output(i_catch) + (et_soil + et_int)*(hru_pct/100.)
-                interception_et_output(i_catch) = interception_et_output(i_catch) + et_int*(hru_pct/100.)
-                soil_vegetation_et_output(i_catch) = soil_vegetation_et_output(i_catch) + et_soil*(hru_pct/100.)
+                outputs%et_output(i_catch) = outputs%et_output(i_catch) + (et_soil + et_int)*(hru_pct/100.)
+                outputs%interception_et_output(i_catch) = outputs%interception_et_output(i_catch) + et_int*(hru_pct/100.)
+                outputs%soil_vegetation_et_output(i_catch) = outputs%soil_vegetation_et_output(i_catch) + et_soil*(hru_pct/100.)
 
-                if (routing_method(i_catch) == 1) then
+                if (river_coefficients%routing_method(i_catch) == 1) then
                     !Summing infiltration for continuity equation
-                    floodplain_infiltration(i_catch) = floodplain_infiltration(i_catch) + d_infil*hru_pct/100.*area_catch/a_flood
+                    exchange%floodplain_infiltration(i_catch) = exchange%floodplain_infiltration(i_catch) + d_infil*hru_pct/100.* &
+                        & area_catch/a_flood
                     !CEAA infilt
                 end if
 
                 ! Capillary flux converts from mm per model timestep to m3/s.
-                q_cap_acc = q_cap_acc + (hru_pct/100.)*(cap*1000.*area_catch)/(model_timestep)
+                q_cap_acc = q_cap_acc + (hru_pct/100.)*(cap*1000.*area_catch)/(settings%model_timestep)
 
                 ! Updates linear reservoir volumes(m3)
-                groundwater_storage(i_catch) = groundwater_storage(i_catch) + q_bas*model_timestep
-                subsurface_storage(i_catch) = subsurface_storage(i_catch) + q_int*model_timestep
-                surface_storage(i_catch) = surface_storage(i_catch) + q_sup*model_timestep
+                stores%groundwater_storage(i_catch) = stores%groundwater_storage(i_catch) + q_bas*settings%model_timestep
+                stores%subsurface_storage(i_catch) = stores%subsurface_storage(i_catch) + q_int*settings%model_timestep
+                stores%surface_storage(i_catch) = stores%surface_storage(i_catch) + q_sup*settings%model_timestep
 
                 ! Updates Terrestrial Water Storage (mm)
-                total_water_storage(i_catch) = total_water_storage(i_catch) + (si + w)*(hru_pct/100.0)
+                diagnostics%total_water_storage(i_catch) = diagnostics%total_water_storage(i_catch) + (si + w)*(hru_pct/100.0)
                 ! VAS - GRACE
 
                 ! Storages
-                soil_water_output(i_catch) = soil_water_output(i_catch) + w*(hru_pct/100.0)
-                interception_storage_output(i_catch) = interception_storage_output(i_catch) + si*(hru_pct/100.0)
+                outputs%soil_water_output(i_catch) = outputs%soil_water_output(i_catch) + w*(hru_pct/100.0)
+                outputs%interception_storage_output(i_catch) = outputs%interception_storage_output(i_catch) + si*(hru_pct/100.0)
 
             end do
             ! end HRU loop
 
             ! Takes water from groundwater reservoir by Capillary flux
             ! Check Negative volumes after retrieving water from groundwater reservoir
-            if (groundwater_storage(i_catch) - q_cap_acc*model_timestep < 0.0) then
+            if (stores%groundwater_storage(i_catch) - q_cap_acc*settings%model_timestep < 0.0) then
                 write (*, *) 'Capillarity very high! Vbas went dry. Please check CAP and WC.'
             end if
-            groundwater_storage(i_catch) = max(groundwater_storage(i_catch) - q_cap_acc*model_timestep, 0.0)
+            stores%groundwater_storage(i_catch) = max(stores%groundwater_storage(i_catch) - q_cap_acc*settings%model_timestep, 0.0)
             ! Update volumes. Fernando & Paulo fixed in 25/01/2013 - limit negative volume in
             ! linear reservoir. FMF
 
             ! Calculate soil moisture as saturation degree
             ! (soil_water_storage/max_soil_water_storage weighted by HRU) !ASF 2020
-            soil_saturation_output(i_catch) = w_mean_acc/wm_mean_acc
+            outputs%soil_saturation_output(i_catch) = w_mean_acc/wm_mean_acc
 
             ! Calculates catchment discharges
-            tk_bas = groundwater_routing_coefficient(i_sub)*3600.
+            tk_bas = catchment_coefficients%groundwater_routing_coefficient(i_sub)*3600.
             ! groundwater_routing_coefficient is defined in hours in parameter file ! convert to
             ! seconds
-            tk_int = subsurface_routing_coefficient(i_sub)*time_of_concentration(i_catch)
+            tk_int = catchment_coefficients%subsurface_routing_coefficient(i_sub)* &
+                & catchment_coefficients%time_of_concentration(i_catch)
             ! subsurface_routing_coefficient is defined in parameter file
-            tk_sup = surface_routing_coefficient(i_sub)*time_of_concentration(i_catch)
+            tk_sup = catchment_coefficients%surface_routing_coefficient(i_sub)*catchment_coefficients%time_of_concentration(i_catch)
             ! surface_routing_coefficient is defined in parameter file
-            groundwater_q(i_catch) = groundwater_storage(i_catch)/tk_bas
-            subsurface_q(i_catch) = subsurface_storage(i_catch)/tk_int
-            surface_q(i_catch) = surface_storage(i_catch)/tk_sup
+            exchange%groundwater_q(i_catch) = stores%groundwater_storage(i_catch)/tk_bas
+            exchange%subsurface_q(i_catch) = stores%subsurface_storage(i_catch)/tk_int
+            exchange%surface_q(i_catch) = stores%surface_storage(i_catch)/tk_sup
 
             ! Updates Volumes (m3)
-            v_bas_next = groundwater_storage(i_catch) - groundwater_q(i_catch)*model_timestep
-            v_int_next = subsurface_storage(i_catch) - subsurface_q(i_catch)*model_timestep
-            v_sup_next = surface_storage(i_catch) - surface_q(i_catch)*model_timestep
+            v_bas_next = stores%groundwater_storage(i_catch) - exchange%groundwater_q(i_catch)*settings%model_timestep
+            v_int_next = stores%subsurface_storage(i_catch) - exchange%subsurface_q(i_catch)*settings%model_timestep
+            v_sup_next = stores%surface_storage(i_catch) - exchange%surface_q(i_catch)*settings%model_timestep
 
             ! Assume that surface reservoir can have negative volumes to address floodplain
             ! evaporation
-            if (routing_method(i_catch) == 0) then
+            if (river_coefficients%routing_method(i_catch) == 0) then
                 if (v_sup_next .lt. 0.0) then
                     !surface
-                    surface_q(i_catch) = surface_storage(i_catch)/(model_timestep)
-                    surface_storage(i_catch) = 0.0
+                    exchange%surface_q(i_catch) = stores%surface_storage(i_catch)/(settings%model_timestep)
+                    stores%surface_storage(i_catch) = 0.0
                 else
-                    surface_storage(i_catch) = v_sup_next
+                    stores%surface_storage(i_catch) = v_sup_next
                 end if
             else
 
-                if (surface_storage(i_catch) < 0.0) then
+                if (stores%surface_storage(i_catch) < 0.0) then
                     ! Negative discharge is instantly taken in next time interval, without phase shift
-                    surface_q(i_catch) = surface_storage(i_catch)/(model_timestep)
-                    surface_storage(i_catch) = 0.0
+                    exchange%surface_q(i_catch) = stores%surface_storage(i_catch)/(settings%model_timestep)
+                    stores%surface_storage(i_catch) = 0.0
                 elseif (v_sup_next < 0.0) then
-                    surface_q(i_catch) = surface_storage(i_catch)/(model_timestep)
-                    surface_storage(i_catch) = 0.0
+                    exchange%surface_q(i_catch) = stores%surface_storage(i_catch)/(settings%model_timestep)
+                    stores%surface_storage(i_catch) = 0.0
                 else
-                    surface_storage(i_catch) = v_sup_next
+                    stores%surface_storage(i_catch) = v_sup_next
                 end if
 
             end if
 
             if (v_int_next .lt. 0.0) then
                 !sub-surface
-                subsurface_q(i_catch) = subsurface_storage(i_catch)/(model_timestep)
-                subsurface_storage(i_catch) = 0.0
+                exchange%subsurface_q(i_catch) = stores%subsurface_storage(i_catch)/(settings%model_timestep)
+                stores%subsurface_storage(i_catch) = 0.0
             else
-                subsurface_storage(i_catch) = v_int_next
+                stores%subsurface_storage(i_catch) = v_int_next
             end if
             if (v_bas_next .lt. 0.0) then
                 !groundwater
-                groundwater_q(i_catch) = groundwater_storage(i_catch)/(model_timestep)
-                groundwater_storage(i_catch) = 0.0
+                exchange%groundwater_q(i_catch) = stores%groundwater_storage(i_catch)/(settings%model_timestep)
+                stores%groundwater_storage(i_catch) = 0.0
             else
-                groundwater_storage(i_catch) = v_bas_next
+                stores%groundwater_storage(i_catch) = v_bas_next
             end if
             !Ends drying linear reservoirs verification
 
             ! Calculates evapotranspiration indicators
             ! Evaporation from open water
-            potential_open_water_et(i_catch) = et_water_pot
+            exchange%potential_open_water_et(i_catch) = et_water_pot
             ! mm per model timestep.
             ! Potential ET using all energy at the top of the atmosphere.
-            potential_top_radiation_et(i_catch) = 1000.*r_top/(rho_w*lambda_e)
+            exchange%potential_top_radiation_et(i_catch) = 1000.*r_top/(rho_w*lambda_e)
             ! Potential ET using shortwave radiation at the terrestrial surface.
-            potential_surface_radiation_et(i_catch) = 1000.*r_short/(rho_w*lambda_e)
+            exchange%potential_surface_radiation_et(i_catch) = 1000.*r_short/(rho_w*lambda_e)
             ! VAS (30/09/2016)= Precipitation must be corrected (i.e. considering interception)
             ! for floodplain vertical balance in flood continuity eq.
-            precipitation(i_catch) = p
+            exchange%throughfall(i_catch) = p
 
             !Updating Terrestrial Water Storage with Linear reservoirs (mm)
-            linear_storage_total = groundwater_storage(i_catch) + subsurface_storage(i_catch) + surface_storage(i_catch)
-            total_water_storage(i_catch) = total_water_storage(i_catch) + linear_storage_total/(area_catch*1000.0)
+            linear_storage_total = stores%groundwater_storage(i_catch) + stores%subsurface_storage(i_catch) + &
+                & stores%surface_storage(i_catch)
+            diagnostics%total_water_storage(i_catch) = diagnostics%total_water_storage(i_catch) + linear_storage_total/ &
+                & (area_catch*1000.0)
             ! VAS - GRACE
 
-            groundwater_storage_depth_output(i_catch) = groundwater_storage(i_catch)/(area_catch*1000.0)
-            subsurface_storage_depth_output(i_catch) = subsurface_storage(i_catch)/(area_catch*1000.0)
-            surface_storage_depth_output(i_catch) = surface_storage(i_catch)/(area_catch*1000.0)
+            outputs%groundwater_storage_depth_output(i_catch) = stores%groundwater_storage(i_catch)/(area_catch*1000.0)
+            outputs%subsurface_storage_depth_output(i_catch) = stores%subsurface_storage(i_catch)/(area_catch*1000.0)
+            outputs%surface_storage_depth_output(i_catch) = stores%surface_storage(i_catch)/(area_catch*1000.0)
 
             !Changed to runoff aggregated
-            groundwater_runoff_depth_output(i_catch) = (q_bas_acc/(area_catch*1000.0))*model_timestep
-            subsurface_runoff_depth_output(i_catch) = (q_int_acc/(area_catch*1000.0))*model_timestep
-            surface_runoff_depth_output(i_catch) = (q_sup_acc/(area_catch*1000.0))*model_timestep
+            outputs%groundwater_runoff_depth_output(i_catch) = (q_bas_acc/(area_catch*1000.0))*settings%model_timestep
+            outputs%subsurface_runoff_depth_output(i_catch) = (q_int_acc/(area_catch*1000.0))*settings%model_timestep
+            outputs%surface_runoff_depth_output(i_catch) = (q_sup_acc/(area_catch*1000.0))*settings%model_timestep
 
         end do
         !End catchment loop
@@ -609,6 +623,10 @@ contains
     end subroutine update_catchment
 
     subroutine calculate_et_demand( &
+        & settings, &
+        & clock, &
+        & weather_options, &
+        & et_memory, &
         & p, &
         & w, &
         & wm, &
@@ -632,12 +650,21 @@ contains
         & lambda_e, &
         & r_top, &
         & r_short)
-        use config, only: &
-            & model_timestep, &
-            & unrestricted_et_soil_water_fraction, &
-            & canopy_storage_per_lai
+
+        use configuration_types, only: &
+            & run_settings, &
+            & simulation_clock
+        use meteorology_types, only: &
+            & meteorological_options
+        use land_types, only: &
+            & evapotranspiration_memory
 
         implicit none
+
+        type(run_settings), intent(in) :: settings
+        type(simulation_clock), intent(in) :: clock
+        type(meteorological_options), intent(in) :: weather_options
+        type(evapotranspiration_memory), intent(inout) :: et_memory
 
         ! Symbols:
         ! p            precipitation [mm per step]
@@ -724,12 +751,14 @@ contains
         real(real64) :: r_aw
         real(real64) :: w_u
         real(real64) :: w_w
-        real(real64), save :: f_rs = 0.0
+
         real(real64) :: si_a
         real(real64) :: si_m
         real(real64) :: f_et
 
         call calculate_net_radiation( &
+            & clock, &
+            & weather_options, &
             & solar, &
             & ta, &
             & t_prev, &
@@ -754,7 +783,7 @@ contains
         z = min(z_veg, 12.5)
         r_a = ((log((10.-z*0.67)/(z*0.123)))*(log((10.-z*0.67)/(z*0.0123))))/(0.41*0.41*u10)
         r_aw = (4.72*(log(2./0.00137))**2.)/(1.+0.536*u2)
-        w_u = unrestricted_et_soil_water_fraction*wm
+        w_u = 0.8*wm
         w_w = 0.1*wm
 
         if (wm < 0.1) then
@@ -763,23 +792,25 @@ contains
             if (w .le. w_w) then
                 rs = 999999999.0
             elseif (w .lt. w_u) then
-                f_rs = (w - w_w)/(w_u - w_w)
-                f_rs = 1./f_rs
+                et_memory%resistance_factor = (w - w_w)/(w_u - w_w)
+                et_memory%resistance_factor = 1./et_memory%resistance_factor
             else
-                f_rs = 1.0
+                et_memory%resistance_factor = 1.0
             end if
-            rs = f_rs*rs
+            rs = et_memory%resistance_factor*rs
         end if
 
-        si_m = canopy_storage_per_lai*lai*(model_timestep/86400.)
+        si_m = 0.4*lai*(settings%model_timestep/86400.)
         si_a = min(si + p, si_m)
         p = p - (si_a - si)
-        et_int_pot = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + 0.0/r_a)))*((1000.0*model_timestep)/(lambda_e*rho_w))
-        et_water_pot = ((s_e*r_net + rho_a*c_p*e_d/r_aw)/(s_e + gamma*(1.0 + 0.0/r_aw)))*((1000.0*model_timestep)/(lambda_e*rho_w))
+        et_int_pot = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + 0.0/r_a)))*((1000.0*settings%model_timestep)/(lambda_e* &
+            & rho_w))
+        et_water_pot = ((s_e*r_net + rho_a*c_p*e_d/r_aw)/(s_e + gamma*(1.0 + 0.0/r_aw)))*((1000.0*settings%model_timestep)/ &
+            & (lambda_e*rho_w))
         et_int = min(et_int_pot, si_a)
         si = si_a - et_int
         f_et = (et_int_pot - et_int)/et_int_pot
-        et_soil = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + rs/r_a)))*((1000.0*model_timestep)/(lambda_e*rho_w))
+        et_soil = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + rs/r_a)))*((1000.0*settings%model_timestep)/(lambda_e*rho_w))
         et_soil = f_et*et_soil
         et_total = et_soil + et_int
         et_soil = et_soil*1.0
@@ -787,6 +818,8 @@ contains
     end subroutine calculate_et_demand
 
     subroutine calculate_net_radiation( &
+        & clock, &
+        & weather_options, &
         & solar, &
         & ta, &
         & t_prev, &
@@ -800,12 +833,15 @@ contains
         & e_a, &
         & e_s)
 
-        use config, only: &
-            & monthly_radiation_option, &
-            & use_radiation_timeseries
-        use state, only: day_of_year
+        use configuration_types, only: &
+            & simulation_clock
+        use meteorology_types, only: &
+            & meteorological_options
 
         implicit none
+
+        type(simulation_clock), intent(in) :: clock
+        type(meteorological_options), intent(in) :: weather_options
 
         ! Symbols:
         ! solar    solar forcing [hours, percent, or MJ/m2/day by option]
@@ -858,7 +894,7 @@ contains
         lambda_e = 2.501 - 0.002361*ta
         e_s = 0.6108*exp((17.27*ta)/(237.3 + ta))
         e_a = e_s*rh/100.0
-        d = day_of_year
+        d = clock%day_of_year
         delta = 0.4093*sin((2*pi/365.0)*d - 1.405)
         omega = acos(-tand(lat)*tan(delta))
         n_sun = 24*omega/pi
@@ -867,12 +903,12 @@ contains
         r_top = r_top/1000.0
         r_top = r_top*rho_w*lambda_e
 
-        if (use_radiation_timeseries == 0) then
-            if (monthly_radiation_option == 0) then
+        if (weather_options%use_radiation_timeseries == 0) then
+            if (weather_options%monthly_radiation_option == 0) then
                 r_short = r_top*(0.25 + 0.5*solar/n_sun)
-            elseif (monthly_radiation_option == 1) then
+            elseif (weather_options%monthly_radiation_option == 1) then
                 r_short = r_top*(0.25 + 0.5*solar/100.)
-            elseif (monthly_radiation_option == 2) then
+            elseif (weather_options%monthly_radiation_option == 2) then
                 r_short = solar
             end if
         else
@@ -889,6 +925,8 @@ contains
     end subroutine calculate_net_radiation
 
     subroutine update_soil_water_balance( &
+        & river_coefficients, &
+        & hydraulics, &
         & p, &
         & et_soil, &
         & w, &
@@ -908,12 +946,14 @@ contains
         & area_catch, &
         & k_inf)
 
-        use config, only: &
-            & routing_method, &
-            & subsurface_drainage_timescale
-        use state, only: current_flooded_area
+        use river_types, only: &
+            & river_parameters, &
+            & river_state
 
         implicit none
+
+        type(river_parameters), intent(in) :: river_coefficients
+        type(river_state), intent(in) :: hydraulics
 
         ! Symbols:
         ! p          precipitation [mm per step]
@@ -951,8 +991,8 @@ contains
         real(real64), intent(inout) :: w
         real(real64), intent(inout) :: et_soil
         real(real64), intent(inout) :: cap
-        real(real64), intent(in) :: wc
-        real(real64), intent(in) :: k_inf
+        real(real64), intent(inout) :: wc
+        real(real64), intent(inout) :: k_inf
         real(real64), intent(out) :: d_sup
         real(real64), intent(out) :: d_int
         real(real64), intent(out) :: d_bas
@@ -967,6 +1007,10 @@ contains
 
         ! The Brooks-Corey pore-size index controls subsurface drainage; typical
         ! values range from 0.165 for clay to 0.694 for sand (Rawls).
+
+        !limiters
+        if (wc > 0.1) wc = 0.1
+        !High values of w_cap can lead groundwater_storage getting dry
 
         w_bas = wc*wm
 
@@ -1024,7 +1068,7 @@ contains
         end if
 
         ! Limits drainage to avoid negative storage
-        d_int = min(d_int, w/subsurface_drainage_timescale)
+        d_int = min(d_int, w/10.0)
         ! this assumptions are ok cause
         d_int = max(d_int, 0.0)
         ! hydr. conductivy can drop fast
@@ -1034,17 +1078,19 @@ contains
         p_eff = p
 
         !Calculates infiltration from floodplain (Inertial module only)
-        if (routing_method(i_catch) == 0) then
+        if (river_coefficients%routing_method(i_catch) == 0) then
             d_infil = 0.0
             !Inertial module is disabled
         else
-            ! Supplied infiltration rate [mm/day]; convert to depth below.
-            d_infil = (current_flooded_area(i_catch)/area_catch)*k_inf*(1 - w/wm)**1
+            ! Limit floodplain infiltration to the subsurface rate or 20 mm/day.
+            k_inf = min(k_int, 20.0)
+            !Infilttration rate when Inertial module is enabled !in mm/day
+            d_infil = (hydraulics%current_flooded_area(i_catch)/area_catch)*k_inf*(1 - w/wm)**1
 
             !Correcting fluxes due to flooded area
-            d_sup = d_sup*max(area_catch - current_flooded_area(i_catch), 0.0)/area_catch
-            p_eff = p_eff*max(area_catch - current_flooded_area(i_catch), 0.0)/area_catch
-            et_soil = et_soil*max(area_catch - current_flooded_area(i_catch), 0.0)/area_catch
+            d_sup = d_sup*max(area_catch - hydraulics%current_flooded_area(i_catch), 0.0)/area_catch
+            p_eff = p_eff*max(area_catch - hydraulics%current_flooded_area(i_catch), 0.0)/area_catch
+            et_soil = et_soil*max(area_catch - hydraulics%current_flooded_area(i_catch), 0.0)/area_catch
 
         end if
         d_infil = max(d_infil, 0.0)

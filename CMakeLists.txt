@@ -30,12 +30,14 @@ set(MGB_SIMULATION_SOURCES
     src/simulation/main.f90
 )
 
-set(MGB_VARIABLE_SOURCES
-    src/vars/attributes.f90
-    src/vars/config.f90
-    src/vars/forcing.f90
-    src/vars/parameters.f90
-    src/vars/state.f90
+set(MGB_TYPE_SOURCES
+    src/types/configuration.f90
+    src/types/diagnostics.f90
+    src/types/geometry.f90
+    src/types/land.f90
+    src/types/meteorology.f90
+    src/types/reservoir.f90
+    src/types/river.f90
 )
 
 set(MGB_HYDROLOGY_SOURCES
@@ -46,6 +48,11 @@ set(MGB_HYDROLOGY_SOURCES
 )
 
 set(MGB_IO_SOURCES
+    src/io/file_units.f90
+    src/io/file_units.f90
+    src/io/file_units.f90
+    src/io/file_units.f90
+    src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90
     src/io/reservoir_io.f90
@@ -57,7 +64,7 @@ set(MGB_IO_SOURCES
 
 add_executable(mgb_model
     ${MGB_COMMON_SOURCES}
-    ${MGB_VARIABLE_SOURCES}
+    ${MGB_TYPE_SOURCES}
     ${MGB_SIMULATION_SOURCES}
     ${MGB_HYDROLOGY_SOURCES}
     ${MGB_IO_SOURCES}

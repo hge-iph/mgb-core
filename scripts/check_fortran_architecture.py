@@ -21,22 +21,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 CLASSIFICATION = {
     "date_time": "common", "interpolation": "common", "runtime_support": "common",
-    "attributes": "vars", "config": "vars", "forcing": "vars",
-    "parameters": "vars", "state": "vars",
+    "configuration_types": "types", "geometry_types": "types",
+    "meteorology_types": "types", "land_types": "types", "river_types": "types",
+    "reservoir_types": "types", "diagnostics_types": "types",
     "catchment": "hydrology", "river_muskingum": "hydrology",
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
-    "runner": "runner",
+    "file_units": "io", "runner": "runner",
 }
 
 APPLICATION_ALLOWED_DEPENDENCIES = {
-    "attributes", "config", "forcing", "parameters", "state",
+    *(name for name, category in CLASSIFICATION.items() if category == "types"),
+    "file_units",
     "configuration_io", "log_io", "runner",
 }
 
 EXPECTED_PATHS = {
-    "common": "common/", "vars": "vars/", "hydrology": "hydrology/", "io": "io/",
+    "common": "common/", "types": "types/", "hydrology": "hydrology/", "io": "io/",
     "runner": "simulation/",
 }
 
@@ -116,10 +118,12 @@ def edge_allowed(consumer: str, dependency: str) -> bool:
     dependency_category = CLASSIFICATION[dependency]
     if category == "common":
         return dependency_category == "common"
-    if category == "vars":
-        return False
+    if category == "types":
+        return dependency_category == "types"
     if category in {"hydrology", "io"}:
-        return dependency_category in {"vars", "common"}
+        return dependency_category in {"types", "common"} or (
+            category == "io" and dependency == "file_units"
+        )
     if category == "runner":
         return True
     return False
@@ -147,16 +151,10 @@ def check_tree(source_root: Path) -> list[str]:
                 errors.append(f"{relative}:1: module '{name}' must be below src/{prefix}")
             if not any(item.text == "implicit none" for item in items):
                 errors.append(f"{relative}:1: module '{name}' requires implicit none")
-            if CLASSIFICATION[name] == "vars":
-                if any(item.text == "private" for item in items):
-                    errors.append(f"{relative}:1: vars module '{name}' requires default public visibility")
-                if any(re.match(r"type\s*(?:,.*)?::\s*[a-z_]\w*", item.text) for item in items):
-                    errors.append(f"{relative}:1: vars module '{name}' may not define named types")
-            else:
-                if not any(item.text == "private" for item in items):
-                    errors.append(f"{relative}:1: module '{name}' requires default private visibility")
-                if not any(re.match(r"public\s*::", item.text) for item in items):
-                    errors.append(f"{relative}:1: module '{name}' requires an explicit public API")
+            if not any(item.text == "private" for item in items):
+                errors.append(f"{relative}:1: module '{name}' requires default private visibility")
+            if not any(re.match(r"public\s*::", item.text) for item in items):
+                errors.append(f"{relative}:1: module '{name}' requires an explicit public API")
         elif not program_items and not external_procedures(items):
             errors.append(f"{relative}:1: source is not an approved project module or program")
 

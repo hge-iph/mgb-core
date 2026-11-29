@@ -145,8 +145,8 @@ def check_structural_layout(
             if arguments and len(physical) != len(arguments) + 1:
                 errors.append(f"{path}:{line_number}: put one actual argument on each line")
 
-        if len(physical) > 1 and has_assignment(statement):
-            errors.append(f"{path}:{line_number}: equations must occupy one physical line")
+        if len(physical) > 1 and has_assignment(statement) and len(statement) + len(lines[line_number - 1]) - len(lines[line_number - 1].lstrip()) <= MAX_LINE_LENGTH:
+            errors.append(f"{path}:{line_number}: equations fitting within 132 columns occupy one physical line")
     return errors
 
 

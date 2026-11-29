@@ -10,9 +10,8 @@ the pinned dependency in `requirements-dev.txt`.
 - Modules, routines, variables, and source files use descriptive
   `lower_snake_case` names.
 - State and data names are nouns; routine names use leading verbs.
-- Shared model variables remain in the role-based `config`, `forcing`,
-  `parameters`, and `state` modules. These variables do not use `*_state`
-  modules or derived-type subdivisions.
+- Domain types under `src/types` own parameters, state, forcing, and exchanges.
+  The application creates instances and passes explicit arguments to consumers.
 - Collection sizes carry `_count`, and general lookup indices carry `_index`.
   Equation kernels use role-qualified local indices such as `i_catch`,
   `i_hru`, `i_sub`, `i_step`, `i_reach`, and `i_face`.
@@ -66,8 +65,8 @@ stable.
 - Declarations use explicit double-colon syntax, with one variable per line.
 - Each `allocate` or `deallocate` statement has one target.
 - Behavioral, common, I/O, and runner modules have default `private`
-  visibility and list their public API. The five modules under `src/vars` are
-  intentionally default-public.
+  visibility and list their public API. Type modules expose definitions and
+  allocation procedures; instances belong to the application.
 - Every project-module import has an `only` list with one imported name per
   line.
 - Project procedure definitions have one dummy argument per line. Project
@@ -78,9 +77,8 @@ stable.
   the statement it continues.
 - Non-procedure lists break at commas; continuation indentation follows the
   statement structure.
-- Mathematical equations remain on one physical line. Meaningful same-kind
-  scalar terms provide shorter equations when a line would exceed 132 columns
-  or decomposition clarifies the scientific equation.
+- Mathematical equations that fit within 132 columns occupy one physical line.
+  Longer expressions use continuations that preserve operation order and kinds.
 - Long format-control literals may retain their continuation marker at the
   statement indentation when required by the line-length limit.
 - Kinds, interfaces, relational syntax, calculations, and declaration
