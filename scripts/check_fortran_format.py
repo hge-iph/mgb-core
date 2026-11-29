@@ -85,6 +85,19 @@ def check_structural_layout(
 
     for line_number, physical, statement in logical_statements(lines):
         lowered = statement.lower()
+        if re.match(r"associate\s*\(", lowered):
+            inner = statement[statement.find("(") + 1:statement.rfind(")")]
+            associations = split_top_level(inner)
+            association_lines = [
+                item.lstrip("&").strip().removesuffix("&").rstrip().removesuffix(",").rstrip()
+                for item in physical[1:]
+            ]
+            if association_lines:
+                association_lines[-1] = association_lines[-1].removesuffix(")")
+            if (not physical[0].rstrip().endswith("&")
+                    or len(physical) != len(associations) + 1
+                    or any(len(split_top_level(item)) != 1 for item in association_lines)):
+                errors.append(f"{path}:{line_number}: put one association on each continuation line")
         if "::" in statement and declaration.match(statement):
             entities = split_top_level(statement.split("::", 1)[1])
             if len(entities) > 1:
@@ -162,6 +175,8 @@ def check_layout(path: Path) -> list[str]:
                 f"{path}:{line_number}: character literals must not be split across lines"
             )
         starts_continuation = code.lstrip().startswith("&")
+        if starts_continuation and code.lstrip()[1:].lstrip().startswith("**"):
+            errors.append(f"{path}:{line_number}: keep powers with their base expression")
         if continuation_base is not None:
             if not starts_continuation:
                 errors.append(f"{path}:{line_number}: continuation lines must begin with '&'")
@@ -208,10 +223,13 @@ def main() -> int:
                 str(Path(".fprettify.rc").resolve()), str(formatted),
             ]
             completed = subprocess.run(command, text=True, capture_output=True)
-            if completed.returncode != 0:
-                sys.stderr.write(completed.stdout)
-                sys.stderr.write(completed.stderr)
-                return completed.returncode
+            # fprettify 0.3.7 can log a fatal parse error and still exit zero.
+            output = getattr(completed, "stdout", "")
+            diagnostics = getattr(completed, "stderr", "")
+            if completed.returncode != 0 or re.search(r"(?m)^ERROR:", diagnostics):
+                sys.stderr.write(output)
+                sys.stderr.write(diagnostics)
+                return completed.returncode or 1
 
         # Test callers use the same project-procedure catalogue as application callers.
         catalogue_paths = set(paths) | set((Path(__file__).resolve().parents[1] / "src").rglob("*.f90"))

@@ -18,7 +18,11 @@ contains
 
         type(io_settings), intent(in) :: io
 
-        open (io_unit_log, file=io%output_directory//'model.log', status='UNKNOWN')
+        associate ( &
+            & out_dir => io%output_directory)
+
+            open (io_unit_log, file=out_dir//'model.log', status='UNKNOWN')
+        end associate
     end subroutine open_model_log
 
     subroutine close_model_log

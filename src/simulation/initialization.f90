@@ -1,6 +1,5 @@
 module initialization
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
     public :: prepare_simulation, initialize_state, allocate_domains
@@ -68,81 +67,88 @@ contains
         type(river_parameters), intent(inout) :: river_coefficients
         type(river_boundaries), intent(inout) :: boundaries
 
-        call read_catchment_inputs( &
-            & settings, &
-            & io, &
-            & basin, &
-            & channels, &
-            & soil_coefficients, &
-            & vegetation, &
-            & catchment_coefficients, &
-            & routing_settings, &
-            & river_coefficients)
-        if (boundaries%substitution_count > 0) call read_substitution_flows( &
-            & settings, &
-            & io, &
-            & boundaries)
-        write (io_unit_log, *) 'Substitution flows loaded'
-        call read_climatology( &
-            & io, &
-            & basin, &
-            & weather)
-        write (io_unit_log, *) 'Monthly climatology loaded'
+        associate ( &
+            & n_subst => boundaries%substitution_count, &    ! substitution count [1]
+            & route_mode => routing_settings%routing_mode, &
+            & river_method => river_coefficients%routing_method, &
+            & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
 
-        ! Hydrodynamic modeling:
-        if (routing_settings%routing_mode == 1) then
-            river_coefficients%routing_method = 1
-        else
-            river_coefficients%routing_method = 0
-        end if
-
-        river_coefficients%inertial_catchment_count = sum(river_coefficients%routing_method)
-        ! Test
-        if (river_coefficients%routing_method(1) == 1) then
-            write (*, *) 'Reading Floodplain data...'
-            write (io_unit_log, *) 'Reading Floodplain data...'
-
-            ! Read floodplain stage-area data generated during DEM preprocessing.
-            call read_floodplain_inputs( &
+            call read_catchment_inputs( &
+                & settings, &
                 & io, &
                 & basin, &
                 & channels, &
-                & routing_settings)
-            write (io_unit_log, *) 'FLOODPLAIN READ OK'
-        end if
+                & soil_coefficients, &
+                & vegetation, &
+                & catchment_coefficients, &
+                & routing_settings, &
+                & river_coefficients)
+            if (n_subst > 0) call read_substitution_flows( &
+                & settings, &
+                & io, &
+                & boundaries)
+            write (io_unit_log, *) 'Substitution flows loaded'
+            call read_climatology( &
+                & io, &
+                & basin, &
+                & weather)
+            write (io_unit_log, *) 'Monthly climatology loaded'
 
-        ! End of subroutines related to input files that are read only once reading and MGB variables
-        ! allocation
+            ! Hydrodynamic modeling:
+            if (route_mode == 1) then
+                river_method = 1
+            else
+                river_method = 0
+            end if
 
-        write (*, *) 'Calculating river geometry information...'
-        write (io_unit_log, *) 'Calculating river geometry information...'
-        call calculate_catchment_time_of_concentration( &
-            & basin, &
-            & catchment_coefficients)
-        write (*, *) 'Catchment parameters calculated'
-        write (io_unit_log, *) 'Catchment parameters calculated'
-        call prepare_routing( &
-            & settings, &
-            & basin, &
-            & channels, &
-            & river_coefficients)
-        write (io_unit_log, *) 'Routing parameters prepared'
-        write (*, *) 'Routing parameters prepared'
+            n_inertial = sum(river_method)
+            ! Test
+            if (river_method(1) == 1) then
+                write (*, *) 'Reading Floodplain data...'
+                write (io_unit_log, *) 'Reading Floodplain data...'
 
-        ! End of subroutines that calculates Unit-catchments, rivers channels, and floodplains
-        ! characteristics
+                ! Read floodplain stage-area data generated during DEM preprocessing.
+                call read_floodplain_inputs( &
+                    & io, &
+                    & basin, &
+                    & channels, &
+                    & routing_settings)
+                write (io_unit_log, *) 'FLOODPLAIN READ OK'
+            end if
 
-        !  Openning of MGB input files that are read during the simulation
-        write (*, *) 'Opening input meteorological files...'
-        write (io_unit_log, *) 'Opening input meteorological files...'
-        call open_meteorological_inputs( &
-            & io, &
-            & basin, &
-            & weather_options, &
-            & weather)
+            ! End of subroutines related to input files that are read only once reading and MGB variables
+            ! allocation
 
-        ! End of openning MGB-IPH main input and output files that are read and written over the
-        ! simulation
+            write (*, *) 'Calculating river geometry information...'
+            write (io_unit_log, *) 'Calculating river geometry information...'
+            call calculate_catchment_time_of_concentration( &
+                & basin, &
+                & catchment_coefficients)
+            write (*, *) 'Catchment parameters calculated'
+            write (io_unit_log, *) 'Catchment parameters calculated'
+            call prepare_routing( &
+                & settings, &
+                & basin, &
+                & channels, &
+                & river_coefficients)
+            write (io_unit_log, *) 'Routing parameters prepared'
+            write (*, *) 'Routing parameters prepared'
+
+            ! End of subroutines that calculates Unit-catchments, rivers channels, and floodplains
+            ! characteristics
+
+            !  Openning of MGB input files that are read during the simulation
+            write (*, *) 'Opening input meteorological files...'
+            write (io_unit_log, *) 'Opening input meteorological files...'
+            call open_meteorological_inputs( &
+                & io, &
+                & basin, &
+                & weather_options, &
+                & weather)
+
+            ! End of openning MGB-IPH main input and output files that are read and written over the
+            ! simulation
+        end associate
     end subroutine prepare_simulation
 
     subroutine initialize_state( &
@@ -221,69 +227,79 @@ contains
 
         ! Check options for reservoir and substitution flows, currently only working with
         ! inertial module
-        if (river_coefficients%routing_method(1) == 1) then
-            call initialize_reservoir_mapping( &
-                & reservoir_inputs)
-            !! SIN_RESERV
-            if (reservoir_inputs%reservoir_substitution_enabled == 1) then
-                write (*, *) 'READING SUBSTITUTION FLOW DATA'
-                !! SIN_RESERV
-                call read_reservoir_data( &
-                    & settings, &
-                    & clock, &
-                    & io, &
-                    & basin, &
-                    & channels, &
-                    & river_coefficients, &
+        associate ( &
+            & river_method => river_coefficients%routing_method, &
+            & n_inertial => river_coefficients%inertial_catchment_count, &    ! inertial catchment count [1]
+            & use_res => reservoir_inputs%reservoir_substitution_enabled, &
+            & sub_of_catch => basin%catchment_subbasin, &
+            & sub_first => settings%first_subbasin, &
+            & sub_last => settings%last_subbasin, &
+            & res_bc => boundaries%reservoirs, &
+            & hot_read => io%hotstart_read_mode)
+
+            if (river_method(1) == 1) then
+                call initialize_reservoir_mapping( &
                     & reservoir_inputs)
                 !! SIN_RESERV
+                if (use_res == 1) then
+                    write (*, *) 'READING SUBSTITUTION FLOW DATA'
+                    !! SIN_RESERV
+                    call read_reservoir_data( &
+                        & settings, &
+                        & clock, &
+                        & io, &
+                        & basin, &
+                        & channels, &
+                        & river_coefficients, &
+                        & reservoir_inputs)
+                    !! SIN_RESERV
+                end if
             end if
-        end if
 
-        if (river_coefficients%inertial_catchment_count > 0) then
-            call prepare_reservoir_coupling( &
-                & reservoir_inputs, &
-                & basin%catchment_subbasin, &
-                & settings%first_subbasin, &
-                & settings%last_subbasin, &
-                & boundaries%reservoirs)
-        end if
+            if (n_inertial > 0) then
+                call prepare_reservoir_coupling( &
+                    & reservoir_inputs, &
+                    & sub_of_catch, &
+                    & sub_first, &
+                    & sub_last, &
+                    & res_bc)
+            end if
 
-        ! Model initial conditions
-        write (io_unit_log, *) 'Calling initial conditions...'
-        call initialize_catchment( &
-            & basin, &
-            & weather, &
-            & soil_coefficients, &
-            & catchment_coefficients, &
-            & soil_storage, &
-            & canopy, &
-            & stores, &
-            & exchange)
-        call initialize_routing( &
-            & basin, &
-            & channels, &
-            & river_coefficients, &
-            & boundaries, &
-            & exchange, &
-            & hydraulics, &
-            & diagnostics)
-
-        ! Restore the selected restart files after scientific initialization.
-        if (io%hotstart_read_mode == 1) then
-            call read_hotstart( &
-                & clock, &
-                & io, &
+            ! Model initial conditions
+            write (io_unit_log, *) 'Calling initial conditions...'
+            call initialize_catchment( &
                 & basin, &
                 & weather, &
+                & soil_coefficients, &
+                & catchment_coefficients, &
                 & soil_storage, &
                 & canopy, &
                 & stores, &
+                & exchange)
+            call initialize_routing( &
+                & basin, &
+                & channels, &
                 & river_coefficients, &
+                & boundaries, &
                 & exchange, &
-                & hydraulics)
-        end if
+                & hydraulics, &
+                & diagnostics)
 
+            ! Restore the selected restart files after scientific initialization.
+            if (hot_read == 1) then
+                call read_hotstart( &
+                    & clock, &
+                    & io, &
+                    & basin, &
+                    & weather, &
+                    & soil_storage, &
+                    & canopy, &
+                    & stores, &
+                    & river_coefficients, &
+                    & exchange, &
+                    & hydraulics)
+            end if
+        end associate
     end subroutine initialize_state
 
     subroutine allocate_domains( &
@@ -436,7 +452,6 @@ contains
             & diagnostics, &
             & basin%catchment_count, &
             & basin%hru_count)
-
 
     end subroutine allocate_domains
 

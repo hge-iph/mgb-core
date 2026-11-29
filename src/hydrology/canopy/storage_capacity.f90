@@ -1,6 +1,6 @@
 module canopy_storage_capacity
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use, intrinsic :: iso_fortran_env, only: real32, real64
     implicit none
     private
     public :: solve_interception
@@ -24,12 +24,19 @@ contains
         real(real64) :: maximum_water
         real(real64) :: available_water
 
-        maximum_water = 0.4*leaf_area_index*(timestep/86400.)
-        available_water = min(initial_water + precipitation, maximum_water)
-        solution%throughfall = precipitation - (available_water - initial_water)
-        solution%evaporation = min(wet_canopy_demand, available_water)
-        solution%water = available_water - solution%evaporation
-        solution%remaining_energy_fraction = (wet_canopy_demand - solution%evaporation)/wet_canopy_demand
+        associate ( &
+            & p_through => solution%throughfall, &               ! throughfall [mm/step]
+            & et_canopy => solution%evaporation, &               ! evaporation [mm/step]
+            & w_next => solution%water, &                        ! water [mm]
+            & f_energy => solution%remaining_energy_fraction)    ! remaining energy fraction [1]
+
+            maximum_water = 0.4*leaf_area_index*(timestep/86400.)
+            available_water = min(initial_water + precipitation, maximum_water)
+            p_through = precipitation - (available_water - initial_water)
+            et_canopy = min(wet_canopy_demand, available_water)
+            w_next = available_water - et_canopy
+            f_energy = (wet_canopy_demand - et_canopy)/wet_canopy_demand
+        end associate
     end function solve_interception
 
 end module canopy_storage_capacity

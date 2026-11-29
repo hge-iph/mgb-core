@@ -100,99 +100,100 @@ contains
 
         integer(int32) :: i_step
 
-        call allocate_output_buffers( &
-            & outputs, &
-            & basin%catchment_count)
+        associate ( &
+            & hot_write => io%hotstart_write_mode)
 
-        call open_model_outputs( &
-            & io, &
-            & basin, &
-            & outputs)
+            call allocate_output_buffers( &
+                & outputs, &
+                & basin%catchment_count)
 
-        call initialize_state( &
-            & settings, &
-            & clock, &
-            & io, &
-            & basin, &
-            & channels, &
-            & weather, &
-            & soil_coefficients, &
-            & catchment_coefficients, &
-            & soil_storage, &
-            & canopy, &
-            & stores, &
-            & river_coefficients, &
-            & boundaries, &
-            & exchange, &
-            & hydraulics, &
-            & reservoir_inputs, &
-            & diagnostics)
+            call open_model_outputs( &
+                & io, &
+                & basin, &
+                & outputs)
 
-        ! Checks if there are multiple time steps to write initial conditions. Useful for
-        ! hindcasting
-        if (io%hotstart_write_mode == 2) then
-            call read_hotstart_schedule( &
+            call initialize_state( &
                 & settings, &
-                & io)
-        end if
-
-        ! Time loop for water balance and routing simulation
-        write (io_unit_log, *) 'Running main model routine...'
-        call run_timestep_loop( &
-            & settings, &
-            & clock, &
-            & io, &
-            & basin, &
-            & channels, &
-            & weather_options, &
-            & weather, &
-            & soil_coefficients, &
-            & vegetation, &
-            & catchment_coefficients, &
-            & soil_storage, &
-            & canopy, &
-            & stores, &
-            & routing_settings, &
-            & river_coefficients, &
-            & boundaries, &
-            & exchange, &
-            & hydraulics, &
-            & reservoir_inputs, &
-            & diagnostics, &
-            & outputs, &
-            & et_memory, &
-            & i_step)
-
-        ! Write the configured end-of-run restart files.
-        if (io%hotstart_write_mode == 1 .or. io%hotstart_write_mode == 3) then
-            !for the end of MGB simulation (to allow starting the model n time step after)
-            io%hotstart_write_mode = 1
-            call write_hotstart( &
                 & clock, &
                 & io, &
                 & basin, &
+                & channels, &
                 & weather, &
+                & soil_coefficients, &
+                & catchment_coefficients, &
                 & soil_storage, &
                 & canopy, &
                 & stores, &
                 & river_coefficients, &
+                & boundaries, &
                 & exchange, &
-                & hydraulics)
-        end if
+                & hydraulics, &
+                & reservoir_inputs, &
+                & diagnostics)
 
-        call close_model_outputs( &
-            & io, &
-            & basin, &
-            & outputs)
-        call close_meteorological_inputs( &
-            & io, &
-            & basin, &
-            & weather_options, &
-            & weather)
+            ! Checks if there are multiple time steps to write initial conditions. Useful for
+            ! hindcasting
+            if (hot_write == 2) then
+                call read_hotstart_schedule( &
+                    & settings, &
+                    & io)
+            end if
 
-        return
+            ! Time loop for water balance and routing simulation
+            write (io_unit_log, *) 'Running main model routine...'
+            call run_timestep_loop( &
+                & settings, &
+                & clock, &
+                & io, &
+                & basin, &
+                & channels, &
+                & weather_options, &
+                & weather, &
+                & soil_coefficients, &
+                & vegetation, &
+                & catchment_coefficients, &
+                & soil_storage, &
+                & canopy, &
+                & stores, &
+                & routing_settings, &
+                & river_coefficients, &
+                & boundaries, &
+                & exchange, &
+                & hydraulics, &
+                & reservoir_inputs, &
+                & diagnostics, &
+                & outputs, &
+                & et_memory, &
+                & i_step)
 
-    end
+            ! Write the configured end-of-run restart files.
+            if (hot_write == 1 .or. hot_write == 3) then
+                !for the end of MGB simulation (to allow starting the model n time step after)
+                hot_write = 1
+                call write_hotstart( &
+                    & clock, &
+                    & io, &
+                    & basin, &
+                    & weather, &
+                    & soil_storage, &
+                    & canopy, &
+                    & stores, &
+                    & river_coefficients, &
+                    & exchange, &
+                    & hydraulics)
+            end if
+
+            call close_model_outputs( &
+                & io, &
+                & basin, &
+                & outputs)
+            call close_meteorological_inputs( &
+                & io, &
+                & basin, &
+                & weather_options, &
+                & weather)
+        end associate
+    end subroutine run_simulation
 
     subroutine run_timestep_loop( &
         & settings, &
@@ -292,109 +293,121 @@ contains
         real(real32) :: completion_percentage
         ! Current statistics
 
-        write (*, *) ' IT         Date       Max flow (m3/s)%Complete'
+        associate ( &
+            & n_steps => settings%timestep_count, &     ! timestep count [1]
+            & dt_model => settings%model_timestep, &    ! model timestep [s]
+            & hot_write => io%hotstart_write_mode, &
+            & jday => clock%julian_day, &
+            & year => clock%year, &
+            & month => clock%month, &
+            & day => clock%day, &
+            & hour => clock%hour, &
+            & minute => clock%minute, &
+            & doy => clock%day_of_year, &    ! day of year [1]
+            & q_out => hydraulics%outgoing_q_current, &    ! outgoing discharge current [m3/s]
+            & t_air_prev => weather%previous_air_temperature, &    ! previous air temperature [deg C]
+            & t_air => weather%air_temperature)                    ! air temperature [deg C]
 
-        ! Initialize model time step
-        i_step = 0
+            write (*, *) ' IT         Date       Max flow (m3/s)%Complete'
 
-        do while (i_step < settings%timestep_count)
+            ! Initialize model time step
+            i_step = 0
 
-            ! Advance time
-            i_step = i_step + 1
+            do while (i_step < n_steps)
 
-            if (io%hotstart_write_mode == 2 .or. io%hotstart_write_mode == 3) then
-                call write_hotstart( &
-                    & clock, &
-                    & io, &
+                ! Advance time
+                i_step = i_step + 1
+
+                if (hot_write == 2 .or. hot_write == 3) then
+                    call write_hotstart( &
+                        & clock, &
+                        & io, &
+                        & basin, &
+                        & weather, &
+                        & soil_storage, &
+                        & canopy, &
+                        & stores, &
+                        & river_coefficients, &
+                        & exchange, &
+                        & hydraulics)
+                end if
+
+                ! compute calendar date
+                call convert_julian_day_to_calendar( &
+                    & jday, &
+                    & year, &
+                    & month, &
+                    & day, &
+                    & hour, &
+                    & minute)
+
+                doy = calculate_integer_julian_day(year, month, day) - calculate_integer_julian_day(year, 1, 1) + 1
+
+                ! Get simulation statistics
+                maximum_domain_q = maxval(q_out)
+                ! Maximum flow for the entire model domain
+                completion_percentage = (100.*real(i_step, real32)/real(n_steps, real32))
+                !%of simulation completion
+                write (*, &
+                    & '(i5,"    ",i4,"-",i2.2,"-",i2.2," ",i2.2,":",i2.2,"  ",f10.1,"      ",f6.2,"%")') &
+                    & i_step, year, month, day, hour, minute, &
+                    & maximum_domain_q, completion_percentage
+
+                ! Reads climate data
+                t_air_prev = t_air
+                call read_meteorological_forcing( &
                     & basin, &
+                    & weather_options, &
                     & weather, &
+                    & month, &
+                    & i_step)
+                ! Read rainfall and other met variables
+
+                ! Perform vertical water balance
+                call advance_one_step( &
+                    & settings, &
+                    & clock, &
+                    & basin, &
+                    & channels, &
+                    & weather_options, &
+                    & weather, &
+                    & soil_coefficients, &
+                    & vegetation, &
+                    & catchment_coefficients, &
                     & soil_storage, &
                     & canopy, &
                     & stores, &
+                    & routing_settings, &
+                    & river_coefficients, &
+                    & boundaries, &
+                    & exchange, &
+                    & hydraulics, &
+                    & reservoir_inputs, &
+                    & diagnostics, &
+                    & et_memory, &
+                    & i_step)
+
+                ! Store single-precision output records for this timestep.
+                call pack_model_outputs( &
+                    & basin, &
+                    & channels, &
                     & river_coefficients, &
                     & exchange, &
-                    & hydraulics)
-            end if
+                    & hydraulics, &
+                    & diagnostics, &
+                    & outputs)
+                call write_model_outputs( &
+                    & io, &
+                    & basin, &
+                    & outputs, &
+                    & i_step)
 
-            ! compute calendar date
-            call convert_julian_day_to_calendar( &
-                & clock%julian_day, &
-                & clock%year, &
-                & clock%month, &
-                & clock%day, &
-                & clock%hour, &
-                & clock%minute)
+                ! Advance Julian date for next time step
+                jday = calculate_julian_day(year, month, day, hour, minute) + (real(dt_model, real64)/86400.0_real64)
 
-            clock%day_of_year = calculate_integer_julian_day(clock%year, clock%month, clock%day) - &
-                & calculate_integer_julian_day(clock%year, 1, 1) + 1
-
-            ! Get simulation statistics
-            maximum_domain_q = maxval(hydraulics%outgoing_q_current)
-            ! Maximum flow for the entire model domain
-            completion_percentage = (100.*real(i_step, real32)/real(settings%timestep_count, real32))
-            !%of simulation completion
-            write (*, &
-                & '(i5,"    ",i4,"-",i2.2,"-",i2.2," ",i2.2,":",i2.2,"  ",f10.1,"      ",f6.2,"%")') &
-                & i_step, clock%year, clock%month, clock%day, clock%hour, clock%minute, &
-                & maximum_domain_q, completion_percentage
-
-            ! Reads climate data
-            weather%previous_air_temperature = weather%air_temperature
-            call read_meteorological_forcing( &
-                & basin, &
-                & weather_options, &
-                & weather, &
-                & clock%month, &
-                & i_step)
-            ! Read rainfall and other met variables
-
-            ! Perform vertical water balance
-            call advance_one_step( &
-                & settings, &
-                & clock, &
-                & basin, &
-                & channels, &
-                & weather_options, &
-                & weather, &
-                & soil_coefficients, &
-                & vegetation, &
-                & catchment_coefficients, &
-                & soil_storage, &
-                & canopy, &
-                & stores, &
-                & routing_settings, &
-                & river_coefficients, &
-                & boundaries, &
-                & exchange, &
-                & hydraulics, &
-                & reservoir_inputs, &
-                & diagnostics, &
-                & et_memory, &
-                & i_step)
-
-            ! Store single-precision output records for this timestep.
-            call pack_model_outputs( &
-                & basin, &
-                & channels, &
-                & river_coefficients, &
-                & exchange, &
-                & hydraulics, &
-                & diagnostics, &
-                & outputs)
-            call write_model_outputs( &
-                & io, &
-                & basin, &
-                & outputs, &
-                & i_step)
-
-            ! Advance Julian date for next time step
-            clock%julian_day = calculate_julian_day(clock%year, clock%month, clock%day, clock%hour, clock%minute) + &
-                & (real(settings%model_timestep, real64)/86400.0_real64)
-
-        end do
-        !End time loop
-
-        return
+            end do
+            !End time loop
+        end associate
     end subroutine run_timestep_loop
 
 end module runner

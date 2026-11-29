@@ -155,90 +155,137 @@ contains
         integer(int32) :: i_catch
 
         !Writing outputs for selected variables in configuration file
-        if (io%write_discharge == 1) &
-            & write (io_unit_discharge_output, rec=i_step) (outputs%q_river_output(i_catch), i_catch=1, basin%catchment_count)
+        associate ( &
+            & save_q => io%write_discharge, &
+            & save_stage => io%write_water_surface_elevation, &
+            & save_runoff => io%write_runoff, &
+            & save_w_soil => io%write_soil_water, &
+            & save_sat => io%write_soil_saturation, &
+            & save_w_total => io%write_total_water_storage, &
+            & save_hand => io%write_flooded_level, &
+            & save_et => io%write_evapotranspiration, &
+            & save_et_canopy => io%write_interception_evaporation, &
+            & save_et_soil => io%write_soil_vegetation_evapotranspiration, &
+            & save_et_water => io%write_open_water_evaporation, &
+            & save_et_hru => io%write_water_hru_evaporation, &
+            & save_et_pot => io%write_potential_open_water_evaporation, &
+            & save_w_river => io%write_surface_water, &
+            & save_v_bas => io%write_groundwater_storage, &
+            & save_v_int => io%write_subsurface_storage, &
+            & save_v_sup => io%write_surface_storage, &
+            & save_si => io%write_interception_storage, &
+            & save_d_bas => io%write_groundwater_flux, &
+            & save_d_int => io%write_subsurface_flux, &
+            & save_d_sup => io%write_surface_flux, &
+            & save_flood => io%write_flooded_area, &
+            & q_rec => outputs%q_river_output, &
+            & z_surface_rec => outputs%water_surface_elevation_output, &
+            & q_lat_rec => outputs%catchment_q_output, &
+            & w_mean_rec => outputs%soil_water_output, &
+            & sat_mean_rec => outputs%soil_saturation_output, &
+            & w_total_rec => outputs%total_water_storage_output, &
+            & hand_rec => outputs%hand_output, &
+            & et_rec => outputs%et_output, &
+            & et_canopy_rec => outputs%interception_et_output, &
+            & et_soil_rec => outputs%soil_vegetation_et_output, &
+            & et_water_rec => outputs%open_water_et_output, &
+            & et_hru_rec => outputs%water_hru_et_output, &
+            & et_pot_rec => outputs%potential_open_water_et_output, &
+            & w_river_mean_rec => outputs%surface_water_output, &
+            & w_bas_mean_rec => outputs%groundwater_storage_depth_output, &
+            & w_int_mean_rec => outputs%subsurface_storage_depth_output, &
+            & w_sup_mean_rec => outputs%surface_storage_depth_output, &
+            & si_rec => outputs%interception_storage_output, &
+            & d_bas_mean_rec => outputs%groundwater_runoff_depth_output, &
+            & d_int_mean_rec => outputs%subsurface_runoff_depth_output, &
+            & d_sup_mean_rec => outputs%surface_runoff_depth_output, &
+            & a_flood_rec => outputs%flooded_area_output, &
+            & n_catch => basin%catchment_count)    ! catchment count [1]
 
-        if (io%write_water_surface_elevation == 1) &
-            & write (io_unit_water_surface_elevation_output, rec=i_step) (outputs%water_surface_elevation_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_q == 1) &
+                & write (io_unit_discharge_output, rec=i_step) (q_rec(i_catch), i_catch=1, n_catch)
 
-        if (io%write_runoff == 1) &
-            & write (io_unit_runoff_output, rec=i_step) (outputs%catchment_q_output(i_catch), i_catch=1, basin%catchment_count)
+            if (save_stage == 1) &
+                & write (io_unit_water_surface_elevation_output, rec=i_step) (z_surface_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_soil_water == 1) &
-            & write (io_unit_soil_water_output, rec=i_step) (outputs%soil_water_output(i_catch), i_catch=1, basin%catchment_count)
+            if (save_runoff == 1) &
+                & write (io_unit_runoff_output, rec=i_step) (q_lat_rec(i_catch), i_catch=1, n_catch)
 
-        if (io%write_soil_saturation == 1) &
-            & write (io_unit_soil_saturation_output, rec=i_step) (outputs%soil_saturation_output(i_catch), i_catch=1, &
-            & basin%catchment_count)
+            if (save_w_soil == 1) &
+                & write (io_unit_soil_water_output, rec=i_step) (w_mean_rec(i_catch), i_catch=1, n_catch)
 
-        if (io%write_total_water_storage == 1) &
-            & write (io_unit_total_water_storage_output, rec=i_step) (outputs%total_water_storage_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_sat == 1) &
+                & write (io_unit_soil_saturation_output, rec=i_step) (sat_mean_rec(i_catch), i_catch=1, &
+                & n_catch)
 
-        if (io%write_flooded_level == 1) &
-            & write (io_unit_hand_output, rec=i_step) (outputs%hand_output(i_catch), i_catch=1, basin%catchment_count)
+            if (save_w_total == 1) &
+                & write (io_unit_total_water_storage_output, rec=i_step) (w_total_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_evapotranspiration == 1) &
-            & write (io_unit_et_output, rec=i_step) (outputs%et_output(i_catch), i_catch=1, basin%catchment_count)
+            if (save_hand == 1) &
+                & write (io_unit_hand_output, rec=i_step) (hand_rec(i_catch), i_catch=1, n_catch)
 
-        if (io%write_interception_evaporation == 1) &
-            & write (io_unit_interception_et_output, rec=i_step) (outputs%interception_et_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_et == 1) &
+                & write (io_unit_et_output, rec=i_step) (et_rec(i_catch), i_catch=1, n_catch)
 
-        if (io%write_soil_vegetation_evapotranspiration == 1) &
-            & write (io_unit_soil_vegetation_et_output, rec=i_step) (outputs%soil_vegetation_et_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_et_canopy == 1) &
+                & write (io_unit_interception_et_output, rec=i_step) (et_canopy_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_open_water_evaporation == 1) &
-            & write (io_unit_open_water_et_output, rec=i_step) (outputs%open_water_et_output(i_catch), i_catch=1, &
-            & basin%catchment_count)
+            if (save_et_soil == 1) &
+                & write (io_unit_soil_vegetation_et_output, rec=i_step) (et_soil_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_water_hru_evaporation == 1) &
-            & write (io_unit_water_hru_et_output, rec=i_step) (outputs%water_hru_et_output(i_catch), i_catch=1, &
-            & basin%catchment_count)
+            if (save_et_water == 1) &
+                & write (io_unit_open_water_et_output, rec=i_step) (et_water_rec(i_catch), i_catch=1, &
+                & n_catch)
 
-        if (io%write_potential_open_water_evaporation == 1) &
-            & write (io_unit_potential_open_water_et_output, rec=i_step) (outputs%potential_open_water_et_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_et_hru == 1) &
+                & write (io_unit_water_hru_et_output, rec=i_step) (et_hru_rec(i_catch), i_catch=1, &
+                & n_catch)
 
-        if (io%write_surface_water == 1) &
-            & write (io_unit_surface_water_output, rec=i_step) (outputs%surface_water_output(i_catch), i_catch=1, &
-            & basin%catchment_count)
+            if (save_et_pot == 1) &
+                & write (io_unit_potential_open_water_et_output, rec=i_step) (et_pot_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_groundwater_storage == 1) &
-            & write (io_unit_groundwater_storage_output, rec=i_step) (outputs%groundwater_storage_depth_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_w_river == 1) &
+                & write (io_unit_surface_water_output, rec=i_step) (w_river_mean_rec(i_catch), i_catch=1, &
+                & n_catch)
 
-        if (io%write_subsurface_storage == 1) &
-            & write (io_unit_subsurface_storage_output, rec=i_step) (outputs%subsurface_storage_depth_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_v_bas == 1) &
+                & write (io_unit_groundwater_storage_output, rec=i_step) (w_bas_mean_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_surface_storage == 1) &
-            & write (io_unit_surface_storage_output, rec=i_step) (outputs%surface_storage_depth_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_v_int == 1) &
+                & write (io_unit_subsurface_storage_output, rec=i_step) (w_int_mean_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_interception_storage == 1) &
-            & write (io_unit_interception_storage_output, rec=i_step) (outputs%interception_storage_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_v_sup == 1) &
+                & write (io_unit_surface_storage_output, rec=i_step) (w_sup_mean_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_groundwater_flux == 1) &
-            & write (io_unit_groundwater_flux_output, rec=i_step) (outputs%groundwater_runoff_depth_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_si == 1) &
+                & write (io_unit_interception_storage_output, rec=i_step) (si_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_subsurface_flux == 1) &
-            & write (io_unit_subsurface_flux_output, rec=i_step) (outputs%subsurface_runoff_depth_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_d_bas == 1) &
+                & write (io_unit_groundwater_flux_output, rec=i_step) (d_bas_mean_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_surface_flux == 1) &
-            & write (io_unit_surface_flux_output, rec=i_step) (outputs%surface_runoff_depth_output(i_catch), &
-            & i_catch=1, basin%catchment_count)
+            if (save_d_int == 1) &
+                & write (io_unit_subsurface_flux_output, rec=i_step) (d_int_mean_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-        if (io%write_flooded_area == 1) &
-            & write (io_unit_flooded_area_output, rec=i_step) (outputs%flooded_area_output(i_catch), i_catch=1, &
-            & basin%catchment_count)
+            if (save_d_sup == 1) &
+                & write (io_unit_surface_flux_output, rec=i_step) (d_sup_mean_rec(i_catch), &
+                & i_catch=1, n_catch)
 
-    end subroutine
+            if (save_flood == 1) &
+                & write (io_unit_flooded_area_output, rec=i_step) (a_flood_rec(i_catch), i_catch=1, &
+                & n_catch)
+        end associate
+    end subroutine write_model_outputs
 
     ! Open or close the configured output streams.
     subroutine manage_output_files( &
@@ -284,124 +331,151 @@ contains
         integer(int32), intent(in) :: file_action
         integer(int32) :: record_length
 
-        if (file_action == 1) then
-            inquire (iolength=record_length) outputs%q_river_output(1:basin%catchment_count)
-            if (io%write_discharge == 1) open (io_unit_discharge_output, file= &
-                & io%output_directory//'discharge.bin', status='REPLACE', recl=record_length, form= &
-                & 'UNFORMATTED', access='DIRECT')
+        associate ( &
+            & q_rec => outputs%q_river_output, &
+            & n_catch => basin%catchment_count, &    ! catchment count [1]
+            & save_q => io%write_discharge, &
+            & out_dir => io%output_directory, &
+            & save_stage => io%write_water_surface_elevation, &
+            & save_runoff => io%write_runoff, &
+            & save_w_soil => io%write_soil_water, &
+            & save_sat => io%write_soil_saturation, &
+            & save_w_total => io%write_total_water_storage, &
+            & save_hand => io%write_flooded_level, &
+            & save_et => io%write_evapotranspiration, &
+            & save_et_canopy => io%write_interception_evaporation, &
+            & save_et_soil => io%write_soil_vegetation_evapotranspiration, &
+            & save_et_water => io%write_open_water_evaporation, &
+            & save_et_hru => io%write_water_hru_evaporation, &
+            & save_et_pot => io%write_potential_open_water_evaporation, &
+            & save_w_river => io%write_surface_water, &
+            & save_v_bas => io%write_groundwater_storage, &
+            & save_v_int => io%write_subsurface_storage, &
+            & save_v_sup => io%write_surface_storage, &
+            & save_si => io%write_interception_storage, &
+            & save_d_bas => io%write_groundwater_flux, &
+            & save_d_int => io%write_subsurface_flux, &
+            & save_d_sup => io%write_surface_flux, &
+            & save_flood => io%write_flooded_area)
 
-            if (io%write_water_surface_elevation == 1) &
-                & open (io_unit_water_surface_elevation_output, file=io%output_directory//'level.bin', &
-                & status='REPLACE', recl=record_length, form='UNFORMATTED', access='DIRECT')
+            if (file_action == 1) then
+                inquire (iolength=record_length) q_rec(1:n_catch)
+                if (save_q == 1) open (io_unit_discharge_output, file= &
+                    & out_dir//'discharge.bin', status='REPLACE', recl=record_length, form= &
+                    & 'UNFORMATTED', access='DIRECT')
 
-            if (io%write_runoff == 1) open (io_unit_runoff_output, file= &
-                & io%output_directory//'runoff.bin', status='REPLACE', recl=record_length, form= &
-                & 'UNFORMATTED', access='DIRECT')
+                if (save_stage == 1) &
+                    & open (io_unit_water_surface_elevation_output, file=out_dir//'level.bin', &
+                    & status='REPLACE', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_soil_water == 1) open (io_unit_soil_water_output, file= &
-                & io%output_directory//'soil_water.bin', status='REPLACE', recl=record_length, form= &
-                & 'UNFORMATTED', access='DIRECT')
+                if (save_runoff == 1) open (io_unit_runoff_output, file= &
+                    & out_dir//'runoff.bin', status='REPLACE', recl=record_length, form= &
+                    & 'UNFORMATTED', access='DIRECT')
 
-            if (io%write_soil_saturation == 1) open (io_unit_soil_saturation_output, file= &
-                & io%output_directory//'soil_saturation.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_w_soil == 1) open (io_unit_soil_water_output, file= &
+                    & out_dir//'soil_water.bin', status='REPLACE', recl=record_length, form= &
+                    & 'UNFORMATTED', access='DIRECT')
 
-            if (io%write_total_water_storage == 1) open (io_unit_total_water_storage_output, &
-                & file=io%output_directory//'total_water_storage.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_sat == 1) open (io_unit_soil_saturation_output, file= &
+                    & out_dir//'soil_saturation.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_flooded_level == 1) open (io_unit_hand_output, file= &
-                & io%output_directory//'flooded_level.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_w_total == 1) open (io_unit_total_water_storage_output, &
+                    & file=out_dir//'total_water_storage.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_evapotranspiration == 1) open (io_unit_et_output, file= &
-                & io%output_directory//'evapotranspiration.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_hand == 1) open (io_unit_hand_output, file= &
+                    & out_dir//'flooded_level.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_interception_evaporation == 1) open (io_unit_interception_et_output, file= &
-                & io%output_directory//'interception_evaporation.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_et == 1) open (io_unit_et_output, file= &
+                    & out_dir//'evapotranspiration.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_soil_vegetation_evapotranspiration == 1) open (io_unit_soil_vegetation_et_output, file= &
-                & io%output_directory//'soil_vegetation_evapotranspiration.bin', status='REPLACE', &
-                & recl=record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_et_canopy == 1) open (io_unit_interception_et_output, file= &
+                    & out_dir//'interception_evaporation.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_open_water_evaporation == 1) open (io_unit_open_water_et_output, file= &
-                & io%output_directory//'open_water_evaporation.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_et_soil == 1) open (io_unit_soil_vegetation_et_output, file= &
+                    & out_dir//'soil_vegetation_evapotranspiration.bin', status='REPLACE', &
+                    & recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_water_hru_evaporation == 1) open (io_unit_water_hru_et_output, file= &
-                & io%output_directory//'water_hru_evaporation.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_et_water == 1) open (io_unit_open_water_et_output, file= &
+                    & out_dir//'open_water_evaporation.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_potential_open_water_evaporation == 1) &
-                & open (io_unit_potential_open_water_et_output, file= &
-                & io%output_directory//'potential_open_water_evaporation.bin', status='REPLACE', &
-                & recl=record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_et_hru == 1) open (io_unit_water_hru_et_output, file= &
+                    & out_dir//'water_hru_evaporation.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_surface_water == 1) open (io_unit_surface_water_output, file= &
-                & io%output_directory//'surface_water.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_et_pot == 1) &
+                    & open (io_unit_potential_open_water_et_output, file= &
+                    & out_dir//'potential_open_water_evaporation.bin', status='REPLACE', &
+                    & recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_groundwater_storage == 1) open (io_unit_groundwater_storage_output, &
-                & file=io%output_directory//'groundwater_storage.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_w_river == 1) open (io_unit_surface_water_output, file= &
+                    & out_dir//'surface_water.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_subsurface_storage == 1) open (io_unit_subsurface_storage_output, file= &
-                & io%output_directory//'subsurface_storage.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_v_bas == 1) open (io_unit_groundwater_storage_output, &
+                    & file=out_dir//'groundwater_storage.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_surface_storage == 1) open (io_unit_surface_storage_output, file= &
-                & io%output_directory//'surface_storage.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_v_int == 1) open (io_unit_subsurface_storage_output, file= &
+                    & out_dir//'subsurface_storage.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_interception_storage == 1) open (io_unit_interception_storage_output, &
-                & file=io%output_directory//'interception_storage.bin', status='REPLACE', recl= &
-                & record_length, form='UNFORMATTED', access='DIRECT')
+                if (save_v_sup == 1) open (io_unit_surface_storage_output, file= &
+                    & out_dir//'surface_storage.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_groundwater_flux == 1) open (io_unit_groundwater_flux_output, file= &
-                & io%output_directory//'groundwater_flux.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_si == 1) open (io_unit_interception_storage_output, &
+                    & file=out_dir//'interception_storage.bin', status='REPLACE', recl= &
+                    & record_length, form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_subsurface_flux == 1) open (io_unit_subsurface_flux_output, file= &
-                & io%output_directory//'subsurface_flux.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_d_bas == 1) open (io_unit_groundwater_flux_output, file= &
+                    & out_dir//'groundwater_flux.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_surface_flux == 1) open (io_unit_surface_flux_output, file= &
-                & io%output_directory//'surface_flux.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_d_int == 1) open (io_unit_subsurface_flux_output, file= &
+                    & out_dir//'subsurface_flux.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-            if (io%write_flooded_area == 1) open (io_unit_flooded_area_output, file= &
-                & io%output_directory//'flooded_area.bin', status='REPLACE', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+                if (save_d_sup == 1) open (io_unit_surface_flux_output, file= &
+                    & out_dir//'surface_flux.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-        else
-            ! output files are being closed
-            close (io_unit_discharge_output)
-            close (io_unit_water_surface_elevation_output)
-            close (io_unit_runoff_output)
-            close (io_unit_soil_water_output)
-            close (io_unit_soil_saturation_output)
-            close (io_unit_total_water_storage_output)
-            close (io_unit_hand_output)
-            close (io_unit_et_output)
-            close (io_unit_interception_et_output)
-            close (io_unit_soil_vegetation_et_output)
-            close (io_unit_open_water_et_output)
-            close (io_unit_water_hru_et_output)
-            close (io_unit_potential_open_water_et_output)
-            close (io_unit_surface_water_output)
-            close (io_unit_groundwater_storage_output)
-            close (io_unit_subsurface_storage_output)
-            close (io_unit_surface_storage_output)
-            close (io_unit_interception_storage_output)
-            close (io_unit_groundwater_flux_output)
-            close (io_unit_subsurface_flux_output)
-            close (io_unit_surface_flux_output)
-            close (io_unit_flooded_area_output)
+                if (save_flood == 1) open (io_unit_flooded_area_output, file= &
+                    & out_dir//'flooded_area.bin', status='REPLACE', recl=record_length, &
+                    & form='UNFORMATTED', access='DIRECT')
 
-        end if
+            else
+                ! output files are being closed
+                close (io_unit_discharge_output)
+                close (io_unit_water_surface_elevation_output)
+                close (io_unit_runoff_output)
+                close (io_unit_soil_water_output)
+                close (io_unit_soil_saturation_output)
+                close (io_unit_total_water_storage_output)
+                close (io_unit_hand_output)
+                close (io_unit_et_output)
+                close (io_unit_interception_et_output)
+                close (io_unit_soil_vegetation_et_output)
+                close (io_unit_open_water_et_output)
+                close (io_unit_water_hru_et_output)
+                close (io_unit_potential_open_water_et_output)
+                close (io_unit_surface_water_output)
+                close (io_unit_groundwater_storage_output)
+                close (io_unit_subsurface_storage_output)
+                close (io_unit_surface_storage_output)
+                close (io_unit_interception_storage_output)
+                close (io_unit_groundwater_flux_output)
+                close (io_unit_subsurface_flux_output)
+                close (io_unit_surface_flux_output)
+                close (io_unit_flooded_area_output)
 
+            end if
+        end associate
     end subroutine manage_output_files
 
     subroutine pack_model_outputs( &
@@ -432,32 +506,80 @@ contains
         integer(int32) :: i_catch
         real(real32) :: river_stage
 
-        do i_catch = 1, basin%catchment_count
-            outputs%q_river_output(i_catch) = hydraulics%previous_outer_discharge(i_catch)
-            outputs%water_surface_elevation_output(i_catch) = real(hydraulics%water_surface_elevation(i_catch), real32)
-            outputs%total_water_storage_output(i_catch) = real(diagnostics%total_water_storage(i_catch), real32)
-            outputs%flooded_area_output(i_catch) = real(hydraulics%current_flooded_area(i_catch), real32)
-            outputs%catchment_q_output(i_catch) = real(exchange%catchment_q_current(i_catch), real32)
-            river_stage = real(hydraulics%water_surface_elevation(i_catch) - real(river_coefficients%stage_table(1, i_catch), &
-                & real32), real32)
-            outputs%hand_output(i_catch) = river_stage - real(channels%bankfull_depth(i_catch), real32)
-            outputs%potential_open_water_et_output(i_catch) = real(exchange%potential_open_water_et(i_catch), real32)
-        end do
+        associate ( &
+            & n_catch => basin%catchment_count, &    ! catchment count [1]
+            & q_rec => outputs%q_river_output, &
+            & z_surface_rec => outputs%water_surface_elevation_output, &
+            & w_total_rec => outputs%total_water_storage_output, &
+            & a_flood_rec => outputs%flooded_area_output, &
+            & q_lat_rec => outputs%catchment_q_output, &
+            & hand_rec => outputs%hand_output, &
+            & et_pot_rec => outputs%potential_open_water_et_output, &
+            & et_rec => outputs%et_output, &
+            & et_canopy_rec => outputs%interception_et_output, &
+            & et_soil_rec => outputs%soil_vegetation_et_output, &
+            & et_water_rec => outputs%open_water_et_output, &
+            & et_hru_rec => outputs%water_hru_et_output, &
+            & w_mean_rec => outputs%soil_water_output, &
+            & sat_mean_rec => outputs%soil_saturation_output, &
+            & si_rec => outputs%interception_storage_output, &
+            & w_sup_mean_rec => outputs%surface_storage_depth_output, &
+            & w_int_mean_rec => outputs%subsurface_storage_depth_output, &
+            & w_bas_mean_rec => outputs%groundwater_storage_depth_output, &
+            & d_sup_mean_rec => outputs%surface_runoff_depth_output, &
+            & d_int_mean_rec => outputs%subsurface_runoff_depth_output, &
+            & d_bas_mean_rec => outputs%groundwater_runoff_depth_output, &
+            & w_river_mean_rec => outputs%surface_water_output, &
+            & q_outer_prev => hydraulics%previous_outer_discharge, &    ! previous outer discharge [m3/s]
+            & z_surface => hydraulics%water_surface_elevation, &        ! water surface elevation [m]
+            & a_flood => hydraulics%current_flooded_area, &             ! current flooded area [km2]
+            & w_total => diagnostics%total_water_storage, &                  ! total water storage [mm]
+            & et_mean => diagnostics%et%total, &                             ! total ET [mm/step]
+            & et_canopy_mean => diagnostics%et%interception, &               ! canopy evaporation [mm/step]
+            & et_soil_mean => diagnostics%et%soil_vegetation, &              ! soil and vegetation ET [mm/step]
+            & et_water_mean => diagnostics%et%open_water, &                  ! open-water evaporation [mm/step]
+            & et_hru_mean => diagnostics%et%water_hru, &                     ! water-HRU evaporation [mm/step]
+            & w_mean => diagnostics%land%soil_water, &                       ! soil water [mm]
+            & sat_mean => diagnostics%land%soil_saturation, &                ! soil saturation [1]
+            & si_mean => diagnostics%land%interception_storage, &            ! interception storage [mm]
+            & w_sup_mean => diagnostics%land%surface_storage_depth, &        ! surface storage depth [mm]
+            & w_int_mean => diagnostics%land%subsurface_storage_depth, &     ! subsurface storage depth [mm]
+            & w_bas_mean => diagnostics%land%groundwater_storage_depth, &    ! groundwater storage depth [mm]
+            & d_sup_mean => diagnostics%land%surface_runoff_depth, &         ! surface runoff depth [mm/step]
+            & d_int_mean => diagnostics%land%subsurface_runoff_depth, &      ! subsurface runoff depth [mm/step]
+            & d_bas_mean => diagnostics%land%groundwater_runoff_depth, &     ! groundwater runoff depth [mm/step]
+            & w_river_mean => diagnostics%river%surface_water, &             ! surface water [mm]
+            & q_lat => exchange%catchment_q_current, &    ! catchment discharge current [m3/s]
+            & et_water_pot => exchange%potential_open_water_et, &
+            & z_table => river_coefficients%stage_table, &    ! stage table [m]
+            & h_bank => channels%bankfull_depth)    ! bankfull depth [m]
 
-        outputs%et_output = diagnostics%et%total
-        outputs%interception_et_output = diagnostics%et%interception
-        outputs%soil_vegetation_et_output = diagnostics%et%soil_vegetation
-        outputs%open_water_et_output = diagnostics%et%open_water
-        outputs%water_hru_et_output = diagnostics%et%water_hru
-        outputs%soil_water_output = diagnostics%land%soil_water
-        outputs%soil_saturation_output = diagnostics%land%soil_saturation
-        outputs%interception_storage_output = diagnostics%land%interception_storage
-        outputs%surface_storage_depth_output = diagnostics%land%surface_storage_depth
-        outputs%subsurface_storage_depth_output = diagnostics%land%subsurface_storage_depth
-        outputs%groundwater_storage_depth_output = diagnostics%land%groundwater_storage_depth
-        outputs%surface_runoff_depth_output = diagnostics%land%surface_runoff_depth
-        outputs%subsurface_runoff_depth_output = diagnostics%land%subsurface_runoff_depth
-        outputs%groundwater_runoff_depth_output = diagnostics%land%groundwater_runoff_depth
-        outputs%surface_water_output = diagnostics%river%surface_water
+            do i_catch = 1, n_catch
+                q_rec(i_catch) = q_outer_prev(i_catch)
+                z_surface_rec(i_catch) = real(z_surface(i_catch), real32)
+                w_total_rec(i_catch) = real(w_total(i_catch), real32)
+                a_flood_rec(i_catch) = real(a_flood(i_catch), real32)
+                q_lat_rec(i_catch) = real(q_lat(i_catch), real32)
+                river_stage = real(z_surface(i_catch) - real(z_table(1, i_catch), real32), real32)
+                hand_rec(i_catch) = river_stage - real(h_bank(i_catch), real32)
+                et_pot_rec(i_catch) = real(et_water_pot(i_catch), real32)
+            end do
+
+            et_rec = et_mean
+            et_canopy_rec = et_canopy_mean
+            et_soil_rec = et_soil_mean
+            et_water_rec = et_water_mean
+            et_hru_rec = et_hru_mean
+            w_mean_rec = w_mean
+            sat_mean_rec = sat_mean
+            si_rec = si_mean
+            w_sup_mean_rec = w_sup_mean
+            w_int_mean_rec = w_int_mean
+            w_bas_mean_rec = w_bas_mean
+            d_sup_mean_rec = d_sup_mean
+            d_int_mean_rec = d_int_mean
+            d_bas_mean_rec = d_bas_mean
+            w_river_mean_rec = w_river_mean
+        end associate
     end subroutine pack_model_outputs
 end module output_io

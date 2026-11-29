@@ -1,6 +1,6 @@
 module soil_water_balance
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use, intrinsic :: iso_fortran_env, only: int32, real64
     use land_types, only: &
         & soil_hru_parameters, &
         & soil_inputs, &

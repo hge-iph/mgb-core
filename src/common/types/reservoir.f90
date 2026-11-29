@@ -1,6 +1,6 @@
 module reservoir_types
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use, intrinsic :: iso_fortran_env, only: int32, real64
     implicit none
     private
     public :: reservoir_data

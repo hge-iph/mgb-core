@@ -99,7 +99,7 @@ contains
         integer(int32) :: i_day_end
         integer(int32) :: i_hr_end
         integer(int32) :: i_min_end
-        real(real64) jday_end
+        real(real64) :: jday_end
 
         real(real32) :: downstream_boundary_slope
         ! Downstream boundary slope in metres per kilometre.
@@ -127,139 +127,197 @@ contains
             & write_surface_flux, write_flooded_area
 
         ! Local adapters preserve the published namelist keys and configured defaults.
-        reservoir_method = reservoir_inputs%method
-        et_method = settings%et_method
-        soil_method = settings%soil_method
-        model_timestep = settings%model_timestep
-        hotstart_read_mode = io%hotstart_read_mode
-        hotstart_write_mode = io%hotstart_write_mode
-        first_subbasin = settings%first_subbasin
-        last_subbasin = settings%last_subbasin
-        catchment_count = basin%catchment_count
-        hru_count = basin%hru_count
-        subbasin_count = basin%subbasin_count
-        climate_region_count = basin%climate_region_count
-        reservoir_substitution_enabled = reservoir_inputs%reservoir_substitution_enabled
-        reservoir_count = reservoir_inputs%reservoir_count
-        use_temperature_timeseries = weather_options%use_temperature_timeseries
-        use_radiation_timeseries = weather_options%use_radiation_timeseries
-        use_humidity_timeseries = weather_options%use_humidity_timeseries
-        use_wind_timeseries = weather_options%use_wind_timeseries
-        use_pressure_timeseries = weather_options%use_pressure_timeseries
-        monthly_radiation_option = weather_options%monthly_radiation_option
-        routing_mode = routing_settings%routing_mode
-        thread_count = routing_settings%thread_count
-        courant_alpha = routing_settings%courant_alpha
-        write_discharge = io%write_discharge
-        write_water_surface_elevation = io%write_water_surface_elevation
-        write_flooded_level = io%write_flooded_level
-        write_runoff = io%write_runoff
-        write_soil_water = io%write_soil_water
-        write_soil_saturation = io%write_soil_saturation
-        write_total_water_storage = io%write_total_water_storage
-        write_surface_water = io%write_surface_water
-        write_evapotranspiration = io%write_evapotranspiration
-        write_interception_evaporation = io%write_interception_evaporation
-        write_soil_vegetation_evapotranspiration = io%write_soil_vegetation_evapotranspiration
-        write_open_water_evaporation = io%write_open_water_evaporation
-        write_water_hru_evaporation = io%write_water_hru_evaporation
-        write_potential_open_water_evaporation = io%write_potential_open_water_evaporation
-        write_groundwater_storage = io%write_groundwater_storage
-        write_subsurface_storage = io%write_subsurface_storage
-        write_surface_storage = io%write_surface_storage
-        write_interception_storage = io%write_interception_storage
-        write_groundwater_flux = io%write_groundwater_flux
-        write_subsurface_flux = io%write_subsurface_flux
-        write_surface_flux = io%write_surface_flux
-        write_flooded_area = io%write_flooded_area
+        associate ( &
+            & method => reservoir_inputs%method, &
+            & use_res => reservoir_inputs%reservoir_substitution_enabled, &
+            & n_res => reservoir_inputs%reservoir_count, &    ! reservoir count [1]
+            & et_model => settings%et_method, &
+            & soil_model => settings%soil_method, &
+            & dt_model => settings%model_timestep, &    ! model timestep [s]
+            & sub_first => settings%first_subbasin, &
+            & sub_last => settings%last_subbasin, &
+            & n_steps => settings%timestep_count, &     ! timestep count [1]
+            & hot_read => io%hotstart_read_mode, &
+            & hot_write => io%hotstart_write_mode, &
+            & save_q => io%write_discharge, &
+            & save_stage => io%write_water_surface_elevation, &
+            & save_hand => io%write_flooded_level, &
+            & save_runoff => io%write_runoff, &
+            & save_w_soil => io%write_soil_water, &
+            & save_sat => io%write_soil_saturation, &
+            & save_w_total => io%write_total_water_storage, &
+            & save_w_river => io%write_surface_water, &
+            & save_et => io%write_evapotranspiration, &
+            & save_et_canopy => io%write_interception_evaporation, &
+            & save_et_soil => io%write_soil_vegetation_evapotranspiration, &
+            & save_et_water => io%write_open_water_evaporation, &
+            & save_et_hru => io%write_water_hru_evaporation, &
+            & save_et_pot => io%write_potential_open_water_evaporation, &
+            & save_v_bas => io%write_groundwater_storage, &
+            & save_v_int => io%write_subsurface_storage, &
+            & save_v_sup => io%write_surface_storage, &
+            & save_si => io%write_interception_storage, &
+            & save_d_bas => io%write_groundwater_flux, &
+            & save_d_int => io%write_subsurface_flux, &
+            & save_d_sup => io%write_surface_flux, &
+            & save_flood => io%write_flooded_area, &
+            & in_dir => io%input_directory, &
+            & n_catch => basin%catchment_count, &           ! catchment count [1]
+            & n_hru => basin%hru_count, &                   ! hru count [1]
+            & n_sub => basin%subbasin_count, &              ! subbasin count [1]
+            & n_climate => basin%climate_region_count, &    ! climate region count [1]
+            & use_t_series => weather_options%use_temperature_timeseries, &
+            & use_rad_series => weather_options%use_radiation_timeseries, &
+            & use_rh_series => weather_options%use_humidity_timeseries, &
+            & use_u_series => weather_options%use_wind_timeseries, &
+            & use_p_series => weather_options%use_pressure_timeseries, &
+            & rad_option => weather_options%monthly_radiation_option, &
+            & route_mode => routing_settings%routing_mode, &
+            & n_threads => routing_settings%thread_count, &                     ! thread count [1]
+            & alpha_cfl => routing_settings%courant_alpha, &                    ! courant alpha [1]
+            & use_2d => routing_settings%pseudo_2d_enabled, &
+            & b_overland => routing_settings%overland_flow_width, &             ! overland flow width [m]
+            & n_overland => routing_settings%overland_manning_n, &              ! overland manning n [s/m^(1/3)]
+            & s_outlet => routing_settings%downstream_water_surface_slope, &    ! downstream water surface slope [1]
+            & year => clock%year, &
+            & month => clock%month, &
+            & day => clock%day, &
+            & hour => clock%hour, &
+            & minute => clock%minute, &
+            & jday => clock%julian_day)
 
-        open (io_unit_config, file=io%input_directory//'config.nml', status='old', action='read')
-        read (io_unit_config, nml=model)
-        reservoir_inputs%method = reservoir_method
-        settings%et_method = et_method
-        settings%soil_method = soil_method
-        settings%model_timestep = model_timestep
-        io%hotstart_read_mode = hotstart_read_mode
-        io%hotstart_write_mode = hotstart_write_mode
-        settings%first_subbasin = first_subbasin
-        settings%last_subbasin = last_subbasin
-        basin%catchment_count = catchment_count
-        basin%hru_count = hru_count
-        basin%subbasin_count = subbasin_count
-        basin%climate_region_count = climate_region_count
-        reservoir_inputs%reservoir_substitution_enabled = reservoir_substitution_enabled
-        reservoir_inputs%reservoir_count = reservoir_count
+            reservoir_method = method
+            et_method = et_model
+            soil_method = soil_model
+            model_timestep = dt_model
+            hotstart_read_mode = hot_read
+            hotstart_write_mode = hot_write
+            first_subbasin = sub_first
+            last_subbasin = sub_last
+            catchment_count = n_catch
+            hru_count = n_hru
+            subbasin_count = n_sub
+            climate_region_count = n_climate
+            reservoir_substitution_enabled = use_res
+            reservoir_count = n_res
+            use_temperature_timeseries = use_t_series
+            use_radiation_timeseries = use_rad_series
+            use_humidity_timeseries = use_rh_series
+            use_wind_timeseries = use_u_series
+            use_pressure_timeseries = use_p_series
+            monthly_radiation_option = rad_option
+            routing_mode = route_mode
+            thread_count = n_threads
+            courant_alpha = alpha_cfl
+            write_discharge = save_q
+            write_water_surface_elevation = save_stage
+            write_flooded_level = save_hand
+            write_runoff = save_runoff
+            write_soil_water = save_w_soil
+            write_soil_saturation = save_sat
+            write_total_water_storage = save_w_total
+            write_surface_water = save_w_river
+            write_evapotranspiration = save_et
+            write_interception_evaporation = save_et_canopy
+            write_soil_vegetation_evapotranspiration = save_et_soil
+            write_open_water_evaporation = save_et_water
+            write_water_hru_evaporation = save_et_hru
+            write_potential_open_water_evaporation = save_et_pot
+            write_groundwater_storage = save_v_bas
+            write_subsurface_storage = save_v_int
+            write_surface_storage = save_v_sup
+            write_interception_storage = save_si
+            write_groundwater_flux = save_d_bas
+            write_subsurface_flux = save_d_int
+            write_surface_flux = save_d_sup
+            write_flooded_area = save_flood
 
-        ! Parse start and end simulation dates from strings
-        call parse_date_string( &
-            & simulation_start, &
-            & clock%year, &
-            & clock%month, &
-            & clock%day, &
-            & clock%hour, &
-            & clock%minute)
-        call parse_date_string( &
-            & simulation_end, &
-            & i_yr_end, &
-            & i_mo_end, &
-            & i_day_end, &
-            & i_hr_end, &
-            & i_min_end)
+            open (io_unit_config, file=in_dir//'config.nml', status='old', action='read')
+            read (io_unit_config, nml=model)
+            method = reservoir_method
+            et_model = et_method
+            soil_model = soil_method
+            dt_model = model_timestep
+            hot_read = hotstart_read_mode
+            hot_write = hotstart_write_mode
+            sub_first = first_subbasin
+            sub_last = last_subbasin
+            n_catch = catchment_count
+            n_hru = hru_count
+            n_sub = subbasin_count
+            n_climate = climate_region_count
+            use_res = reservoir_substitution_enabled
+            n_res = reservoir_count
 
-        ! Compute number of time steps using start/end julian day and hour
-        clock%julian_day = calculate_julian_day(clock%year, clock%month, clock%day, clock%hour, clock%minute)
-        jday_end = calculate_julian_day(i_yr_end, i_mo_end, i_day_end, i_hr_end, i_min_end)
-        settings%timestep_count = calculate_timestep_count(jday_end, clock%julian_day, real(model_timestep, real64)) + 1
+            ! Parse start and end simulation dates from strings
+            call parse_date_string( &
+                & simulation_start, &
+                & year, &
+                & month, &
+                & day, &
+                & hour, &
+                & minute)
+            call parse_date_string( &
+                & simulation_end, &
+                & i_yr_end, &
+                & i_mo_end, &
+                & i_day_end, &
+                & i_hr_end, &
+                & i_min_end)
 
-        read (io_unit_config, nml=forcing)
-        weather_options%use_temperature_timeseries = use_temperature_timeseries
-        weather_options%use_radiation_timeseries = use_radiation_timeseries
-        weather_options%use_humidity_timeseries = use_humidity_timeseries
-        weather_options%use_wind_timeseries = use_wind_timeseries
-        weather_options%use_pressure_timeseries = use_pressure_timeseries
-        weather_options%monthly_radiation_option = monthly_radiation_option
+            ! Compute number of time steps using start/end julian day and hour
+            jday = calculate_julian_day(year, month, day, hour, minute)
+            jday_end = calculate_julian_day(i_yr_end, i_mo_end, i_day_end, i_hr_end, i_min_end)
+            n_steps = calculate_timestep_count(jday_end, jday, real(model_timestep, real64)) + 1
 
-        ! Pseudo-2D routing remains disabled by the current runtime interface.
-        routing_settings%pseudo_2d_enabled = 0
-        routing_settings%overland_flow_width = 10.0
-        routing_settings%overland_manning_n = 0.1
+            read (io_unit_config, nml=forcing)
+            use_t_series = use_temperature_timeseries
+            use_rad_series = use_radiation_timeseries
+            use_rh_series = use_humidity_timeseries
+            use_u_series = use_wind_timeseries
+            use_p_series = use_pressure_timeseries
+            rad_option = monthly_radiation_option
 
-        read (io_unit_config, nml=routing)
-        routing_settings%routing_mode = routing_mode
-        routing_settings%thread_count = thread_count
-        routing_settings%courant_alpha = courant_alpha
+            ! Pseudo-2D routing remains disabled by the current runtime interface.
+            use_2d = 0
+            b_overland = 10.0
+            n_overland = 0.1
 
-        routing_settings%downstream_water_surface_slope = downstream_boundary_slope
-        routing_settings%downstream_water_surface_slope = routing_settings%downstream_water_surface_slope*0.001
+            read (io_unit_config, nml=routing)
+            route_mode = routing_mode
+            n_threads = thread_count
+            alpha_cfl = courant_alpha
 
-        read (io_unit_config, nml=output)
-        io%write_discharge = write_discharge
-        io%write_water_surface_elevation = write_water_surface_elevation
-        io%write_flooded_level = write_flooded_level
-        io%write_runoff = write_runoff
-        io%write_soil_water = write_soil_water
-        io%write_soil_saturation = write_soil_saturation
-        io%write_total_water_storage = write_total_water_storage
-        io%write_surface_water = write_surface_water
-        io%write_evapotranspiration = write_evapotranspiration
-        io%write_interception_evaporation = write_interception_evaporation
-        io%write_soil_vegetation_evapotranspiration = write_soil_vegetation_evapotranspiration
-        io%write_open_water_evaporation = write_open_water_evaporation
-        io%write_water_hru_evaporation = write_water_hru_evaporation
-        io%write_potential_open_water_evaporation = write_potential_open_water_evaporation
-        io%write_groundwater_storage = write_groundwater_storage
-        io%write_subsurface_storage = write_subsurface_storage
-        io%write_surface_storage = write_surface_storage
-        io%write_interception_storage = write_interception_storage
-        io%write_groundwater_flux = write_groundwater_flux
-        io%write_subsurface_flux = write_subsurface_flux
-        io%write_surface_flux = write_surface_flux
-        io%write_flooded_area = write_flooded_area
+            s_outlet = downstream_boundary_slope
+            s_outlet = s_outlet*0.001
 
-        close (io_unit_config)
+            read (io_unit_config, nml=output)
+            save_q = write_discharge
+            save_stage = write_water_surface_elevation
+            save_hand = write_flooded_level
+            save_runoff = write_runoff
+            save_w_soil = write_soil_water
+            save_sat = write_soil_saturation
+            save_w_total = write_total_water_storage
+            save_w_river = write_surface_water
+            save_et = write_evapotranspiration
+            save_et_canopy = write_interception_evaporation
+            save_et_soil = write_soil_vegetation_evapotranspiration
+            save_et_water = write_open_water_evaporation
+            save_et_hru = write_water_hru_evaporation
+            save_et_pot = write_potential_open_water_evaporation
+            save_v_bas = write_groundwater_storage
+            save_v_int = write_subsurface_storage
+            save_v_sup = write_surface_storage
+            save_si = write_interception_storage
+            save_d_bas = write_groundwater_flux
+            save_d_int = write_subsurface_flux
+            save_d_sup = write_surface_flux
+            save_flood = write_flooded_area
 
-        return
-    end
+            close (io_unit_config)
+        end associate
+    end subroutine read_model_configuration
 
     subroutine parse_date_string( &
         & date_str, &
@@ -285,6 +343,6 @@ contains
         if (month < 1 .or. day < 1 .or. year < 1) error stop 'Calendar date cannot be negative.'
         if (month > 12 .or. day > 31) error stop 'Calendar date is not allowed.'
 
-    end subroutine
+    end subroutine parse_date_string
 
 end module configuration_io

@@ -24,12 +24,18 @@ contains
 
         integer(int32) :: i_step
 
-        open (io_unit_hotstart_list, file=io%input_directory//'hotstart_schedule.txt', status='OLD', action='READ')
-        io%hotstart_write_schedule = 0
-        do i_step = 1, settings%timestep_count
-            read (io_unit_hotstart_list, *) io%hotstart_write_schedule(i_step)
-        end do
-        close (io_unit_hotstart_list)
+        associate ( &
+            & in_dir => io%input_directory, &
+            & hot_dates => io%hotstart_write_schedule, &
+            & n_steps => settings%timestep_count)    ! timestep count [1]
+
+            open (io_unit_hotstart_list, file=in_dir//'hotstart_schedule.txt', status='OLD', action='READ')
+            hot_dates = 0
+            do i_step = 1, n_steps
+                read (io_unit_hotstart_list, *) hot_dates(i_step)
+            end do
+            close (io_unit_hotstart_list)
+        end associate
     end subroutine read_hotstart_schedule
 
     subroutine read_hotstart( &
@@ -87,170 +93,198 @@ contains
         character(len=10) :: hotstart_filename
         logical :: file_exists
 
-        state_variable_count = basin%catchment_count*basin%hru_count
-        state_variable_count = state_variable_count + 6*basin%catchment_count
-        state_variable_count = state_variable_count + basin%catchment_count*basin%hru_count
-        state_variable_count = state_variable_count + sum(river_coefficients%muskingum_reach_count) + basin%catchment_count
-        state_variable_count = state_variable_count + basin%catchment_count
-        !
-        allocate (hotstart_water_balance_vector(state_variable_count))
-        inquire (iolength=record_length) hotstart_water_balance_vector
+        associate ( &
+            & n_catch => basin%catchment_count, &    ! catchment count [1]
+            & n_hru => basin%hru_count, &            ! hru count [1]
+            & n_musk => river_coefficients%muskingum_reach_count, &    ! muskingum reach count [1]
+            & year => clock%year, &
+            & month => clock%month, &
+            & day => clock%day, &
+            & hour => clock%hour, &
+            & hot_dir => io%hotstart_input_directory, &
+            & w_soil => soil_storage%soil_water_storage, &    ! soil water storage [mm]
+            & v_bas => stores%groundwater_storage, &    ! groundwater storage [m3]
+            & v_int => stores%subsurface_storage, &     ! subsurface storage [m3]
+            & v_sup => stores%surface_storage, &        ! surface storage [m3]
+            & t_air => weather%air_temperature, &    ! air temperature [deg C]
+            & q_in => hydraulics%incoming_q_current, &               ! incoming discharge current [m3/s]
+            & q_out => hydraulics%outgoing_q_current, &              ! outgoing discharge current [m3/s]
+            & q_init => hydraulics%initial_river_q, &                ! initial river discharge [m3/s]
+            & q_river => hydraulics%inertial_q, &                    ! inertial discharge [m3/s]
+            & h_river => hydraulics%water_depth, &                   ! water depth [m]
+            & z_surface => hydraulics%water_surface_elevation, &     ! water surface elevation [m]
+            & v_river_prev => hydraulics%previous_water_volume, &    ! previous water volume [m3]
+            & v_river => hydraulics%current_water_volume, &          ! current water volume [m3]
+            & a_flood => hydraulics%current_flooded_area, &          ! current flooded area [km2]
+            & i_stage => hydraulics%stage_table_index, &
+            & q_face => hydraulics%face_q, &                         ! face discharge [m3/s]
+            & q_neighbor => hydraulics%neighbor_q, &                 ! neighbor discharge [m3/s]
+            & si => canopy%interception_storage, &    ! interception storage [mm]
+            & q_lat => exchange%catchment_q_current)    ! catchment discharge current [m3/s]
 
-        !Set the current datestring to read file (skipping minute)
-        hotstart_filename = format_date_string(clock%year, clock%month, clock%day, clock%hour)
+            state_variable_count = n_catch*n_hru
+            state_variable_count = state_variable_count + 6*n_catch
+            state_variable_count = state_variable_count + n_catch*n_hru
+            state_variable_count = state_variable_count + sum(n_musk) + n_catch
+            state_variable_count = state_variable_count + n_catch
+            !
+            allocate (hotstart_water_balance_vector(state_variable_count))
+            inquire (iolength=record_length) hotstart_water_balance_vector
 
-        !Check if the hotstart exists
-        inquire (file=io%hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', exist=file_exists)
-        if (.not. file_exists) then
-            write (*, *) 'A problem occurred when reading runoff_state_'// &
-                & trim(hotstart_filename)//'.bin. File does not exist, simulation aborted.'
-            error stop 'Missing water balance hotstart file'
-        end if
+            !Set the current datestring to read file (skipping minute)
+            hotstart_filename = format_date_string(year, month, day, hour)
 
-        write (*, *)
-        write (*, *) 'Reading Water Balance State Variables for: ', hotstart_filename
+            !Check if the hotstart exists
+            inquire (file=hot_dir//'runoff_state_'//trim(hotstart_filename)//'.bin', exist=file_exists)
+            if (.not. file_exists) then
+                write (*, *) 'A problem occurred when reading runoff_state_'// &
+                    & trim(hotstart_filename)//'.bin. File does not exist, simulation aborted.'
+                error stop 'Missing water balance hotstart file'
+            end if
 
-        open (io_unit_water_balance_hotstart, file=io%hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-            & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
+            write (*, *)
+            write (*, *) 'Reading Water Balance State Variables for: ', hotstart_filename
 
-        read (io_unit_water_balance_hotstart, rec=1) (hotstart_water_balance_vector(state_index), &
-            & state_index=1, state_variable_count)
-        ! Reading state variables:
+            open (io_unit_water_balance_hotstart, file=hot_dir//'runoff_state_'//trim(hotstart_filename)//'.bin', &
+                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-        state_index = 0
-        do i_catch = 1, basin%catchment_count
-            do i_hru = 1, basin%hru_count
-                state_index = state_index + 1
-                soil_storage%soil_water_storage(i_catch, i_hru) = real(hotstart_water_balance_vector(state_index), real64)
-                !Reading Soil Moisture
+            read (io_unit_water_balance_hotstart, rec=1) (hotstart_water_balance_vector(state_index), &
+                & state_index=1, state_variable_count)
+            ! Reading state variables:
+
+            state_index = 0
+            do i_catch = 1, n_catch
+                do i_hru = 1, n_hru
+                    state_index = state_index + 1
+                    w_soil(i_catch, i_hru) = real(hotstart_water_balance_vector(state_index), real64)
+                    !Reading Soil Moisture
+                end do
             end do
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            stores%groundwater_storage(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
-            !Reading water in baseflow reservoir
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            stores%subsurface_storage(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
-            !Reading water in subsurface reservoir
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            stores%surface_storage(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
-            !Reading water surface volume
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            weather%air_temperature(i_catch) = hotstart_water_balance_vector(state_index)
-            !Reading Temperature
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%incoming_q_current(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
-            !Reading Flow entering into the catchment
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%outgoing_q_current(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
-            !Reading Flow going out of catchment
-        end do
-        do i_catch = 1, basin%catchment_count
-            do i_hru = 1, basin%hru_count
+            do i_catch = 1, n_catch
                 state_index = state_index + 1
-                canopy%interception_storage(i_catch, i_hru) = real(hotstart_water_balance_vector(state_index), real64)
-                !Reading Canopy interception volume
+                v_bas(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
+                !Reading water in baseflow reservoir
             end do
-        end do
-        do i_catch = 1, basin%catchment_count
-            do reach_index = 1, river_coefficients%muskingum_reach_count(i_catch) + 1
+            do i_catch = 1, n_catch
                 state_index = state_index + 1
-                hydraulics%initial_river_q(i_catch, reach_index) = real(hotstart_water_balance_vector(state_index), real64)
-                !Reading Canopy interception volume
+                v_int(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
+                !Reading water in subsurface reservoir
             end do
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            exchange%catchment_q_current(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
-            !Reading Runoff generation at each cell
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                v_sup(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
+                !Reading water surface volume
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                t_air(i_catch) = hotstart_water_balance_vector(state_index)
+                !Reading Temperature
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                q_in(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
+                !Reading Flow entering into the catchment
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                q_out(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
+                !Reading Flow going out of catchment
+            end do
+            do i_catch = 1, n_catch
+                do i_hru = 1, n_hru
+                    state_index = state_index + 1
+                    si(i_catch, i_hru) = real(hotstart_water_balance_vector(state_index), real64)
+                    !Reading Canopy interception volume
+                end do
+            end do
+            do i_catch = 1, n_catch
+                do reach_index = 1, n_musk(i_catch) + 1
+                    state_index = state_index + 1
+                    q_init(i_catch, reach_index) = real(hotstart_water_balance_vector(state_index), real64)
+                    !Reading Canopy interception volume
+                end do
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                q_lat(i_catch) = real(hotstart_water_balance_vector(state_index), real64)
+                !Reading Runoff generation at each cell
+            end do
 
-        close (io_unit_water_balance_hotstart)
-        deallocate (hotstart_water_balance_vector)
+            close (io_unit_water_balance_hotstart)
+            deallocate (hotstart_water_balance_vector)
 
-        state_variable_count = (9*basin%catchment_count)
-        ! Variables from inertial routing
-        allocate (inertial_state_vector(state_variable_count))
-        inquire (iolength=record_length) inertial_state_vector
+            state_variable_count = (9*n_catch)
+            ! Variables from inertial routing
+            allocate (inertial_state_vector(state_variable_count))
+            inquire (iolength=record_length) inertial_state_vector
 
-        write (*, *) 'Reading Hydraulic State Variables for: ', hotstart_filename
-        write (*, *)
+            write (*, *) 'Reading Hydraulic State Variables for: ', hotstart_filename
+            write (*, *)
 
-        open (io_unit_inertial_hotstart, file=io%hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
-            & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
-        read (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
-        ! Reading state variables:
+            open (io_unit_inertial_hotstart, file=hot_dir//'inertial_state_'//trim(hotstart_filename)//'.bin', &
+                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
+            read (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
+            ! Reading state variables:
 
-        state_index = 0
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%inertial_q(i_catch) = inertial_state_vector(state_index)
-            !Streamflow at catchment (i_catch)
-        end do
+            state_index = 0
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                q_river(i_catch) = inertial_state_vector(state_index)
+                !Streamflow at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%water_depth(i_catch) = inertial_state_vector(state_index)
-            !Water depth at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                h_river(i_catch) = inertial_state_vector(state_index)
+                !Water depth at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%water_surface_elevation(i_catch) = inertial_state_vector(state_index)
-            !Water elevation at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                z_surface(i_catch) = inertial_state_vector(state_index)
+                !Water elevation at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%previous_water_volume(i_catch) = inertial_state_vector(state_index)
-            !Previous Water storage at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                v_river_prev(i_catch) = inertial_state_vector(state_index)
+                !Previous Water storage at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%current_water_volume(i_catch) = inertial_state_vector(state_index)
-            !Actual Water storage at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                v_river(i_catch) = inertial_state_vector(state_index)
+                !Actual Water storage at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%current_flooded_area(i_catch) = inertial_state_vector(state_index)
-            !Flooded Area at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                a_flood(i_catch) = inertial_state_vector(state_index)
+                !Flooded Area at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%stage_table_index(i_catch) = int(inertial_state_vector(state_index))
-            !Index of Volume level at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                i_stage(i_catch) = int(inertial_state_vector(state_index))
+                !Index of Volume level at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%face_q(i_catch) = inertial_state_vector(state_index)
-            !Streamflow coming (or leaving) the catchment through connections
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                q_face(i_catch) = inertial_state_vector(state_index)
+                !Streamflow coming (or leaving) the catchment through connections
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hydraulics%neighbor_q(i_catch) = inertial_state_vector(state_index)
-            !Updated flow for interconnections (signal can be positive or negative)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                q_neighbor(i_catch) = inertial_state_vector(state_index)
+                !Updated flow for interconnections (signal can be positive or negative)
+            end do
 
-        deallocate (inertial_state_vector)
-        close (io_unit_inertial_hotstart)
-
-        return
-    end
+            deallocate (inertial_state_vector)
+            close (io_unit_inertial_hotstart)
+        end associate
+    end subroutine read_hotstart
 
     subroutine write_hotstart( &
         & clock, &
@@ -308,184 +342,215 @@ contains
         real(real64), allocatable :: inertial_state_vector(:)
         character(len=10) :: hotstart_filename
 
-        state_variable_count = basin%catchment_count*basin%hru_count
-        state_variable_count = state_variable_count + 6*basin%catchment_count
-        state_variable_count = state_variable_count + basin%catchment_count*basin%hru_count
-        state_variable_count = state_variable_count + sum(river_coefficients%muskingum_reach_count) + basin%catchment_count
-        state_variable_count = state_variable_count + basin%catchment_count
-        !
+        associate ( &
+            & n_catch => basin%catchment_count, &    ! catchment count [1]
+            & n_hru => basin%hru_count, &            ! hru count [1]
+            & n_musk => river_coefficients%muskingum_reach_count, &    ! muskingum reach count [1]
+            & hot_write => io%hotstart_write_mode, &
+            & hot_dir => io%hotstart_input_directory, &
+            & jday => clock%julian_day, &
+            & year => clock%year, &
+            & month => clock%month, &
+            & day => clock%day, &
+            & hour => clock%hour, &
+            & minute => clock%minute, &
+            & w_soil => soil_storage%soil_water_storage, &    ! soil water storage [mm]
+            & v_bas => stores%groundwater_storage, &    ! groundwater storage [m3]
+            & v_int => stores%subsurface_storage, &     ! subsurface storage [m3]
+            & v_sup => stores%surface_storage, &        ! surface storage [m3]
+            & t_air => weather%air_temperature, &    ! air temperature [deg C]
+            & q_in => hydraulics%incoming_q_current, &               ! incoming discharge current [m3/s]
+            & q_out => hydraulics%outgoing_q_current, &              ! outgoing discharge current [m3/s]
+            & q_init => hydraulics%initial_river_q, &                ! initial river discharge [m3/s]
+            & q_river => hydraulics%inertial_q, &                    ! inertial discharge [m3/s]
+            & h_river => hydraulics%water_depth, &                   ! water depth [m]
+            & z_surface => hydraulics%water_surface_elevation, &     ! water surface elevation [m]
+            & v_river_prev => hydraulics%previous_water_volume, &    ! previous water volume [m3]
+            & v_river => hydraulics%current_water_volume, &          ! current water volume [m3]
+            & a_flood => hydraulics%current_flooded_area, &          ! current flooded area [km2]
+            & i_stage => hydraulics%stage_table_index, &
+            & q_face => hydraulics%face_q, &                         ! face discharge [m3/s]
+            & q_neighbor => hydraulics%neighbor_q, &                 ! neighbor discharge [m3/s]
+            & si => canopy%interception_storage, &    ! interception storage [mm]
+            & q_lat => exchange%catchment_q_current)    ! catchment discharge current [m3/s]
 
-        ! For option 1, model state variables are saved only at the end of simulation
-        ! (state_index.e. They will allow starting the MGB one timestep after the end date)
-        if (io%hotstart_write_mode == 1) then
+            state_variable_count = n_catch*n_hru
+            state_variable_count = state_variable_count + 6*n_catch
+            state_variable_count = state_variable_count + n_catch*n_hru
+            state_variable_count = state_variable_count + sum(n_musk) + n_catch
+            state_variable_count = state_variable_count + n_catch
+            !
 
-            ! compute calendar date
-            call convert_julian_day_to_calendar( &
-                & clock%julian_day, &
-                & clock%year, &
-                & clock%month, &
-                & clock%day, &
-                & clock%hour, &
-                & clock%minute)
+            ! For option 1, model state variables are saved only at the end of simulation
+            ! (state_index.e. They will allow starting the MGB one timestep after the end date)
+            if (hot_write == 1) then
 
-            ! For option 2, check if the current timestep is flagged to save MGB initial
-            ! conditions for the beginning of each time step.
-            ! For option 3, model state variables will be saved for the beginning of each time
-            ! step,
-            ! and also for the end of simulation. hotstart_write_mode will be automatically set to
-            ! 1
-            ! at the end of simulation
-        end if
+                ! compute calendar date
+                call convert_julian_day_to_calendar( &
+                    & jday, &
+                    & year, &
+                    & month, &
+                    & day, &
+                    & hour, &
+                    & minute)
 
-        !Set the current datestring to save file (skipping minute)
-        hotstart_filename = format_date_string(clock%year, clock%month, clock%day, clock%hour)
+                ! For option 2, check if the current timestep is flagged to save MGB initial
+                ! conditions for the beginning of each time step.
+                ! For option 3, model state variables will be saved for the beginning of each time
+                ! step,
+                ! and also for the end of simulation. hotstart_write_mode will be automatically set to
+                ! 1
+                ! at the end of simulation
+            end if
 
-        allocate (hotstart_water_balance_vector(state_variable_count))
-        inquire (iolength=record_length) hotstart_water_balance_vector
+            !Set the current datestring to save file (skipping minute)
+            hotstart_filename = format_date_string(year, month, day, hour)
 
-        open (io_unit_water_balance_hotstart, file=io%hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-            & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
+            allocate (hotstart_water_balance_vector(state_variable_count))
+            inquire (iolength=record_length) hotstart_water_balance_vector
 
-        write (*, *) 'Writing Water Balance State Variables for: ', hotstart_filename
+            open (io_unit_water_balance_hotstart, file=hot_dir//'runoff_state_'//trim(hotstart_filename)//'.bin', &
+                & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-        ! Writing state variables:
-        state_index = 0
-        do i_catch = 1, basin%catchment_count
-            do i_hru = 1, basin%hru_count
-                state_index = state_index + 1
-                hotstart_water_balance_vector(state_index) = real(soil_storage%soil_water_storage(i_catch, i_hru), real32)
-                !Soil Water for each HRU
+            write (*, *) 'Writing Water Balance State Variables for: ', hotstart_filename
+
+            ! Writing state variables:
+            state_index = 0
+            do i_catch = 1, n_catch
+                do i_hru = 1, n_hru
+                    state_index = state_index + 1
+                    hotstart_water_balance_vector(state_index) = real(w_soil(i_catch, i_hru), real32)
+                    !Soil Water for each HRU
+                end do
             end do
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = real(stores%groundwater_storage(i_catch), real32)
-            !Reservoir Volume for baseflow
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = real(stores%subsurface_storage(i_catch), real32)
-            !Reservoir Volume for subsurface flow
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = real(stores%surface_storage(i_catch), real32)
-            !Reservoir Volume for surface flow
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = weather%air_temperature(i_catch)
-            !Temperature in previous time step
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = real(hydraulics%incoming_q_current(i_catch), real32)
-            !Streamflow at upstream of catchments
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = real(hydraulics%outgoing_q_current(i_catch), real32)
-            !Streamflow at downstream of catchments
-        end do
-        do i_catch = 1, basin%catchment_count
-            do i_hru = 1, basin%hru_count
+            do i_catch = 1, n_catch
                 state_index = state_index + 1
-                hotstart_water_balance_vector(state_index) = real(canopy%interception_storage(i_catch, i_hru), real32)
-                !Intercepted water stored on canopy reservoir
+                hotstart_water_balance_vector(state_index) = real(v_bas(i_catch), real32)
+                !Reservoir Volume for baseflow
             end do
-        end do
-        do i_catch = 1, basin%catchment_count
-            do reach_index = 1, river_coefficients%muskingum_reach_count(i_catch) + 1
+            do i_catch = 1, n_catch
                 state_index = state_index + 1
-                hotstart_water_balance_vector(state_index) = real(hydraulics%initial_river_q(i_catch, reach_index), real32)
+                hotstart_water_balance_vector(state_index) = real(v_int(i_catch), real32)
+                !Reservoir Volume for subsurface flow
             end do
-        end do
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            hotstart_water_balance_vector(state_index) = real(exchange%catchment_q_current(i_catch), real32)
-            !Runoff generated at catchment
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                hotstart_water_balance_vector(state_index) = real(v_sup(i_catch), real32)
+                !Reservoir Volume for surface flow
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                hotstart_water_balance_vector(state_index) = t_air(i_catch)
+                !Temperature in previous time step
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                hotstart_water_balance_vector(state_index) = real(q_in(i_catch), real32)
+                !Streamflow at upstream of catchments
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                hotstart_water_balance_vector(state_index) = real(q_out(i_catch), real32)
+                !Streamflow at downstream of catchments
+            end do
+            do i_catch = 1, n_catch
+                do i_hru = 1, n_hru
+                    state_index = state_index + 1
+                    hotstart_water_balance_vector(state_index) = real(si(i_catch, i_hru), real32)
+                    !Intercepted water stored on canopy reservoir
+                end do
+            end do
+            do i_catch = 1, n_catch
+                do reach_index = 1, n_musk(i_catch) + 1
+                    state_index = state_index + 1
+                    hotstart_water_balance_vector(state_index) = real(q_init(i_catch, reach_index), real32)
+                end do
+            end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                hotstart_water_balance_vector(state_index) = real(q_lat(i_catch), real32)
+                !Runoff generated at catchment
+            end do
 
-        write (io_unit_water_balance_hotstart, rec=1) &
-            & (hotstart_water_balance_vector(state_index), state_index=1, state_variable_count)
-        deallocate (hotstart_water_balance_vector)
+            write (io_unit_water_balance_hotstart, rec=1) &
+                & (hotstart_water_balance_vector(state_index), state_index=1, state_variable_count)
+            deallocate (hotstart_water_balance_vector)
 
-        close (io_unit_water_balance_hotstart)
+            close (io_unit_water_balance_hotstart)
 
-        state_variable_count = (9*basin%catchment_count)
-        ! Variables from inertial routing
+            state_variable_count = (9*n_catch)
+            ! Variables from inertial routing
 
-        write (*, *) 'Writing Hydraulic State Variables for: ', hotstart_filename
-        ! Values below are stored as real64.
+            write (*, *) 'Writing Hydraulic State Variables for: ', hotstart_filename
+            ! Values below are stored as real64.
 
-        allocate (inertial_state_vector(state_variable_count))
-        inquire (iolength=record_length) inertial_state_vector
+            allocate (inertial_state_vector(state_variable_count))
+            inquire (iolength=record_length) inertial_state_vector
 
-        open (io_unit_inertial_hotstart, file=io%hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
-            & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
+            open (io_unit_inertial_hotstart, file=hot_dir//'inertial_state_'//trim(hotstart_filename)//'.bin', &
+                & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-        state_index = 0
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%inertial_q(i_catch)
-            !Streamflow at catchment (i_catch)
-        end do
+            state_index = 0
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = q_river(i_catch)
+                !Streamflow at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%water_depth(i_catch)
-            !Water depth at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = h_river(i_catch)
+                !Water depth at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%water_surface_elevation(i_catch)
-            !Water elevation at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = z_surface(i_catch)
+                !Water elevation at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%previous_water_volume(i_catch)
-            !Previous Water storage at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = v_river_prev(i_catch)
+                !Previous Water storage at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%current_water_volume(i_catch)
-            !Actual Water storage at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = v_river(i_catch)
+                !Actual Water storage at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%current_flooded_area(i_catch)
-            !Flooded Area at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = a_flood(i_catch)
+                !Flooded Area at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = real(hydraulics%stage_table_index(i_catch), real64)
-            !index of Volume level at catchment (i_catch)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = real(i_stage(i_catch), real64)
+                !index of Volume level at catchment (i_catch)
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%face_q(i_catch)
-            !Streamflow coming (or leaving) the catchment through connections
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = q_face(i_catch)
+                !Streamflow coming (or leaving) the catchment through connections
+            end do
 
-        do i_catch = 1, basin%catchment_count
-            state_index = state_index + 1
-            inertial_state_vector(state_index) = hydraulics%neighbor_q(i_catch)
-            !Updated flow for interconnections (signal can be positive or negative)
-        end do
+            do i_catch = 1, n_catch
+                state_index = state_index + 1
+                inertial_state_vector(state_index) = q_neighbor(i_catch)
+                !Updated flow for interconnections (signal can be positive or negative)
+            end do
 
-        write (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
+            write (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
 
-        deallocate (inertial_state_vector)
-        close (io_unit_inertial_hotstart)
-
-        return
-    end
+            deallocate (inertial_state_vector)
+            close (io_unit_inertial_hotstart)
+        end associate
+    end subroutine write_hotstart
 
     function format_date_string( &
         & year, &

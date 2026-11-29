@@ -1,6 +1,6 @@
 module meteorology_types
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use, intrinsic :: iso_fortran_env, only: int32, real32
     implicit none
     private
     public :: meteorological_options

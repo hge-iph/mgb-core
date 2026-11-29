@@ -80,38 +80,46 @@ contains
         type(evapotranspiration_memory), intent(inout) :: et_memory
         integer(int32), intent(in) :: i_step
 
-        call advance_land( &
-            & settings, &
-            & clock, &
-            & basin, &
-            & weather_options, &
-            & weather, &
-            & soil_coefficients, &
-            & vegetation, &
-            & catchment_coefficients, &
-            & soil_storage, &
-            & canopy, &
-            & stores, &
-            & river_coefficients%routing_method, &
-            & boundaries%substitution_enabled, &
-            & exchange, &
-            & hydraulics%current_flooded_area, &
-            & diagnostics, &
-            & et_memory)
+        associate ( &
+            & river_method => river_coefficients%routing_method, &
+            & use_subst => boundaries%substitution_enabled, &
+            & a_flood => hydraulics%current_flooded_area, &             ! current flooded area [km2]
+            & q_outer_prev => hydraulics%previous_outer_discharge, &    ! previous outer discharge [m3/s]
+            & q_river => hydraulics%inertial_q)                         ! inertial discharge [m3/s]
 
-        call advance_river_system( &
-            & settings, &
-            & basin, &
-            & channels, &
-            & routing_settings, &
-            & river_coefficients, &
-            & boundaries, &
-            & exchange, &
-            & hydraulics, &
-            & reservoir_inputs, &
-            & diagnostics, &
-            & i_step)
+            call advance_land( &
+                & settings, &
+                & clock, &
+                & basin, &
+                & weather_options, &
+                & weather, &
+                & soil_coefficients, &
+                & vegetation, &
+                & catchment_coefficients, &
+                & soil_storage, &
+                & canopy, &
+                & stores, &
+                & river_method, &
+                & use_subst, &
+                & exchange, &
+                & a_flood, &
+                & diagnostics, &
+                & et_memory)
 
-        hydraulics%previous_outer_discharge = real(hydraulics%inertial_q, real32)
+            call advance_river_system( &
+                & settings, &
+                & basin, &
+                & channels, &
+                & routing_settings, &
+                & river_coefficients, &
+                & boundaries, &
+                & exchange, &
+                & hydraulics, &
+                & reservoir_inputs, &
+                & diagnostics, &
+                & i_step)
+
+            q_outer_prev = real(q_river, real32)
+        end associate
     end subroutine advance_one_step
 end module advance

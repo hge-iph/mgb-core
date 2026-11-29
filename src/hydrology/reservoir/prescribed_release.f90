@@ -26,7 +26,6 @@ contains
         discharge = q_previous + elapsed/duration*(target_discharge - q_previous)
     end function interpolate_prescribed_release
 
-
     subroutine prepare_prescribed_storage_constraints( &
         & data, &
         & volume_table, &
@@ -45,15 +44,23 @@ contains
 
         ! The prescribed method retains its existing bankfull-volume cap.
         ! Routing owns the hydraulic store and applies this constraint before stage interpolation.
-        do i_active = 1, size(data%active_catchments)
-            i_catch = data%active_catchments(i_active)
-            boundary%storage_limit_active(i_catch) = .false.
-            if (data%reservoir_index_by_catchment(i_catch) <= 0) cycle
-            if (data%reservoir_start_timestep(i_catch) <= i_step) then
-                boundary%storage_limit_active(i_catch) = .true.
-                boundary%maximum_storage(i_catch) = volume_table(2, i_catch)
-            end if
-        end do
+        associate ( &
+            & res_catch => data%active_catchments, &
+            & res_of_catch => data%reservoir_index_by_catchment, &
+            & res_start => data%reservoir_start_timestep, &
+            & use_v_limit => boundary%storage_limit_active, &
+            & v_max => boundary%maximum_storage)
+
+            do i_active = 1, size(res_catch)
+                i_catch = res_catch(i_active)
+                use_v_limit(i_catch) = .false.
+                if (res_of_catch(i_catch) <= 0) cycle
+                if (res_start(i_catch) <= i_step) then
+                    use_v_limit(i_catch) = .true.
+                    v_max(i_catch) = volume_table(2, i_catch)
+                end if
+            end do
+        end associate
     end subroutine prepare_prescribed_storage_constraints
 
 end module reservoir_prescribed_release

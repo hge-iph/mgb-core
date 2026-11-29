@@ -46,7 +46,6 @@ module diagnostics_types
         real(real64), allocatable :: grace_total_water_storage(:)
     end type water_diagnostics
 
-
 contains
 
     subroutine allocate_water_diagnostics( &
@@ -80,6 +79,5 @@ contains
         allocate (data%river%groundwater_q(catchment_count))
         allocate (data%river%surface_water(catchment_count))
     end subroutine allocate_water_diagnostics
-
 
 end module diagnostics_types

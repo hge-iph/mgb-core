@@ -7,7 +7,6 @@ module date_time
         & calculate_julian_day, convert_julian_day_to_calendar, calculate_timestep_count
 contains
 
-
     ! Subroutine to parse date string in the format "YYYY-MM-DD HH:mm" and return integers
 
     integer(int32) function calculate_integer_julian_day( &
