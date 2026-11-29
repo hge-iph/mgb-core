@@ -42,7 +42,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_all_hydrology_modules_are_accepted(self) -> None:
-        for name in ("catchment", "river_muskingum", "river_inertial", "reservoirs"):
+        for name in ("radiation", "interception", "river_muskingum", "river_inertial", "reservoirs"):
             self.write(f"hydrology/{name}.f90", self.behavior_module(name))
         self.assertEqual([], check_tree(self.src))
 
@@ -60,12 +60,12 @@ class ArchitectureCheckerTests(unittest.TestCase):
     def test_hydrology_may_use_types(self) -> None:
         self.write("types/river.f90", self.type_module("river_types"))
         body = "use river_types, only: value\n"
-        self.write("hydrology/catchment.f90", self.behavior_module("catchment", body))
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
         self.assertEqual([], check_tree(self.src))
 
     def test_hydrology_may_not_call_another_hydrology_module(self) -> None:
-        self.write("hydrology/catchment.f90", self.behavior_module("catchment"))
-        body = "use catchment, only: value\n"
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation"))
+        body = "use radiation, only: value\n"
         self.write("hydrology/river_inertial.f90", self.behavior_module("river_inertial", body))
         self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
 
@@ -92,15 +92,15 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_application_may_not_depend_on_hydrology(self) -> None:
-        self.write("hydrology/catchment.f90", self.behavior_module("catchment"))
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation"))
         self.write(
             "simulation/main.f90",
             "program mgb_model\n"
-            "use catchment, only: value\n"
+            "use radiation, only: value\n"
             "implicit none\n"
             "end program\n",
         )
-        self.assertTrue(any("forbidden dependency application -> catchment" in error
+        self.assertTrue(any("forbidden dependency application -> radiation" in error
                             for error in check_tree(self.src)))
 
     def test_application_may_not_depend_on_runtime_io(self) -> None:
@@ -138,8 +138,8 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_behavior_module_requires_default_private(self) -> None:
-        text = self.behavior_module("catchment").replace("private\n", "")
-        self.write("hydrology/catchment.f90", text)
+        text = self.behavior_module("radiation").replace("private\n", "")
+        self.write("hydrology/radiation.f90", text)
         self.assertTrue(any("default private" in error for error in check_tree(self.src)))
 
     def test_external_procedure(self) -> None:

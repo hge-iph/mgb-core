@@ -105,7 +105,7 @@ def check_structural_layout(
     )
     procedure = re.compile(
         r"^(?:(?:integer|real|logical|complex|character)(?:\s*\([^)]*\)|\*\d+)?\s+)?"
-        r"(?:subroutine|function)\s+([a-z_]\w*)",
+        r"(?:pure\s+)?(?:subroutine|function)\s+([a-z_]\w*)",
         re.IGNORECASE,
     )
     call = re.compile(r"^call\s+([a-z_]\w*)", re.IGNORECASE)
@@ -282,7 +282,7 @@ def main() -> int:
         project_procedures: set[str] = set()
         procedure_pattern = re.compile(
             r"^(?:(?:integer|real|logical|complex|character)(?:\s*\([^)]*\)|\*\d+)?\s+)?"
-            r"(?:subroutine|function)\s+([a-z_]\w*)",
+            r"(?:pure\s+)?(?:subroutine|function)\s+([a-z_]\w*)",
             re.IGNORECASE,
         )
         for path in paths:

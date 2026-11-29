@@ -5,7 +5,6 @@ module configuration_io
     private
     public :: read_model_configuration
 
-
 contains
 
     subroutine read_model_configuration( &
@@ -46,6 +45,8 @@ contains
         type(routing_options), intent(inout) :: routing_settings
         type(reservoir_data), intent(inout) :: reservoir_inputs
 
+        integer(int32) :: et_method
+        integer(int32) :: soil_method
         real(real32) :: model_timestep
         integer(int32) :: hotstart_read_mode
         integer(int32) :: hotstart_write_mode
@@ -105,7 +106,7 @@ contains
 
         ! Namelist adapters retain bare keys while domain objects own the values.
 
-        namelist /model/ simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
+        namelist /model/ et_method, soil_method, simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
             & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count
 
@@ -125,6 +126,8 @@ contains
             & write_surface_flux, write_flooded_area
 
         ! Local adapters preserve the published namelist keys and configured defaults.
+        et_method = settings%et_method
+        soil_method = settings%soil_method
         model_timestep = settings%model_timestep
         hotstart_read_mode = io%hotstart_read_mode
         hotstart_write_mode = io%hotstart_write_mode
@@ -170,6 +173,8 @@ contains
 
         open (io_unit_config, file=io%input_directory//'config.nml', status='old', action='read')
         read (io_unit_config, nml=model)
+        settings%et_method = et_method
+        settings%soil_method = soil_method
         settings%model_timestep = model_timestep
         io%hotstart_read_mode = hotstart_read_mode
         io%hotstart_write_mode = hotstart_write_mode

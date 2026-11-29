@@ -5,7 +5,6 @@ module reservoir_io
     private
     public :: read_substitution_flows, read_reservoir_data
 
-
 contains
 
     subroutine read_substitution_flows( &

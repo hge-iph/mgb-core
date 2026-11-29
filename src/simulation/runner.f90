@@ -5,7 +5,6 @@ module runner
     private
     public :: prepare_simulation, run_simulation
 
-
 contains
 
     subroutine prepare_simulation( &
@@ -21,7 +20,7 @@ contains
         & routing_settings, &
         & river_coefficients, &
         & boundaries)
-        use catchment, only: &
+        use catchment_routing, only: &
             & calculate_catchment_time_of_concentration
         use meteorological_io, only: &
             & open_meteorological_inputs, &
@@ -182,7 +181,7 @@ contains
         & diagnostics, &
         & outputs, &
         & et_memory)
-        use catchment, only: &
+        use land_step, only: &
             & initialize_catchment
         use hotstart_io, only: &
             & read_hotstart, &
@@ -419,8 +418,8 @@ contains
         use date_time, only: &
             & calculate_julian_day, &
             & convert_julian_day_to_calendar
-        use catchment, only: &
-            & update_catchment
+        use land_step, only: &
+            & advance_land
         use hotstart_io, only: &
             & write_hotstart
         use river_inertial, only: &
@@ -548,7 +547,7 @@ contains
             ! Read rainfall and other met variables
 
             ! Perform vertical water balance
-            call update_catchment( &
+            call advance_land( &
                 & settings, &
                 & clock, &
                 & basin, &

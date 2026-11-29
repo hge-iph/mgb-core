@@ -12,6 +12,8 @@ module configuration_types
     public :: gravity
 
     type :: run_settings
+        integer(int32) :: et_method = 1
+        integer(int32) :: soil_method = 1
         integer(int32) :: timestep_count = 0
         real(real32) :: model_timestep = 0
         integer(int32) :: first_subbasin = 0
@@ -67,7 +69,6 @@ module configuration_types
     integer(int32), parameter :: max_muskingum_reach_count = 150
 
     real(real64), parameter :: gravity = 9.81
-
 
 contains
 

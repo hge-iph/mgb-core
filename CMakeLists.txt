@@ -26,8 +26,8 @@ set(MGB_COMMON_SOURCES
 )
 
 set(MGB_SIMULATION_SOURCES
+    src/simulation/land_step.f90
     src/simulation/runner.f90
-    src/simulation/main.f90
 )
 
 set(MGB_TYPE_SOURCES
@@ -41,7 +41,13 @@ set(MGB_TYPE_SOURCES
 )
 
 set(MGB_HYDROLOGY_SOURCES
-    src/hydrology/catchment.f90
+    src/hydrology/radiation.f90
+    src/hydrology/interception.f90
+    src/hydrology/evapotranspiration/evapotranspiration.f90
+    src/hydrology/evapotranspiration/penman_monteith.f90
+    src/hydrology/soil/soil.f90
+    src/hydrology/soil/mgb_soil.f90
+    src/hydrology/catchment_routing.f90
     src/hydrology/river_muskingum.f90
     src/hydrology/river_inertial.f90
     src/hydrology/reservoirs.f90
@@ -62,22 +68,30 @@ set(MGB_IO_SOURCES
     src/io/output_io.f90
 )
 
-add_executable(mgb_model
+add_library(mgb_core OBJECT
     ${MGB_COMMON_SOURCES}
     ${MGB_TYPE_SOURCES}
     ${MGB_SIMULATION_SOURCES}
     ${MGB_HYDROLOGY_SOURCES}
     ${MGB_IO_SOURCES}
 )
-set_target_properties(mgb_model PROPERTIES
-    OUTPUT_NAME mgb_model
+set_target_properties(mgb_core PROPERTIES
     Fortran_MODULE_DIRECTORY "${CMAKE_BINARY_DIR}/modules"
 )
+target_include_directories(mgb_core PUBLIC "${CMAKE_BINARY_DIR}/modules")
+mgb_configure_fortran_target(mgb_core)
 
+add_executable(mgb_model src/simulation/main.f90)
+target_link_libraries(mgb_model PRIVATE mgb_core)
 mgb_configure_fortran_target(mgb_model)
 
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    add_executable(process_contracts tests/science/process_contracts.f90)
+    target_link_libraries(process_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(process_contracts)
+    add_test(NAME process_contracts COMMAND process_contracts)
 
     add_test(
         NAME architecture

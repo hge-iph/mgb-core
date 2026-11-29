@@ -10,3 +10,9 @@ Both Magdalena tests pass on the unchanged Intel executable, with zero differenc
 The application owns geometry, parameters, state, forcing, exchanges and output objects. `src/vars` is removed. Namelist names and binary record layouts are preserved. ET resistance carry becomes explicit run-owned memory. Meteorology stays separate from land-exported precipitation; prior outer-step real32 discharge is scientific river history.
 
 Both Magdalena regressions pass with ifx and GNU 14.2. Architecture and formatting checks pass; 16 architecture and 33 regression-tool tests pass. Initial paired ifx comparisons show byte-identical Muskingum binaries and small inertial differences (maximum discharge difference 3.0518e-5 m3/s; total storage 1.5259e-5 mm), with level and flooded area byte-identical. Further scientific extraction and final equivalence checks follow in subsequent checkpoints.
+
+## Land process checkpoint
+
+`land_step` coordinates pure radiation and interception calculations, ET demand and explicit resistance memory, the combined MGB soil solution, and terrestrial routing. ET and soil facades select the current named methods through optional integer namelist selectors (both default to 1). Accepted soil fluxes accompany next storage; the existing deficit-correction order stays within the MGB method.
+
+`process_contracts` checks wet/dry/saturated/subdaily soil balances and bounds, canopy balance and energy sharing, and independent ET memory instances. All five CTest cases pass with ifx and GNU 14.2. The reusable object target retains compiler options and final-executable OpenMP/MKL/IPO link settings.

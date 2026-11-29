@@ -5,7 +5,6 @@ module river_inertial
     private
     public :: prepare_inertial_routing, initialize_inertial_routing, route_inertial_flow
 
-
 contains
 
     subroutine prepare_inertial_routing( &
@@ -629,329 +628,330 @@ contains
                 ! bifurcation mode
                 if ((y_down > y_up) .and. &
                     & (hydraulics%water_depth(i_face_down) > channels%bankfull_depth(i_face_down))) then
-                !OK Water is passing through lateral connections
-            elseif ((y_up > y_down) .and. &
-                & (hydraulics%water_depth(i_face_up) > channels%bankfull_depth(i_face_up))) then
-                !OK Water is passing through lateral connections
-            else
-                cycle
-                !Water is not passing through lateral connections
-            end if
+                    !OK Water is passing through lateral connections
+                elseif ((y_up > y_down) .and. &
+                    & (hydraulics%water_depth(i_face_up) > channels%bankfull_depth(i_face_up))) then
+                    !OK Water is passing through lateral connections
+                else
+                    cycle
+                    !Water is not passing through lateral connections
+                end if
 
-            ! Flow depth above the higher bed controls the connection.
-            h_flow = max(y_down, y_up) - max(z_down, z_up)
-            ! Prevent a negative flow depth.
-            h_flow = max(h_flow, 0.0)
+                ! Flow depth above the higher bed controls the connection.
+                h_flow = max(y_down, y_up) - max(z_down, z_up)
+                ! Prevent a negative flow depth.
+                h_flow = max(h_flow, 0.0)
 
-            dx = real(channels%face_distance(i_face), real64)
+                dx = real(channels%face_distance(i_face), real64)
 
-            ! These values are configured by the routing namelist.
+                ! These values are configured by the routing namelist.
 
-            ! Discharge per unit width from the preceding inertial timestep.
-            q_width_prev = hydraulics%face_q(i_face)/b_face
-            ! m2/s
+                ! Discharge per unit width from the preceding inertial timestep.
+                q_width_prev = hydraulics%face_q(i_face)/b_face
+                ! m2/s
 
-            ! Water-surface slope across the connection.
-            s_flow = -(y_up - y_down)/dx
+                ! Water-surface slope across the connection.
+                s_flow = -(y_up - y_down)/dx
 
-            ! Inertial discharge per unit width at the downstream face.
-            if (h_flow > 0.0) then
-                q_numerator = q_width_prev - gravity*dt_route*h_flow*s_flow
-                q_denominator = 1.+gravity*dt_route*h_flow*n_face*n_face*abs(q_width_prev)/(h_flow**(10.0/3.0))
-                q = q_numerator/q_denominator
-                q = q*b_face
-            else
-                q = 0.0
-            end if
+                ! Inertial discharge per unit width at the downstream face.
+                if (h_flow > 0.0) then
+                    q_numerator = q_width_prev - gravity*dt_route*h_flow*s_flow
+                    q_denominator = 1.+gravity*dt_route*h_flow*n_face*n_face*abs(q_width_prev)/(h_flow**(10.0/3.0))
+                    q = q_numerator/q_denominator
+                    q = q*b_face
+                else
+                    q = 0.0
+                end if
 
-            ! Store discharge for the next inertial timestep.
-            hydraulics%face_q(i_face) = q
-            ! m3/s
-            hydraulics%neighbor_q(i_face_up) = hydraulics%neighbor_q(i_face_up) - hydraulics%face_q(i_face)
-            hydraulics%neighbor_q(i_face_down) = hydraulics%neighbor_q(i_face_down) + hydraulics%face_q(i_face)
+                ! Store discharge for the next inertial timestep.
+                hydraulics%face_q(i_face) = q
+                ! m3/s
+                hydraulics%neighbor_q(i_face_up) = hydraulics%neighbor_q(i_face_up) - hydraulics%face_q(i_face)
+                hydraulics%neighbor_q(i_face_down) = hydraulics%neighbor_q(i_face_down) + hydraulics%face_q(i_face)
 
-        end do
-        !    !$OMP END PARALLEL DO
-    end if
-
-end subroutine calculate_inertial_discharge
-
-subroutine update_inertial_continuity( &
-    & settings, &
-    & basin, &
-    & channels, &
-    & routing_settings, &
-    & river_coefficients, &
-    & exchange, &
-    & hydraulics, &
-    & reservoir_inputs, &
-    & diagnostics, &
-    & outputs, &
-    & i_step, &
-    & dt_route, &
-    & dt_elapsed, &
-    & dt_remaining)
-
-    use omp_lib
-
-    use configuration_types, only: &
-        & run_settings
-    use geometry_types, only: &
-        & catchment_geometry, &
-        & river_geometry
-    use river_types, only: &
-        & routing_options, &
-        & river_parameters, &
-        & land_river_exchange, &
-        & river_state
-    use reservoir_types, only: &
-        & reservoir_data
-    use diagnostics_types, only: &
-        & water_diagnostics, &
-        & output_buffers
-
-    implicit none
-
-    type(run_settings), intent(in) :: settings
-    type(catchment_geometry), intent(in) :: basin
-    type(river_geometry), intent(in) :: channels
-    type(routing_options), intent(in) :: routing_settings
-    type(river_parameters), intent(in) :: river_coefficients
-    type(land_river_exchange), intent(in) :: exchange
-    type(river_state), intent(inout) :: hydraulics
-    type(reservoir_data), intent(in) :: reservoir_inputs
-    type(water_diagnostics), intent(inout) :: diagnostics
-    type(output_buffers), intent(inout) :: outputs
-
-    integer(int32), intent(in) :: i_step
-    real(real64), intent(in) :: dt_route
-    real(real64), intent(in) :: dt_elapsed
-    real(real64), intent(in) :: dt_remaining
-
-    ! Symbols:
-    ! i_catch       catchment index [1]
-    ! i_sub         subbasin index [1]
-    ! n_up          upstream-catchment count [1]
-    ! r             catchment runoff entering the river [m3/s]
-    ! q             routed river discharge [m3/s]
-    ! q_up          total upstream river discharge [m3/s]
-    ! q_neighbor    net lateral river discharge [m3/s]
-    ! q_net         net horizontal discharge into river storage [m3/s]
-    ! p             precipitation [mm per model timestep]
-    ! d_et          potential open-water evaporation [mm per model timestep]
-    ! d_infil       floodplain infiltration [mm per model timestep]
-    ! d_vertical    net vertical water-loss depth [mm per model timestep]
-    ! a_flood       flooded area [km2]
-    ! a_catch       catchment area [km2]
-    ! v_prev        previous river-water volume [m3]
-    ! v             updated river-water volume [m3]
-    ! d_et_output   open-water evaporation output depth [mm per model timestep]
-    ! d_storage     river-storage output depth [mm]
-    ! y             interpolated water-surface elevation [m]
-    ! a             interpolated flooded area [km2]
-    integer(int32) :: i_catch
-    integer(int32) :: i_sub
-    integer(int32) :: n_up
-    real(real64) :: q_up
-    real(real64) :: q_net
-    real(real64) :: y
-    real(real64) :: a
-    real(real64) :: r
-    real(real64) :: q
-    real(real64) :: q_neighbor
-    real(real64) :: p
-    real(real64) :: d_et
-    real(real64) :: d_infil
-    real(real64) :: d_vertical
-    real(real64) :: a_flood
-    real(real64) :: a_catch
-    real(real64) :: v_prev
-    real(real64) :: v
-    real(real64) :: d_et_output
-    real(real64) :: d_storage
-
-    outputs%surface_water_output = 0.0
-
-    !$omp parallel num_threads(routing_settings%thread_count)
-    !$omp do &
-    !$omp& private(i_sub,n_up,r,q,q_up,q_neighbor,q_net,p,d_et,d_infil,d_vertical,a_flood,a_catch,v_prev,v, &
-    !$omp& d_et_output,d_storage,a,y)
-    do i_catch = 1, basin%catchment_count
-
-        i_sub = basin%catchment_subbasin(i_catch)
-        if ((i_sub < settings%first_subbasin) .or. (i_sub > settings%last_subbasin)) cycle
-        ! Manual controls for specialized calibration
-
-        r = exchange%catchment_q_current(i_catch)
-        q = hydraulics%inertial_q(i_catch)
-        q_neighbor = hydraulics%neighbor_q(i_catch)
-        p = exchange%throughfall(i_catch)
-        d_et = exchange%potential_open_water_et(i_catch)
-        d_infil = exchange%floodplain_infiltration(i_catch)
-        a_flood = hydraulics%current_flooded_area(i_catch)
-        a_catch = basin%catchment_area(i_catch)
-        v_prev = hydraulics%previous_water_volume(i_catch)
-
-        !Number of upstream catchments of i_catch
-        n_up = river_coefficients%upstream_topology(i_catch, 1)
-
-        !Sum of downstream i_catch flows
-        if (river_coefficients%upstream_topology(i_catch, 1) == 0) then
-            q_up = 0.0
-        else
-            q_up = sum(hydraulics%inertial_q(river_coefficients%upstream_topology(i_catch, 2:1 + n_up)))
+            end do
+            !    !$OMP END PARALLEL DO
         end if
 
-        !to use lateral connections
-        d_vertical = d_et + d_infil - p
-        q_net = q_up + r - q + q_neighbor
-        v = v_prev + dt_route*q_net - d_vertical*dt_route*a_flood*1000000.0/(settings%model_timestep*1000.)
-        v = max(v, 0.0)
-        hydraulics%current_water_volume(i_catch) = v
+    end subroutine calculate_inertial_discharge
 
-        !! SIN_RESERV
-        if (reservoir_inputs%reservoir_index_by_catchment(i_catch) > 0 .and. &
-            & reservoir_inputs%reservoir_start_timestep(i_catch) <= i_step) then
-        hydraulics%current_water_volume(i_catch) = min(hydraulics%current_water_volume(i_catch), &
-            & river_coefficients%volume_table(2, i_catch))
-        ! max vol calha cheia
-    end if
-    !! SIN_RESERV
+    subroutine update_inertial_continuity( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & routing_settings, &
+        & river_coefficients, &
+        & exchange, &
+        & hydraulics, &
+        & reservoir_inputs, &
+        & diagnostics, &
+        & outputs, &
+        & i_step, &
+        & dt_route, &
+        & dt_elapsed, &
+        & dt_remaining)
 
-    !!Added to include evaporation of open waters from floodplain dynamics
-    d_et_output = ((d_et*dt_route*a_flood*1000000.0/(settings%model_timestep*1000.))/(a_catch*1000))
-    outputs%et_output(i_catch) = outputs%et_output(i_catch) + d_et_output
-    ! mm per model timestep
-    outputs%open_water_et_output(i_catch) = outputs%open_water_et_output(i_catch) + d_et_output
-    ! mm per model timestep
+        use omp_lib
 
-    !Interpolates the Area and Level from Volume
-    call interpolate_stage_area( &
-        & hydraulics%current_water_volume, &
-        & river_coefficients%volume_table, &
-        & hydraulics%stage_table_index, &
+        use configuration_types, only: &
+            & run_settings
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & routing_options, &
+            & river_parameters, &
+            & land_river_exchange, &
+            & river_state
+        use reservoir_types, only: &
+            & reservoir_data
+        use diagnostics_types, only: &
+            & water_diagnostics, &
+            & output_buffers
+
+        implicit none
+
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(routing_options), intent(in) :: routing_settings
+        type(river_parameters), intent(in) :: river_coefficients
+        type(land_river_exchange), intent(in) :: exchange
+        type(river_state), intent(inout) :: hydraulics
+        type(reservoir_data), intent(in) :: reservoir_inputs
+        type(water_diagnostics), intent(inout) :: diagnostics
+        type(output_buffers), intent(inout) :: outputs
+
+        integer(int32), intent(in) :: i_step
+        real(real64), intent(in) :: dt_route
+        real(real64), intent(in) :: dt_elapsed
+        real(real64), intent(in) :: dt_remaining
+
+        ! Symbols:
+        ! i_catch       catchment index [1]
+        ! i_sub         subbasin index [1]
+        ! n_up          upstream-catchment count [1]
+        ! r             catchment runoff entering the river [m3/s]
+        ! q             routed river discharge [m3/s]
+        ! q_up          total upstream river discharge [m3/s]
+        ! q_neighbor    net lateral river discharge [m3/s]
+        ! q_net         net horizontal discharge into river storage [m3/s]
+        ! p             precipitation [mm per model timestep]
+        ! d_et          potential open-water evaporation [mm per model timestep]
+        ! d_infil       floodplain infiltration [mm per model timestep]
+        ! d_vertical    net vertical water-loss depth [mm per model timestep]
+        ! a_flood       flooded area [km2]
+        ! a_catch       catchment area [km2]
+        ! v_prev        previous river-water volume [m3]
+        ! v             updated river-water volume [m3]
+        ! d_et_output   open-water evaporation output depth [mm per model timestep]
+        ! d_storage     river-storage output depth [mm]
+        ! y             interpolated water-surface elevation [m]
+        ! a             interpolated flooded area [km2]
+        integer(int32) :: i_catch
+        integer(int32) :: i_sub
+        integer(int32) :: n_up
+        real(real64) :: q_up
+        real(real64) :: q_net
+        real(real64) :: y
+        real(real64) :: a
+        real(real64) :: r
+        real(real64) :: q
+        real(real64) :: q_neighbor
+        real(real64) :: p
+        real(real64) :: d_et
+        real(real64) :: d_infil
+        real(real64) :: d_vertical
+        real(real64) :: a_flood
+        real(real64) :: a_catch
+        real(real64) :: v_prev
+        real(real64) :: v
+        real(real64) :: d_et_output
+        real(real64) :: d_storage
+
+        outputs%surface_water_output = 0.0
+
+        !$omp parallel num_threads(routing_settings%thread_count)
+        !$omp do &
+        !$omp& private(i_sub,n_up,r,q,q_up,q_neighbor,q_net,p,d_et,d_infil,d_vertical,a_flood,a_catch,v_prev,v, &
+        !$omp& d_et_output,d_storage,a,y)
+        do i_catch = 1, basin%catchment_count
+
+            i_sub = basin%catchment_subbasin(i_catch)
+            if ((i_sub < settings%first_subbasin) .or. (i_sub > settings%last_subbasin)) cycle
+            ! Manual controls for specialized calibration
+
+            r = exchange%catchment_q_current(i_catch)
+            q = hydraulics%inertial_q(i_catch)
+            q_neighbor = hydraulics%neighbor_q(i_catch)
+            p = exchange%throughfall(i_catch)
+            d_et = exchange%potential_open_water_et(i_catch)
+            d_infil = exchange%floodplain_infiltration(i_catch)
+            a_flood = hydraulics%current_flooded_area(i_catch)
+            a_catch = basin%catchment_area(i_catch)
+            v_prev = hydraulics%previous_water_volume(i_catch)
+
+            !Number of upstream catchments of i_catch
+            n_up = river_coefficients%upstream_topology(i_catch, 1)
+
+            !Sum of downstream i_catch flows
+            if (river_coefficients%upstream_topology(i_catch, 1) == 0) then
+                q_up = 0.0
+            else
+                q_up = sum(hydraulics%inertial_q(river_coefficients%upstream_topology(i_catch, 2:1 + n_up)))
+            end if
+
+            !to use lateral connections
+            d_vertical = d_et + d_infil - p
+            q_net = q_up + r - q + q_neighbor
+            v = v_prev + dt_route*q_net - d_vertical*dt_route*a_flood*1000000.0/(settings%model_timestep*1000.)
+            v = max(v, 0.0)
+            hydraulics%current_water_volume(i_catch) = v
+
+            !! SIN_RESERV
+            if (reservoir_inputs%reservoir_index_by_catchment(i_catch) > 0 .and. &
+                & reservoir_inputs%reservoir_start_timestep(i_catch) <= i_step) then
+                hydraulics%current_water_volume(i_catch) = min(hydraulics%current_water_volume(i_catch), &
+                    & river_coefficients%volume_table(2, i_catch))
+                ! max vol calha cheia
+            end if
+            !! SIN_RESERV
+
+            !!Added to include evaporation of open waters from floodplain dynamics
+            d_et_output = ((d_et*dt_route*a_flood*1000000.0/(settings%model_timestep*1000.))/(a_catch*1000))
+            outputs%et_output(i_catch) = outputs%et_output(i_catch) + d_et_output
+            ! mm per model timestep
+            outputs%open_water_et_output(i_catch) = outputs%open_water_et_output(i_catch) + d_et_output
+            ! mm per model timestep
+
+            !Interpolates the Area and Level from Volume
+            call interpolate_stage_area( &
+                & hydraulics%current_water_volume, &
+                & river_coefficients%volume_table, &
+                & hydraulics%stage_table_index, &
+                & i_catch, &
+                & river_coefficients%stage_table, &
+                & river_coefficients%area_table, &
+                & channels%floodplain_point_count, &
+                & basin%catchment_count, &
+                & y, &
+                & a)
+
+            hydraulics%current_flooded_area(i_catch) = min(a, basin%catchment_area(i_catch))
+
+            !Updates variables:
+            hydraulics%water_surface_elevation(i_catch) = max(y, river_coefficients%stage_table(1, i_catch) + 0.001)
+
+            !Calculates depth
+            hydraulics%water_depth(i_catch) = hydraulics%water_surface_elevation(i_catch) - river_coefficients%stage_table(1, &
+                & i_catch)
+
+            !Updates the volume
+            hydraulics%previous_water_volume(i_catch) = hydraulics%current_water_volume(i_catch)
+
+            if (dt_elapsed/dt_remaining == 1) then
+
+                !Update Terrestrial Water Storage at the end of inertial loop
+                d_storage = real(hydraulics%current_water_volume(i_catch)/real(a_catch*1000.0, real64), real32)
+                diagnostics%total_water_storage(i_catch) = diagnostics%total_water_storage(i_catch) + d_storage
+                outputs%surface_water_output(i_catch) = outputs%surface_water_output(i_catch) + d_storage
+
+            end if
+
+        end do
+        !$omp end do
+        !$omp end parallel
+
+    end subroutine
+
+    subroutine interpolate_stage_area( &
+        & v, &
+        & vt, &
+        & j_stage, &
         & i_catch, &
-        & river_coefficients%stage_table, &
-        & river_coefficients%area_table, &
-        & channels%floodplain_point_count, &
-        & basin%catchment_count, &
+        & st, &
+        & at, &
+        & n_pts, &
+        & n_catch, &
         & y, &
         & a)
 
-    hydraulics%current_flooded_area(i_catch) = min(a, basin%catchment_area(i_catch))
+        implicit none
 
-    !Updates variables:
-    hydraulics%water_surface_elevation(i_catch) = max(y, river_coefficients%stage_table(1, i_catch) + 0.001)
+        ! Symbols:
+        ! i_catch catchment index [1]
+        ! n_catch catchment table count [1]
+        ! j_stage current stage-table index [1]
+        ! n_pts   stage-table point count [1]
+        ! v       current water volume [m3]
+        ! vt      tabulated water volume [m3]
+        ! st      tabulated stage [m]
+        ! at      tabulated flooded area [km2]
+        ! f       interpolation fraction [1]
+        ! y       interpolated stage [m]
+        ! a       interpolated flooded area [km2]
+        ! dv      tabulated volume interval [m3]
+        ! v_excess volume above the tabulated range [m3]
+        integer(int32), intent(in) :: i_catch
+        integer(int32), intent(in) :: n_catch
+        integer(int32), intent(in) :: n_pts(n_catch)
+        integer(int32), intent(inout) :: j_stage(n_catch)
+        real(real64), intent(in) :: v(n_catch)
+        real(real64), intent(in) :: vt(102, n_catch)
+        real(real64), intent(in) :: st(102, n_catch)
+        real(real64), intent(in) :: at(102, n_catch)
+        real(real64), intent(out) :: y
+        real(real64), intent(out) :: a
+        real(real64) :: f
+        real(real64) :: dv
+        real(real64) :: v_excess
 
-    !Calculates depth
-    hydraulics%water_depth(i_catch) = hydraulics%water_surface_elevation(i_catch) - river_coefficients%stage_table(1, i_catch)
+        do
+            if ((v(i_catch) >= vt(j_stage(i_catch), i_catch)) .and. &
+                & (v(i_catch) <= vt(j_stage(i_catch) + 1, i_catch))) then
 
-    !Updates the volume
-    hydraulics%previous_water_volume(i_catch) = hydraulics%current_water_volume(i_catch)
+                !Finds the%over the actual index of stage-area-volume table:
+                dv = vt(j_stage(i_catch) + 1, i_catch) - vt(j_stage(i_catch), i_catch)
+                f = (v(i_catch) - vt(j_stage(i_catch), i_catch))/dv
+                !Interpolates values based on%above:
+                y = st(j_stage(i_catch), i_catch) + (st(j_stage(i_catch) + 1, i_catch) - st(j_stage(i_catch), i_catch))*f
+                a = at(j_stage(i_catch), i_catch) + (at(j_stage(i_catch) + 1, i_catch) - at(j_stage(i_catch), i_catch))*f
 
-    if (dt_elapsed/dt_remaining == 1) then
+                exit
 
-        !Update Terrestrial Water Storage at the end of inertial loop
-        d_storage = real(hydraulics%current_water_volume(i_catch)/real(a_catch*1000.0, real64), real32)
-        diagnostics%total_water_storage(i_catch) = diagnostics%total_water_storage(i_catch) + d_storage
-        outputs%surface_water_output(i_catch) = outputs%surface_water_output(i_catch) + d_storage
+            elseif (v(i_catch) > vt(j_stage(i_catch) + 1, i_catch)) then
+                j_stage(i_catch) = j_stage(i_catch) + 1
 
-    end if
+                !Check for outside (upper) table bounds
+                if (j_stage(i_catch) > (n_pts(i_catch) + 1)) then
 
-end do
-!$omp end do
-!$omp end parallel
+                    ! In this case, an extrapolation is needed. We consider a constant flooded area
+                    ! over
+                    ! the upper bound in stage_table
+                    ! Calculates the difference (dV) between the actual volume and maximum volume
+                    ! of the stage-area table.
+                    ! area-volume table
+                    ! Level is computed as Zmax + dV/Amax, where A is assumed to be constant in this
+                    ! interval.
 
-end subroutine
+                    v_excess = v(i_catch) - vt(j_stage(i_catch), i_catch)
+                    y = st(j_stage(i_catch), i_catch) + v_excess/(at(j_stage(i_catch), i_catch)*1000000.0)
+                    !a remains unchanged
+                    a = at(j_stage(i_catch), i_catch)
 
-subroutine interpolate_stage_area( &
-    & v, &
-    & vt, &
-    & j_stage, &
-    & i_catch, &
-    & st, &
-    & at, &
-    & n_pts, &
-    & n_catch, &
-    & y, &
-    & a)
+                    ! Avoids access violation of array upper bounds when calling this subroutine.
+                    ! again)
+                    j_stage(i_catch) = j_stage(i_catch) - 1
+                    exit
+                    !Exit subroutine%Vinicius Siqueira, 27/12/2016
+                end if
 
-    implicit none
+            else
+                j_stage(i_catch) = j_stage(i_catch) - 1
+            end if
 
-    ! Symbols:
-    ! i_catch catchment index [1]
-    ! n_catch catchment table count [1]
-    ! j_stage current stage-table index [1]
-    ! n_pts   stage-table point count [1]
-    ! v       current water volume [m3]
-    ! vt      tabulated water volume [m3]
-    ! st      tabulated stage [m]
-    ! at      tabulated flooded area [km2]
-    ! f       interpolation fraction [1]
-    ! y       interpolated stage [m]
-    ! a       interpolated flooded area [km2]
-    ! dv      tabulated volume interval [m3]
-    ! v_excess volume above the tabulated range [m3]
-    integer(int32), intent(in) :: i_catch
-    integer(int32), intent(in) :: n_catch
-    integer(int32), intent(in) :: n_pts(n_catch)
-    integer(int32), intent(inout) :: j_stage(n_catch)
-    real(real64), intent(in) :: v(n_catch)
-    real(real64), intent(in) :: vt(102, n_catch)
-    real(real64), intent(in) :: st(102, n_catch)
-    real(real64), intent(in) :: at(102, n_catch)
-    real(real64), intent(out) :: y
-    real(real64), intent(out) :: a
-    real(real64) :: f
-    real(real64) :: dv
-    real(real64) :: v_excess
+        end do
 
-    do
-        if ((v(i_catch) >= vt(j_stage(i_catch), i_catch)) .and. &
-            & (v(i_catch) <= vt(j_stage(i_catch) + 1, i_catch))) then
-
-        !Finds the%over the actual index of stage-area-volume table:
-        dv = vt(j_stage(i_catch) + 1, i_catch) - vt(j_stage(i_catch), i_catch)
-        f = (v(i_catch) - vt(j_stage(i_catch), i_catch))/dv
-        !Interpolates values based on%above:
-        y = st(j_stage(i_catch), i_catch) + (st(j_stage(i_catch) + 1, i_catch) - st(j_stage(i_catch), i_catch))*f
-        a = at(j_stage(i_catch), i_catch) + (at(j_stage(i_catch) + 1, i_catch) - at(j_stage(i_catch), i_catch))*f
-
-        exit
-
-    elseif (v(i_catch) > vt(j_stage(i_catch) + 1, i_catch)) then
-        j_stage(i_catch) = j_stage(i_catch) + 1
-
-        !Check for outside (upper) table bounds
-        if (j_stage(i_catch) > (n_pts(i_catch) + 1)) then
-
-            ! In this case, an extrapolation is needed. We consider a constant flooded area
-            ! over
-            ! the upper bound in stage_table
-            ! Calculates the difference (dV) between the actual volume and maximum volume
-            ! of the stage-area table.
-            ! area-volume table
-            ! Level is computed as Zmax + dV/Amax, where A is assumed to be constant in this
-            ! interval.
-
-            v_excess = v(i_catch) - vt(j_stage(i_catch), i_catch)
-            y = st(j_stage(i_catch), i_catch) + v_excess/(at(j_stage(i_catch), i_catch)*1000000.0)
-            !a remains unchanged
-            a = at(j_stage(i_catch), i_catch)
-
-            ! Avoids access violation of array upper bounds when calling this subroutine.
-            ! again)
-            j_stage(i_catch) = j_stage(i_catch) - 1
-            exit
-            !Exit subroutine%Vinicius Siqueira, 27/12/2016
-        end if
-
-    else
-        j_stage(i_catch) = j_stage(i_catch) - 1
-    end if
-
-end do
-
-end subroutine interpolate_stage_area
+    end subroutine interpolate_stage_area
 
 end module river_inertial

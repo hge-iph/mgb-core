@@ -24,11 +24,14 @@ CLASSIFICATION = {
     "configuration_types": "types", "geometry_types": "types",
     "meteorology_types": "types", "land_types": "types", "river_types": "types",
     "reservoir_types": "types", "diagnostics_types": "types",
-    "catchment": "hydrology", "river_muskingum": "hydrology",
+    "radiation": "hydrology", "interception": "hydrology",
+    "evapotranspiration": "hydrology", "penman_monteith": "hydrology",
+    "soil": "hydrology", "mgb_soil": "hydrology",
+    "catchment_routing": "hydrology", "river_muskingum": "hydrology",
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
-    "file_units": "io", "runner": "runner",
+    "file_units": "io", "runner": "runner", "land_step": "runner",
 }
 
 APPLICATION_ALLOWED_DEPENDENCIES = {
@@ -120,6 +123,10 @@ def edge_allowed(consumer: str, dependency: str) -> bool:
         return dependency_category == "common"
     if category == "types":
         return dependency_category == "types"
+    if category == "hydrology" and (consumer, dependency) in {
+        ("evapotranspiration", "penman_monteith"), ("soil", "mgb_soil"),
+    }:
+        return True
     if category in {"hydrology", "io"}:
         return dependency_category in {"types", "common"} or (
             category == "io" and dependency == "file_units"

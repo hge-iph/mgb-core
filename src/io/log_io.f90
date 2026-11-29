@@ -4,7 +4,6 @@ module log_io
     private
     public :: open_model_log, close_model_log
 
-
 contains
 
     subroutine open_model_log( &

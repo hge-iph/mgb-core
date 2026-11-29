@@ -5,7 +5,6 @@ module hotstart_io
     private
     public :: read_hotstart, read_hotstart_schedule, write_hotstart
 
-
 contains
 
     subroutine read_hotstart_schedule( &

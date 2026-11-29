@@ -6,7 +6,6 @@ module river_muskingum
     public :: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
 
-
 contains
 
     subroutine initialize_muskingum_cunge_routing( &

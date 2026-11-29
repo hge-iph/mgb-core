@@ -14,91 +14,90 @@ module river_types
     public :: river_state
 
     type :: routing_options
-        integer(int32)  :: routing_mode = 0
-        integer(int32)  :: pseudo_2d_enabled = 0
-        integer(int32)  :: thread_count = 0
-        real(real64)  :: courant_alpha = 0
-        real(real64)  :: downstream_water_surface_slope = 0
-        real(real64)  :: overland_flow_width = 0
-        real(real64)  :: overland_manning_n = 0
+        integer(int32) :: routing_mode = 0
+        integer(int32) :: pseudo_2d_enabled = 0
+        integer(int32) :: thread_count = 0
+        real(real64) :: courant_alpha = 0
+        real(real64) :: downstream_water_surface_slope = 0
+        real(real64) :: overland_flow_width = 0
+        real(real64) :: overland_manning_n = 0
     end type routing_options
     public :: allocate_river_parameters
 
     type :: river_parameters
-        integer(int32)  :: inertial_catchment_count = 0
-        integer(int32), allocatable  :: routing_method(:)
-        integer(int32), allocatable  :: muskingum_reach_count(:)
-        real(real32), allocatable  :: muskingum_timestep(:)
-        real(real32), allocatable  :: wave_celerity(:)
-        real(real32), allocatable  :: reference_q(:)
-        integer(int32), allocatable  :: upstream_topology(:, :)
-        real(real64), allocatable  :: stage_table(:, :)
-        real(real64), allocatable  :: volume_table(:, :)
-        real(real64), allocatable  :: area_table(:, :)
-        integer(int32), allocatable  :: routing_downstream_catchment(:)
+        integer(int32) :: inertial_catchment_count = 0
+        integer(int32), allocatable :: routing_method(:)
+        integer(int32), allocatable :: muskingum_reach_count(:)
+        real(real32), allocatable :: muskingum_timestep(:)
+        real(real32), allocatable :: wave_celerity(:)
+        real(real32), allocatable :: reference_q(:)
+        integer(int32), allocatable :: upstream_topology(:, :)
+        real(real64), allocatable :: stage_table(:, :)
+        real(real64), allocatable :: volume_table(:, :)
+        real(real64), allocatable :: area_table(:, :)
+        integer(int32), allocatable :: routing_downstream_catchment(:)
     end type river_parameters
     public :: allocate_river_boundaries
 
     type :: river_boundaries
-        integer(int32)  :: substitution_count = 0
-        integer(int32), allocatable  :: substitution_enabled(:)
-        integer(int32), allocatable  :: substitution_catchment(:)
-        real(real32), allocatable  :: substituted_q(:, :)
+        integer(int32) :: substitution_count = 0
+        integer(int32), allocatable :: substitution_enabled(:)
+        integer(int32), allocatable :: substitution_catchment(:)
+        real(real32), allocatable :: substituted_q(:, :)
     end type river_boundaries
     public :: allocate_land_river_exchange
 
     type :: land_river_exchange
-        real(real64), allocatable  :: catchment_q_previous(:)
-        real(real64), allocatable  :: catchment_q_current(:)
-        real(real64), allocatable  :: groundwater_q(:)
-        real(real64), allocatable  :: subsurface_q(:)
-        real(real64), allocatable  :: surface_q(:)
-        real(real64), allocatable  :: floodplain_infiltration(:)
-        real(real64), allocatable  :: open_water_evaporation_q(:)
-        real(real64), allocatable  :: potential_open_water_et(:)
-        real(real64), allocatable  :: potential_top_radiation_et(:)
-        real(real64), allocatable  :: potential_surface_radiation_et(:)
+        real(real64), allocatable :: catchment_q_previous(:)
+        real(real64), allocatable :: catchment_q_current(:)
+        real(real64), allocatable :: groundwater_q(:)
+        real(real64), allocatable :: subsurface_q(:)
+        real(real64), allocatable :: surface_q(:)
+        real(real64), allocatable :: floodplain_infiltration(:)
+        real(real64), allocatable :: open_water_evaporation_q(:)
+        real(real64), allocatable :: potential_open_water_et(:)
+        real(real64), allocatable :: potential_top_radiation_et(:)
+        real(real64), allocatable :: potential_surface_radiation_et(:)
         real(real32), allocatable :: throughfall(:)
     end type land_river_exchange
     public :: allocate_river_state
 
     type :: river_state
-        real(real64), allocatable  :: incoming_q_previous(:)
-        real(real64), allocatable  :: outgoing_q_previous(:)
-        real(real64), allocatable  :: incoming_q_current(:)
-        real(real64), allocatable  :: outgoing_q_current(:)
-        real(real64), allocatable  :: incoming_groundwater_fraction_current(:)
-        real(real64), allocatable  :: incoming_subsurface_fraction_current(:)
-        real(real64), allocatable  :: incoming_surface_fraction_current(:)
-        real(real64), allocatable  :: outgoing_groundwater_fraction_current(:)
-        real(real64), allocatable  :: outgoing_subsurface_fraction_current(:)
-        real(real64), allocatable  :: outgoing_surface_fraction_current(:)
-        real(real64), allocatable  :: groundwater_routing_volume(:)
-        real(real64), allocatable  :: subsurface_routing_volume(:)
-        real(real64), allocatable  :: surface_routing_volume(:)
-        real(real64), allocatable  :: incoming_q_boundary(:, :)
-        real(real64), allocatable  :: outgoing_q_boundary(:, :)
-        real(real64), allocatable  :: initial_river_q(:, :)
-        real(real64), allocatable  :: flow_velocity(:)
-        real(real64), allocatable  :: incoming_groundwater_fraction_previous(:)
-        real(real64), allocatable  :: incoming_subsurface_fraction_previous(:)
-        real(real64), allocatable  :: incoming_surface_fraction_previous(:)
-        real(real64), allocatable  :: outgoing_groundwater_fraction_previous(:)
-        real(real64), allocatable  :: outgoing_subsurface_fraction_previous(:)
-        real(real64), allocatable  :: outgoing_surface_fraction_previous(:)
-        real(real64), allocatable  :: inertial_q(:)
-        real(real64), allocatable  :: upstream_q(:)
-        real(real64), allocatable  :: current_water_volume(:)
-        real(real64), allocatable  :: previous_water_volume(:)
-        real(real64), allocatable  :: current_flooded_area(:)
-        real(real64), allocatable  :: water_depth(:)
-        real(real64), allocatable  :: water_surface_elevation(:)
-        real(real64), allocatable  :: face_q(:)
-        real(real64), allocatable  :: neighbor_q(:)
-        integer(int32), allocatable  :: stage_table_index(:)
+        real(real64), allocatable :: incoming_q_previous(:)
+        real(real64), allocatable :: outgoing_q_previous(:)
+        real(real64), allocatable :: incoming_q_current(:)
+        real(real64), allocatable :: outgoing_q_current(:)
+        real(real64), allocatable :: incoming_groundwater_fraction_current(:)
+        real(real64), allocatable :: incoming_subsurface_fraction_current(:)
+        real(real64), allocatable :: incoming_surface_fraction_current(:)
+        real(real64), allocatable :: outgoing_groundwater_fraction_current(:)
+        real(real64), allocatable :: outgoing_subsurface_fraction_current(:)
+        real(real64), allocatable :: outgoing_surface_fraction_current(:)
+        real(real64), allocatable :: groundwater_routing_volume(:)
+        real(real64), allocatable :: subsurface_routing_volume(:)
+        real(real64), allocatable :: surface_routing_volume(:)
+        real(real64), allocatable :: incoming_q_boundary(:, :)
+        real(real64), allocatable :: outgoing_q_boundary(:, :)
+        real(real64), allocatable :: initial_river_q(:, :)
+        real(real64), allocatable :: flow_velocity(:)
+        real(real64), allocatable :: incoming_groundwater_fraction_previous(:)
+        real(real64), allocatable :: incoming_subsurface_fraction_previous(:)
+        real(real64), allocatable :: incoming_surface_fraction_previous(:)
+        real(real64), allocatable :: outgoing_groundwater_fraction_previous(:)
+        real(real64), allocatable :: outgoing_subsurface_fraction_previous(:)
+        real(real64), allocatable :: outgoing_surface_fraction_previous(:)
+        real(real64), allocatable :: inertial_q(:)
+        real(real64), allocatable :: upstream_q(:)
+        real(real64), allocatable :: current_water_volume(:)
+        real(real64), allocatable :: previous_water_volume(:)
+        real(real64), allocatable :: current_flooded_area(:)
+        real(real64), allocatable :: water_depth(:)
+        real(real64), allocatable :: water_surface_elevation(:)
+        real(real64), allocatable :: face_q(:)
+        real(real64), allocatable :: neighbor_q(:)
+        integer(int32), allocatable :: stage_table_index(:)
         real(real32), allocatable :: previous_outer_discharge(:)
     end type river_state
-
 
 contains
 

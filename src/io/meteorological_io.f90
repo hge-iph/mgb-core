@@ -6,7 +6,6 @@ module meteorological_io
     public :: open_meteorological_inputs, read_climatology, read_meteorological_forcing, &
         & close_meteorological_inputs
 
-
 contains
 
     subroutine open_meteorological_inputs( &

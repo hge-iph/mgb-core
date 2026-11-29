@@ -11,31 +11,30 @@ module meteorology_types
     public :: atmospheric_forcing
 
     type :: meteorological_options
-        integer(int32)  :: use_temperature_timeseries = 0
-        integer(int32)  :: use_radiation_timeseries = 0
-        integer(int32)  :: use_humidity_timeseries = 0
-        integer(int32)  :: use_wind_timeseries = 0
-        integer(int32)  :: use_pressure_timeseries = 0
-        integer(int32)  :: monthly_radiation_option = 0
+        integer(int32) :: use_temperature_timeseries = 0
+        integer(int32) :: use_radiation_timeseries = 0
+        integer(int32) :: use_humidity_timeseries = 0
+        integer(int32) :: use_wind_timeseries = 0
+        integer(int32) :: use_pressure_timeseries = 0
+        integer(int32) :: monthly_radiation_option = 0
     end type meteorological_options
     public :: allocate_atmospheric_forcing
 
     type :: atmospheric_forcing
-        real(real32), allocatable  :: monthly_air_temperature(:, :)
-        real(real32), allocatable  :: monthly_relative_humidity(:, :)
-        real(real32), allocatable  :: monthly_wind_speed(:, :)
-        real(real32), allocatable  :: monthly_air_pressure(:, :)
-        real(real32), allocatable  :: monthly_solar_input(:, :)
-        real(real32), allocatable  :: climate_station_coordinates(:, :)
-        real(real32), allocatable  :: previous_air_temperature(:)
-        real(real32), allocatable  :: air_temperature(:)
-        real(real32), allocatable  :: relative_humidity(:)
-        real(real32), allocatable  :: wind_speed(:)
-        real(real32), allocatable  :: solar_input(:)
-        real(real32), allocatable  :: air_pressure(:)
-        real(real32), allocatable  :: precipitation(:)
+        real(real32), allocatable :: monthly_air_temperature(:, :)
+        real(real32), allocatable :: monthly_relative_humidity(:, :)
+        real(real32), allocatable :: monthly_wind_speed(:, :)
+        real(real32), allocatable :: monthly_air_pressure(:, :)
+        real(real32), allocatable :: monthly_solar_input(:, :)
+        real(real32), allocatable :: climate_station_coordinates(:, :)
+        real(real32), allocatable :: previous_air_temperature(:)
+        real(real32), allocatable :: air_temperature(:)
+        real(real32), allocatable :: relative_humidity(:)
+        real(real32), allocatable :: wind_speed(:)
+        real(real32), allocatable :: solar_input(:)
+        real(real32), allocatable :: air_pressure(:)
+        real(real32), allocatable :: precipitation(:)
     end type atmospheric_forcing
-
 
 contains
 

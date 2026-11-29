@@ -4,7 +4,6 @@ module reservoirs
     private
     public :: initialize_reservoir_state
 
-
 contains
 
     subroutine initialize_reservoir_state( &

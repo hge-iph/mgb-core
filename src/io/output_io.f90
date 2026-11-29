@@ -5,7 +5,6 @@ module output_io
     private
     public :: open_model_outputs, write_model_outputs, close_model_outputs
 
-
 contains
 
     subroutine open_model_outputs( &

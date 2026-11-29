@@ -12,40 +12,39 @@ module diagnostics_types
     public :: allocate_water_diagnostics
 
     type :: water_diagnostics
-        real(real64), allocatable  :: total_water_storage(:)
-        real(real64), allocatable  :: evapotranspiration(:, :)
-        real(real64), allocatable  :: grace_total_water_storage(:)
+        real(real64), allocatable :: total_water_storage(:)
+        real(real64), allocatable :: evapotranspiration(:, :)
+        real(real64), allocatable :: grace_total_water_storage(:)
     end type water_diagnostics
     public :: allocate_output_buffers
 
     type :: output_buffers
-        real(real32), allocatable  :: q_river_output(:)
-        real(real32), allocatable  :: water_surface_elevation_output(:)
-        real(real32), allocatable  :: total_water_storage_output(:)
-        real(real32), allocatable  :: flooded_area_output(:)
-        real(real32), allocatable  :: hand_output(:)
-        real(real32), allocatable  :: incremental_q_output(:)
-        real(real32), allocatable  :: et_output(:)
-        real(real32), allocatable  :: groundwater_q_output(:)
-        real(real32), allocatable  :: soil_saturation_output(:)
-        real(real32), allocatable  :: interception_et_output(:)
-        real(real32), allocatable  :: soil_vegetation_et_output(:)
-        real(real32), allocatable  :: open_water_et_output(:)
-        real(real32), allocatable  :: water_hru_et_output(:)
-        real(real32), allocatable  :: potential_open_water_et_output(:)
-        real(real32), allocatable  :: soil_water_output(:)
-        real(real32), allocatable  :: capillary_water_output(:)
-        real(real32), allocatable  :: interception_storage_output(:)
-        real(real32), allocatable  :: surface_storage_depth_output(:)
-        real(real32), allocatable  :: subsurface_storage_depth_output(:)
-        real(real32), allocatable  :: groundwater_storage_depth_output(:)
-        real(real32), allocatable  :: surface_runoff_depth_output(:)
-        real(real32), allocatable  :: subsurface_runoff_depth_output(:)
-        real(real32), allocatable  :: groundwater_runoff_depth_output(:)
-        real(real32), allocatable  :: surface_water_output(:)
-        real(real32), allocatable  :: catchment_q_output(:)
+        real(real32), allocatable :: q_river_output(:)
+        real(real32), allocatable :: water_surface_elevation_output(:)
+        real(real32), allocatable :: total_water_storage_output(:)
+        real(real32), allocatable :: flooded_area_output(:)
+        real(real32), allocatable :: hand_output(:)
+        real(real32), allocatable :: incremental_q_output(:)
+        real(real32), allocatable :: et_output(:)
+        real(real32), allocatable :: groundwater_q_output(:)
+        real(real32), allocatable :: soil_saturation_output(:)
+        real(real32), allocatable :: interception_et_output(:)
+        real(real32), allocatable :: soil_vegetation_et_output(:)
+        real(real32), allocatable :: open_water_et_output(:)
+        real(real32), allocatable :: water_hru_et_output(:)
+        real(real32), allocatable :: potential_open_water_et_output(:)
+        real(real32), allocatable :: soil_water_output(:)
+        real(real32), allocatable :: capillary_water_output(:)
+        real(real32), allocatable :: interception_storage_output(:)
+        real(real32), allocatable :: surface_storage_depth_output(:)
+        real(real32), allocatable :: subsurface_storage_depth_output(:)
+        real(real32), allocatable :: groundwater_storage_depth_output(:)
+        real(real32), allocatable :: surface_runoff_depth_output(:)
+        real(real32), allocatable :: subsurface_runoff_depth_output(:)
+        real(real32), allocatable :: groundwater_runoff_depth_output(:)
+        real(real32), allocatable :: surface_water_output(:)
+        real(real32), allocatable :: catchment_q_output(:)
     end type output_buffers
-
 
 contains
 

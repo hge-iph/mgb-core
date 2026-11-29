@@ -12,45 +12,44 @@ module geometry_types
     public :: allocate_catchment_geometry
 
     type :: catchment_geometry
-        integer(int32)  :: catchment_count = 0
-        integer(int32)  :: hru_count = 0
-        integer(int32)  :: subbasin_count = 0
-        integer(int32)  :: climate_region_count = 0
-        integer(int32), allocatable  :: catchment_subbasin(:)
-        integer(int32), allocatable  :: downstream_catchment(:)
-        real(real32), allocatable  :: longest_reach_slope(:)
-        real(real32), allocatable  :: longest_reach_length(:)
-        real(real32), allocatable  :: catchment_lon(:)
-        real(real32), allocatable  :: catchment_lat(:)
-        integer(int32), allocatable  :: climate_region(:)
-        real(real32), allocatable  :: catchment_area(:)
-        real(real32), allocatable  :: drainage_area(:)
-        real(real32), allocatable  :: hru_percentage(:, :)
-        integer(int32), allocatable  :: catchment_order(:)
-        integer(int32), allocatable  :: catchments_per_subbasin(:)
-        character(10), allocatable  :: hru_name(:)
-        integer(int32), allocatable  :: subbasin_outlet_catchment(:)
+        integer(int32) :: catchment_count = 0
+        integer(int32) :: hru_count = 0
+        integer(int32) :: subbasin_count = 0
+        integer(int32) :: climate_region_count = 0
+        integer(int32), allocatable :: catchment_subbasin(:)
+        integer(int32), allocatable :: downstream_catchment(:)
+        real(real32), allocatable :: longest_reach_slope(:)
+        real(real32), allocatable :: longest_reach_length(:)
+        real(real32), allocatable :: catchment_lon(:)
+        real(real32), allocatable :: catchment_lat(:)
+        integer(int32), allocatable :: climate_region(:)
+        real(real32), allocatable :: catchment_area(:)
+        real(real32), allocatable :: drainage_area(:)
+        real(real32), allocatable :: hru_percentage(:, :)
+        integer(int32), allocatable :: catchment_order(:)
+        integer(int32), allocatable :: catchments_per_subbasin(:)
+        character(10), allocatable :: hru_name(:)
+        integer(int32), allocatable :: subbasin_outlet_catchment(:)
     end type catchment_geometry
     public :: allocate_river_geometry
 
     type :: river_geometry
-        real(real32), allocatable  :: river_width(:)
-        real(real32), allocatable  :: river_length(:)
-        real(real32), allocatable  :: river_slope(:)
-        real(real32), allocatable  :: n_manning(:)
-        integer(int32), allocatable  :: floodplain_point_count(:)
-        integer(int32), allocatable  :: floodplain_bottom_elevation(:)
-        integer(int32), allocatable  :: floodplain_elevation(:, :)
-        real(real64), allocatable  :: floodplain_area(:, :)
-        real(real64), allocatable  :: bankfull_depth(:)
-        real(real64), allocatable  :: face_catchment_1(:)
-        real(real64), allocatable  :: face_catchment_2(:)
-        real(real64), allocatable  :: first_face_elevation(:)
-        real(real64), allocatable  :: second_face_elevation(:)
-        real(real64), allocatable  :: face_distance(:)
-        integer(int32)  :: face_count = 0
+        real(real32), allocatable :: river_width(:)
+        real(real32), allocatable :: river_length(:)
+        real(real32), allocatable :: river_slope(:)
+        real(real32), allocatable :: n_manning(:)
+        integer(int32), allocatable :: floodplain_point_count(:)
+        integer(int32), allocatable :: floodplain_bottom_elevation(:)
+        integer(int32), allocatable :: floodplain_elevation(:, :)
+        real(real64), allocatable :: floodplain_area(:, :)
+        real(real64), allocatable :: bankfull_depth(:)
+        real(real64), allocatable :: face_catchment_1(:)
+        real(real64), allocatable :: face_catchment_2(:)
+        real(real64), allocatable :: first_face_elevation(:)
+        real(real64), allocatable :: second_face_elevation(:)
+        real(real64), allocatable :: face_distance(:)
+        integer(int32) :: face_count = 0
     end type river_geometry
-
 
 contains
 

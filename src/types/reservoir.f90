@@ -11,13 +11,12 @@ module reservoir_types
     public :: allocate_reservoir_data
 
     type :: reservoir_data
-        integer(int32)  :: reservoir_count = 0
-        integer(int32)  :: reservoir_substitution_enabled = 0
-        integer(int32), allocatable  :: reservoir_index_by_catchment(:)
-        integer(int32), allocatable  :: reservoir_start_timestep(:)
-        real(real64), allocatable  :: reservoir_outflow(:, :)
+        integer(int32) :: reservoir_count = 0
+        integer(int32) :: reservoir_substitution_enabled = 0
+        integer(int32), allocatable :: reservoir_index_by_catchment(:)
+        integer(int32), allocatable :: reservoir_start_timestep(:)
+        real(real64), allocatable :: reservoir_outflow(:, :)
     end type reservoir_data
-
 
 contains
 
