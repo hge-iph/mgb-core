@@ -123,6 +123,7 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
     if category == "hydrology":
         return dependency_category in {"types", "common"} or (
             dependency_category == "hydrology" and processes[consumer] == processes[dependency]
+            and dependency not in PUBLIC_PROCESSES
         )
     if category == "io":
         return dependency_category in {"types", "common"} or dependency == "file_units"

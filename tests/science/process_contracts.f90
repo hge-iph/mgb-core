@@ -70,6 +70,13 @@ program process_contracts
         if (solution%fluxes%actual_et > inputs%et_demand) error stop 'Accepted ET exceeds demand'
     end do
 
+    inputs = soil_inputs(0._real64, 0._real64, 2._real64, 10._real64, 86400._real32, .true.)
+    solution = solve_soil(single_layer_method, 100._real64, coefficients, inputs)
+    if (abs(solution%fluxes%floodplain_infiltration - 0.4_real64) > 1.e-12_real64) error stop 'Floodplain exchange'
+    inputs%floodplain_coupling = .false.
+    solution = solve_soil(single_layer_method, 100._real64, coefficients, inputs)
+    if (solution%fluxes%floodplain_infiltration /= 0._real64) error stop 'Inactive floodplain exchange'
+
     canopy = solve_interception(0.1_real64, 5._real64, 2._real64, 0.2_real64, 86400._real32)
     residual = 0.1_real64 + 5._real64 - canopy%water - canopy%throughfall - canopy%evaporation
     if (abs(residual) > 1.e-14_real64) error stop 'Canopy balance'

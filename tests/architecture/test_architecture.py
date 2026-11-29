@@ -147,6 +147,11 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.write("hydrology/soil/soil.f90", self.behavior_module("soil", "use new_soil, only: value"))
         self.assertEqual([], check_tree(self.src))
 
+    def test_coupling_imports_process_api(self) -> None:
+        self.write("hydrology/soil/single_layer.f90", self.behavior_module("soil_single_layer"))
+        self.write("coupling/example.f90", self.behavior_module("example", "use soil_single_layer, only: value"))
+        self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+
     def test_method_cannot_call_another_process(self) -> None:
         self.write("hydrology/soil/new_soil.f90", self.behavior_module("new_soil"))
         self.write("hydrology/et/new_et.f90", self.behavior_module("new_et", "use new_soil, only: value"))

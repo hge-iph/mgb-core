@@ -291,7 +291,6 @@ contains
         real(real64) :: linear_storage_total
         real(real64), parameter :: rho_w = 1000.0
 
-        ! Gets day of the year (day_of_year) for computing radiation
 
 
         ! Initialize variables accumulated across HRUs.

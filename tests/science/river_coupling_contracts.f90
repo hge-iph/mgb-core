@@ -30,7 +30,22 @@ program river_coupling_contracts
         & prepare_reservoir_coupling
     use river_step, only: &
         & advance_river_system
+    use coupled_step, only: advance_coupled_step
+    use configuration_types, only: simulation_clock
+    use meteorology_types, only: meteorological_options, atmospheric_forcing
+    use land_types, only: soil_parameters, vegetation_parameters, catchment_parameters, soil_state, &
+        canopy_state, catchment_state, evapotranspiration_memory
     implicit none
+    type(simulation_clock) :: clock
+    type(meteorological_options) :: weather_options
+    type(atmospheric_forcing) :: weather
+    type(soil_parameters) :: soil
+    type(vegetation_parameters) :: vegetation
+    type(catchment_parameters) :: catchment
+    type(soil_state) :: water
+    type(canopy_state) :: canopy
+    type(catchment_state) :: stores
+    type(evapotranspiration_memory) :: memory
     type(run_settings) :: settings
     type(catchment_geometry) :: basin
     type(river_geometry) :: channels
@@ -145,4 +160,15 @@ program river_coupling_contracts
     if (hydraulics%water_surface_elevation(1) /= 1._real64) error stop 'Stage interpolation preceded volume cap'
     if (hydraulics%previous_outer_discharge(1) /= 8) error stop 'Substep changed outer-step history'
     if (exchange%catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
+
+    ! Skip prescribed land input and exercise the entire outer interval without file output.
+    boundaries%substitution_enabled = 1
+    allocate (weather%precipitation(1))
+    weather%precipitation = 0
+    outputs%q_river_output = -99
+    call advance_coupled_step(settings, clock, basin, channels, weather_options, weather, soil, vegetation, &
+        catchment, water, canopy, stores, options, coefficients, boundaries, exchange, hydraulics, reservoir_inputs, &
+        diagnostics, outputs, memory, 1)
+    if (hydraulics%previous_outer_discharge(1) /= 4) error stop 'Outer step did not record discharge'
+    if (outputs%q_river_output(1) /= -99) error stop 'History depends on output packing'
 end program river_coupling_contracts

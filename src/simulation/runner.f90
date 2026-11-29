@@ -284,10 +284,8 @@ contains
         type(evapotranspiration_memory), intent(inout) :: et_memory
 
         integer(int32), intent(out) :: i_step
-        integer(int32) :: i_catch
         real(real32) :: maximum_domain_q
         real(real32) :: completion_percentage
-        real(real32) :: river_stage
         ! Current statistics
 
         write (*, *) ' IT         Date       Max flow (m3/s)%Complete'

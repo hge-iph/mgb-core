@@ -110,15 +110,7 @@ module land_types
     type :: evapotranspiration_context
         real(real64) :: wet_canopy_demand
         real(real64) :: open_water_demand
-        real(real64) :: vapour_slope
-        real(real64) :: net_radiation
-        real(real64) :: air_density
-        real(real64) :: vapour_deficit
-        real(real64) :: aerodynamic_resistance
-        real(real64) :: psychrometric_constant
-        real(real64) :: surface_resistance
-        real(real64) :: latent_heat
-        real(real32) :: timestep
+        real(real64) :: full_energy_soil_demand
         real(real64) :: next_resistance_factor
     end type evapotranspiration_context
 

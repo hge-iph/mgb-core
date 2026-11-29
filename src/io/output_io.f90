@@ -372,12 +372,12 @@ contains
             & water_diagnostics, &
             & output_buffers
 
-        type(catchment_geometry), intent(inout) :: basin
+        type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
         type(river_parameters), intent(in) :: river_coefficients
-        type(land_river_exchange), intent(inout) :: exchange
-        type(river_state), intent(inout) :: hydraulics
-        type(water_diagnostics), intent(inout) :: diagnostics
+        type(land_river_exchange), intent(in) :: exchange
+        type(river_state), intent(in) :: hydraulics
+        type(water_diagnostics), intent(in) :: diagnostics
         type(output_buffers), intent(inout) :: outputs
         integer(int32) :: i_catch
         real(real32) :: river_stage

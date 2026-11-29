@@ -82,15 +82,8 @@ contains
             & rho_w))
         context%open_water_demand = ((s_e*r_net + rho_a*c_p*e_d/r_aw)/(s_e + gamma*(1.0 + 0.0/r_aw)))*((1000.0*timestep)/ &
             & (lambda_e*rho_w))
-        context%vapour_slope = s_e
-        context%net_radiation = r_net
-        context%air_density = rho_a
-        context%vapour_deficit = e_d
-        context%aerodynamic_resistance = r_a
-        context%psychrometric_constant = gamma
-        context%surface_resistance = rs
-        context%latent_heat = lambda_e
-        context%timestep = timestep
+        context%full_energy_soil_demand = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + rs/r_a)))*((1000.0*timestep)/ &
+            & (lambda_e*rho_w))
         context%next_resistance_factor = f_rs
     end function prepare_penman_monteith
 
@@ -102,12 +95,7 @@ contains
         type(evapotranspiration_context), intent(in) :: context
         real(real64), intent(in) :: remaining_energy_fraction
         real(real64) :: et
-        real(real64), parameter :: rho_w = 1000.0
-        real(real64), parameter :: c_p = 0.001013
-        et = ((context%vapour_slope*context%net_radiation + context%air_density*c_p*context%vapour_deficit/ &
-            & context%aerodynamic_resistance)/(context%vapour_slope + context%psychrometric_constant*(1.0 + &
-            & context%surface_resistance/context%aerodynamic_resistance)))*((1000.0*context%timestep)/(context%latent_heat*rho_w))
-        et = remaining_energy_fraction*et
+        et = remaining_energy_fraction*context%full_energy_soil_demand
         et = et*1.0
     end function finish_penman_monteith
 
