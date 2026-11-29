@@ -133,14 +133,14 @@ execution under the current formulation.
 
 ## River processes
 
-`routing` owns the Muskingum-Cunge and inertial implementations and their
-preparation and initialization. Its phase interfaces expose the inertial CFL
+`river_channel_routing` owns the Muskingum-Cunge and inertial implementations
+and their preparation and initialization. Its phase interfaces expose the inertial CFL
 calculation, discharge phase, and continuity phase. `river_step` coordinates
 those phases with reservoir boundary updates. Muskingum retains its internal
 reach and network schedule.
 
-`reservoirs` owns prescribed-release interpolation and storage constraints.
-Preparation builds an active mapped-catchment list using the hydraulic
+`reservoir_operation` owns prescribed-release interpolation and storage
+constraints. Preparation builds an active mapped-catchment list using the hydraulic
 subbasin bounds. Substeps evaluate only that list, so a disabled process adds
 no full-domain reservoir scan. `reservoir_boundary` supplies requested flows
 and volume limits to routing.

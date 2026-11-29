@@ -69,7 +69,10 @@ initializes catchment and routing state, handles hotstarts, and calls
 
 `MODELO` read forcing, called `CELULA`, routed through `REDE` or
 `flood_inercial`, and called `WRITE_OUTPUT`. The current
-`run_timestep_loop` reads forcing, calls `advance_land` and `advance_river_system`, fills output buffers, and calls `output_io`.
+`run_timestep_loop` reads forcing and calls `advance_one_step`. That coordinator
+calls `advance_land` and `advance_river_system`, then records the physical
+discharge history. The runner calls `pack_model_outputs` to fill output buffers
+and `write_model_outputs` to serialize them.
 
 The current timestep ordering and explicit data handoffs are described in
 [Execution and data flow](../architecture/execution-and-data-flow.md). The

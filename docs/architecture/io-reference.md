@@ -149,10 +149,11 @@ Hotstarts are named water_balance_state_DATE.bin and
 inertial_state_DATE.bin, where DATE is the existing YYYYMMDDHH date string.
 The water-balance file stores the legacy state vector in its existing order:
 HRU soil/interception state, catchment reservoir state, routing state, and
-other water-balance values. The inertial file stores nine double-precision
-values per catchment in the existing order: inertial discharge, water depth,
-water-surface elevation, previous volume, current volume, flooded area, stage
-table index, face discharge, and neighbor discharge.
+other water-balance values. The inertial file stores nine successive
+double-precision arrays, each containing `catchment_count` values in catchment
+index order. The field order is inertial discharge, water depth, water-surface
+elevation, previous volume, current volume, flooded area, stage table index,
+face discharge, and neighbor discharge.
 
 `hotstart_schedule.txt` is loaded for write mode 2; the current writer does
 not consult that schedule. Modes 2 and 3 call the writer at each timestep

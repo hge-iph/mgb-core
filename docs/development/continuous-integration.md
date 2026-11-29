@@ -6,10 +6,12 @@ site.
 
 ## Documentation workflow
 
-The documentation workflow runs on pull requests and pushes to `main`. It
-uses Python 3.12, installs `requirements-docs.txt`, and runs
-`python -m mkdocs build --strict`. A successful push to `main` uploads the
-generated `site/` directory and deploys it to GitHub Pages.
+The documentation workflow runs when pull requests open, reopen, or receive
+new commits, and on pushes to its configured branches. It uses Python 3.12,
+installs `requirements-docs.txt`, and runs `python -m mkdocs build --strict`.
+Successful push builds, including pushes to `main`, upload the generated
+`site/` directory and deploy it to GitHub Pages. The branch filters are defined
+in `.github/workflows/docs.yml`.
 
 Each pull-request revision also includes a `documentation-preview` artifact
 containing the rendered site. Its pages use `.html` links, so the extracted
@@ -22,9 +24,11 @@ python -m mkdocs build --strict --no-directory-urls --site-dir build/docs-previe
 
 ## Fortran format and architecture workflow
 
-The format workflow runs on pull requests and pushes. It installs the pinned
-development tools, checks Fortran formatting, checks the module architecture,
-and runs the focused architecture-checker unit tests.
+The format workflow runs when pull requests open or reopen and on manual
+dispatch. Its pull-request event list is `opened, reopened`; subsequent commits
+and pushes do not trigger this workflow. It installs the pinned development
+tools, checks Fortran formatting, checks the module architecture, and runs the
+focused architecture-checker unit tests.
 
 ## GNU Fortran regression workflow
 
@@ -35,8 +39,11 @@ specific to the workflow run and attempt. Archive and per-file hashes are
 verified before the build and model execution.
 
 The workflow configures `build/gfortran`, builds the executable, and runs the
-complete CTest suite: architecture, regression-harness unit tests, and both
-Magdalena routing regressions. The model runs use the verified downloaded
+complete eight-test CTest suite: four scientific contract executables,
+architecture, regression-harness unit tests, and both Magdalena routing
+regressions. The [scientific process contracts](testing.md#scientific-process-contracts)
+cover land processes, reservoirs, river coupling, and output independence.
+The model runs use the verified downloaded
 archive. Public fixture downloads permit fork pull requests to use the same
 path without repository secrets. Failed runs upload the CTest logs and
 preserved runtime directories as artifacts.

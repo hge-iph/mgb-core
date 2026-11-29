@@ -24,18 +24,19 @@ soil-water fraction.
 | --- | --- | --- |
 | Legacy source and runtime baseline | [`41146b1`](https://github.com/HGE-IPH/MGB-model/commit/41146b1) | Parent of the architecture refactor in #11; the source tree contains 43 flat Fortran files. |
 | Architecture refactor | [`a14415a`](https://github.com/HGE-IPH/MGB-model/commit/a14415a) | Refactor commit for #11. |
-| Current implementation | [`3858334`](https://github.com/HGE-IPH/MGB-model/commit/3858334) | Repository `main` when this reference was prepared. |
+| Initial migration reference | [`3858334`](https://github.com/HGE-IPH/MGB-model/commit/3858334) | Repository `main` when the migration reference was first prepared. |
 
 The source comparison uses the parent of #11 as its baseline. The runtime
 comparison uses that revision's readers, writers, namelists, and regression
-fixtures.
+fixtures. Current destinations follow the source tree in the same revision as
+this documentation.
 
 ## How to use the tables
 
 The tables record correspondence for reading and migration work. “Split” means one legacy file or variable now has owners in more than one module. “Consolidated” means multiple legacy routines or files now share one current owner. “Removed” means the old interface or calculation has no current counterpart. An item marked “absorbed” remains part of a larger current procedure but no longer has a separate entry point.
 
 The [shared-variable mapping](shared-variables.md) lists former globals by
-their current module. The [routine-local mapping](routine-locals.md) lists
+their current owner. The [routine-local mapping](routine-locals.md) lists
 selected former globals now used as local equation inputs or temporaries.
 
 For current implementation, see:

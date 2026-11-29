@@ -10,9 +10,9 @@ which state updates occur together.
 ```mermaid
 flowchart TD
     CONFIG["Configuration selector<br/>run_settings or process options"] --> COORD["Simulation coordinator"]
-    COORD -->|"Physical inputs + coefficients + prior state"| API["Process interface<br/>example: soil.solve_soil"]
+    COORD -->|"Physical inputs + coefficients + prior state"| API["Process interface<br/>soil_water_balance: solve_soil"]
     API --> SELECT{"Selected method"}
-    SELECT --> CURRENT["soil_single_layer.solve_single_layer"]
+    SELECT --> CURRENT["soil_single_layer: solve_single_layer"]
     SELECT -. "Future method" .-> NEW["Another named soil formulation"]
     CURRENT --> RESULT["soil_solution<br/>next water + accepted fluxes"]
     NEW -.-> RESULT
