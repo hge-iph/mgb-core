@@ -3,7 +3,7 @@ module river_series
     use, intrinsic :: iso_fortran_env, only: &
         & int32, &
         & real64
-    use river_extension_types, only: &
+    use river_types, only: &
         & time_series, &
         & series_instantaneous, &
         & series_interval_mean

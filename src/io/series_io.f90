@@ -8,7 +8,7 @@ module series_io
         & ieee_is_finite
     use configuration_types, only: &
         & simulation_clock
-    use river_extension_types, only: &
+    use river_types, only: &
         & time_series
     use date_time, only: &
         & calculate_integer_julian_day, &

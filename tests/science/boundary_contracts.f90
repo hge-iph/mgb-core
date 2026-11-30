@@ -1,7 +1,7 @@
 program boundary_contracts
     use, intrinsic :: iso_fortran_env, only: &
         & real64
-    use river_extension_types, only: &
+    use river_types, only: &
         & boundary_data, &
         & river_boundary_conditions, &
         & allocate_boundary_conditions, &
@@ -12,8 +12,10 @@ program boundary_contracts
         & series_interval_mean
     use river_prescribed_boundary, only: &
         & evaluate_boundary_conditions
+    use diagnostics_types, only: river_diagnostics
     implicit none
     type(boundary_data) :: data
+    type(river_diagnostics) :: diagnostics
     type(river_boundary_conditions) :: conditions
     real(real64) :: partition(6)
     real(real64) :: volume
@@ -29,19 +31,20 @@ program boundary_contracts
         & data, &
         & 0._real64, &
         & 1._real64, &
-        & conditions)
+        & conditions, &
+        & diagnostics)
     if (any(conditions%discharge_active) .or. any(conditions%stage_active)) &
         & error stop 'Disabled boundaries evaluated unavailable definitions'
 
     data%enabled = .true.
     allocate (data%definitions(4))
     allocate (data%series(2))
-    allocate (data%requested_volume(4))
-    allocate (data%accepted_volume(4))
-    allocate (data%unmet_volume(4))
-    data%requested_volume = 0
-    data%accepted_volume = 13
-    data%unmet_volume = 17
+    allocate (diagnostics%requested_volume(4))
+    allocate (diagnostics%accepted_volume(4))
+    allocate (diagnostics%unmet_volume(4))
+    diagnostics%requested_volume = 0
+    diagnostics%accepted_volume = 13
+    diagnostics%unmet_volume = 17
     do boundary_index = 1, 4
         data%definitions(boundary_index)%catchment = boundary_index
         data%definitions(boundary_index)%condition = boundary_discharge
@@ -62,7 +65,8 @@ program boundary_contracts
         & data, &
         & 500._real64, &
         & 3500._real64, &
-        & conditions)
+        & conditions, &
+        & diagnostics)
     if (.not. all(conditions%discharge_active(1:3))) error stop 'Signed or zero discharge failed activation'
     if (conditions%discharge_active(4) .or. conditions%discharge_active(5)) error stop 'Discharge leaked to another target'
     if (conditions%discharge(1) /= -3 .or. conditions%discharge(2) /= 0) error stop 'Constant discharge changed'
@@ -71,38 +75,40 @@ program boundary_contracts
     if (.not. conditions%stage_active(4)) error stop 'Stage boundary failed activation'
     if (count(conditions%stage_active) /= 1) error stop 'Stage leaked to another target'
     if (conditions%stage(4) /= 10.5_real64) error stop 'Stage was not evaluated at substep start'
-    if (data%requested_volume(1) /= -9000 .or. data%requested_volume(2) /= 0) &
+    if (diagnostics%requested_volume(1) /= -9000 .or. diagnostics%requested_volume(2) /= 0) &
         & error stop 'Constant signed requested volume'
-    if (data%requested_volume(3) /= 6250 .or. data%requested_volume(4) /= 0) &
+    if (diagnostics%requested_volume(3) /= 6250 .or. diagnostics%requested_volume(4) /= 0) &
         & error stop 'Boundary requested diagnostics'
-    if (any(data%accepted_volume /= 13) .or. any(data%unmet_volume /= 17)) &
+    if (any(diagnostics%accepted_volume /= 13) .or. any(diagnostics%unmet_volume /= 17)) &
         & error stop 'Evaluator changed accepted-flow diagnostics'
 
     partition = [0._real64, 125._real64, 1700._real64, 2100._real64, 3300._real64, 4000._real64]
-    data%requested_volume = 0
+    diagnostics%requested_volume = 0
     volume = 0
     do i_step = 1, size(partition) - 1
         call evaluate_boundary_conditions( &
             & data, &
             & partition(i_step), &
             & partition(i_step + 1), &
-            & conditions)
+            & conditions, &
+        & diagnostics)
         volume = volume + conditions%discharge(3)*(partition(i_step + 1) - partition(i_step))
     end do
     if (abs(volume - 9000) > 1.e-10_real64) error stop 'Instantaneous volume depends on CFL partition'
-    if (abs(data%requested_volume(3) - volume) > 1.e-10_real64) error stop 'Requested volume accumulation'
+    if (abs(diagnostics%requested_volume(3) - volume) > 1.e-10_real64) error stop 'Requested volume accumulation'
 
     data%definitions(3)%mode = series_interval_mean
     data%definitions(4)%mode = series_constant
     data%definitions(4)%constant_value = -1
-    data%requested_volume = 0
+    diagnostics%requested_volume = 0
     volume = 0
     do i_step = 1, size(partition) - 1
         call evaluate_boundary_conditions( &
             & data, &
             & partition(i_step), &
             & partition(i_step + 1), &
-            & conditions)
+            & conditions, &
+        & diagnostics)
         volume = volume + conditions%discharge(3)*(partition(i_step + 1) - partition(i_step))
     end do
     if (abs(volume - 12000) > 1.e-10_real64) error stop 'Interval means lost volume at knots'
@@ -111,6 +117,7 @@ program boundary_contracts
         & data, &
         & 1000._real64, &
         & 1100._real64, &
-        & conditions)
+        & conditions, &
+        & diagnostics)
     if (conditions%discharge(3) /= 6) error stop 'Interval mean is not left-closed at a knot'
 end program boundary_contracts

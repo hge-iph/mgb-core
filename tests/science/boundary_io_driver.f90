@@ -13,7 +13,7 @@ program boundary_io_driver
     use river_types, only: &
         & river_parameters, &
         & allocate_river_parameters
-    use river_extension_types, only: &
+    use river_types, only: &
         & boundary_data
     use boundary_io, only: &
         & read_boundary_data
@@ -79,8 +79,6 @@ program boundary_io_driver
         if (allocated(data%definitions)) error stop 'Disabled boundary IO allocated input data'
         stop
     end if
-    if (any(data%requested_volume /= 0) .or. any(data%accepted_volume /= 0) .or. any(data%unmet_volume /= 0)) &
-        & error stop 'Boundary diagnostic initialization'
     write (*, '(a,i0)') 'Loaded boundaries: ', size(data%definitions)
     if (size(data%definitions) > 0) then
         if (data%definitions(1)%series_index > 0) then

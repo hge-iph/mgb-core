@@ -14,7 +14,6 @@ program river_coupling_contracts
         & land_river_exchange, &
         & river_state, &
         & allocate_river_parameters, &
-        & allocate_river_boundaries, &
         & allocate_land_river_exchange, &
         & allocate_river_state
     use diagnostics_types, only: &
@@ -22,7 +21,7 @@ program river_coupling_contracts
         & allocate_water_diagnostics
     use river_step, only: &
         & advance_river_system
-    use river_extension_types, only: &
+    use river_types, only: &
         & boundary_discharge, &
         & series_constant
     use advance, only: advance_one_step
@@ -69,11 +68,6 @@ program river_coupling_contracts
         & 1)
     call allocate_river_parameters( &
         & coefficients, &
-        & 1)
-    call allocate_river_boundaries( &
-        & boundaries, &
-        & 1, &
-        & 0, &
         & 1)
     call allocate_land_river_exchange( &
         & exchange, &
@@ -128,9 +122,9 @@ program river_coupling_contracts
     boundaries%prescribed%enabled = .true.
     allocate (boundaries%prescribed%definitions(1))
     allocate (boundaries%prescribed%series(0))
-    allocate (boundaries%prescribed%requested_volume(1))
-    allocate (boundaries%prescribed%accepted_volume(1))
-    allocate (boundaries%prescribed%unmet_volume(1))
+    allocate (diagnostics%river%requested_volume(1))
+    allocate (diagnostics%river%accepted_volume(1))
+    allocate (diagnostics%river%unmet_volume(1))
     boundaries%prescribed%definitions(1)%id = 'release'
     boundaries%prescribed%definitions(1)%catchment = 1
     boundaries%prescribed%definitions(1)%condition = boundary_discharge
@@ -155,32 +149,4 @@ program river_coupling_contracts
     if (hydraulics%previous_outer_discharge(1) /= 8) error stop 'Substep changed outer-step history'
     if (exchange%catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 
-    ! Skip prescribed land input and exercise the entire outer interval without file output.
-    boundaries%substitution_enabled = 1
-    allocate (weather%precipitation(1))
-    allocate (weather%wind_speed(1))
-    weather%wind_speed = 0
-    weather%precipitation = 0
-    call advance_one_step( &
-        & settings, &
-        & clock, &
-        & basin, &
-        & channels, &
-        & weather_options, &
-        & weather, &
-        & soil, &
-        & vegetation, &
-        & catchment, &
-        & water, &
-        & canopy, &
-        & stores, &
-        & options, &
-        & coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & diagnostics, &
-        & memory, &
-        & 1)
-    if (hydraulics%previous_outer_discharge(1) /= 4) error stop 'Outer step did not record discharge'
 end program river_coupling_contracts

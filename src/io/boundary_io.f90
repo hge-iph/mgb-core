@@ -13,7 +13,7 @@ module boundary_io
         & river_geometry
     use river_types, only: &
         & river_parameters
-    use river_extension_types, only: &
+    use river_types, only: &
         & boundary_data, &
         & boundary_discharge, &
         & boundary_stage, &
@@ -81,17 +81,8 @@ contains
             rewind (input_unit)
             if (allocated(data%definitions)) deallocate (data%definitions)
             if (allocated(data%series)) deallocate (data%series)
-            if (allocated(data%requested_volume)) deallocate (data%requested_volume)
-            if (allocated(data%accepted_volume)) deallocate (data%accepted_volume)
-            if (allocated(data%unmet_volume)) deallocate (data%unmet_volume)
             allocate (data%definitions(boundary_count))
             allocate (data%series(boundary_count))
-            allocate (data%requested_volume(boundary_count))
-            allocate (data%accepted_volume(boundary_count))
-            allocate (data%unmet_volume(boundary_count))
-            data%requested_volume = 0
-            data%accepted_volume = 0
-            data%unmet_volume = 0
             series_count = 0
             end_time = real(settings%timestep_count, real64)*real(settings%model_timestep, real64)
 
@@ -111,7 +102,7 @@ contains
                 if (status /= 0) error stop 'Invalid boundary catchment'
                 if (verify(trim(fields(2)), '0123456789') /= 0) error stop 'Invalid boundary catchment'
                 if (i_catch < 1 .or. i_catch > n_catch) error stop 'Boundary catchment is outside the basin'
-                if (methods(i_catch) /= 1) error stop 'Boundary requires an inertial catchment'
+                if (methods(i_catch) /= 0 .and. methods(i_catch) /= 1) error stop 'Unsupported boundary routing method'
                 if (subbasins(i_catch) < settings%first_subbasin .or. subbasins(i_catch) > settings%last_subbasin) &
                     & error stop 'Boundary catchment is outside the active subbasins'
                 data%definitions(boundary_index)%catchment = i_catch
@@ -132,7 +123,7 @@ contains
                 i_down = downstream(i_catch)
                 if (i_down > 0) then
                     if (i_down > n_catch) error stop 'Boundary downstream catchment is outside the basin'
-                    if (methods(i_down) /= 1) error stop 'Boundary requires an inertial downstream catchment'
+                    if (methods(i_down) /= methods(i_catch)) error stop 'Boundary requires the same downstream routing method'
                     if (subbasins(i_down) < settings%first_subbasin .or. subbasins(i_down) > settings%last_subbasin) &
                         & error stop 'Boundary downstream catchment is outside the active subbasins'
                 end if
@@ -167,6 +158,17 @@ contains
                 case default
                     error stop 'Unknown boundary mode; expected constant, instantaneous or interval_mean'
                 end select
+                if (methods(i_catch) == 0) then
+                    if (data%definitions(boundary_index)%condition /= boundary_discharge) &
+                        & error stop 'Muskingum-Cunge supports discharge boundaries only'
+                    if (data%definitions(boundary_index)%mode == series_constant) then
+                        if (data%definitions(boundary_index)%constant_value < 0) &
+                            & error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
+                    else
+                        if (any(data%series(series_count)%value < 0)) &
+                            & error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
+                    end if
+                end if
             end do
             close (input_unit)
         end associate

@@ -50,6 +50,16 @@ PROCESS_MODULES = {
                               "river_lateral_connections", "river_flow_acceptance"),
 }
 
+RIVER_METHODS = {
+    "river_muskingum_cunge": "muskingum_cunge",
+    "river_local_inertial": "inertial",
+    "river_wind_stress": "inertial",
+    "river_lateral_connections": "inertial",
+    "river_flow_acceptance": "inertial",
+}
+RIVER_SHARED = frozenset({"river_series", "river_prescribed_boundary"})
+RIVER_ENTRYPOINTS = frozenset({"river_muskingum_cunge", "river_local_inertial"})
+
 PUBLIC_PROCESSES = frozenset(PROCESS_MODULES)
 
 EXPECTED_PATHS = {
@@ -123,6 +133,13 @@ def external_procedures(items: list[Statement]) -> list[Statement]:
 
 def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
                  processes: dict[str, str], public_processes=PUBLIC_PROCESSES) -> bool:
+    if consumer in RIVER_SHARED and dependency in RIVER_METHODS:
+        return False
+    if consumer == "river_channel_routing" and dependency in RIVER_METHODS and dependency not in RIVER_ENTRYPOINTS:
+        return False
+    if consumer in RIVER_METHODS and dependency in RIVER_METHODS:
+        if RIVER_METHODS[consumer] != RIVER_METHODS[dependency]:
+            return False
     dependency_category = categories[dependency]
     if consumer == "application":
         return dependency_category == "types" or dependency in {

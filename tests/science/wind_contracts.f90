@@ -1,7 +1,7 @@
 program wind_contracts
     use, intrinsic :: iso_fortran_env, only: real32, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
-    use river_extension_types, only: &
+    use river_types, only: &
         & wind_data
     use river_wind_stress, only: &
         & compute_wind_source

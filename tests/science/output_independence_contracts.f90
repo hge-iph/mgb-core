@@ -20,6 +20,7 @@ program output_independence_contracts
         & catchment_state, &
         & evapotranspiration_memory
     use river_types, only: &
+        & boundary_discharge, series_constant, &
         & routing_options, &
         & river_parameters, &
         & river_boundaries, &
@@ -171,6 +172,14 @@ contains
     subroutine prepare_case( &
         & model)
         type(simulation_case), intent(inout) :: model
+        ! A prescribed outgoing transfer still advances the full land and ET trajectory.
+        model%boundaries%prescribed%enabled = .true.
+        allocate(model%boundaries%prescribed%definitions(1), model%boundaries%prescribed%series(0))
+        model%boundaries%prescribed%definitions(1)%id = 'controlled'
+        model%boundaries%prescribed%definitions(1)%catchment = 1
+        model%boundaries%prescribed%definitions(1)%condition = boundary_discharge
+        model%boundaries%prescribed%definitions(1)%mode = series_constant
+        model%boundaries%prescribed%definitions(1)%constant_value = 0.1_real64
         model%settings%model_timestep = 60
         model%settings%timestep_count = 3
         model%settings%first_subbasin = 1
@@ -265,7 +274,6 @@ contains
         model%hydraulics%previous_water_volume = 10000
         model%hydraulics%current_flooded_area = 0.01_real64
         model%hydraulics%stage_table_index = 1
-        model%boundaries%substitution_enabled = 0
 
 
     end subroutine prepare_case

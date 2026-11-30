@@ -78,7 +78,6 @@ contains
 
         associate ( &
             & river_method => river_coefficients%routing_method, &
-            & use_subst => boundaries%substitution_enabled, &
             & a_flood => hydraulics%current_flooded_area, &             ! current flooded area [km2]
             & q_outer_prev => hydraulics%previous_outer_discharge, &    ! previous outer discharge [m3/s]
             & q_river => hydraulics%inertial_q)                         ! inertial discharge [m3/s]
@@ -96,7 +95,6 @@ contains
                 & canopy, &
                 & stores, &
                 & river_method, &
-                & use_subst, &
                 & exchange, &
                 & a_flood, &
                 & diagnostics, &

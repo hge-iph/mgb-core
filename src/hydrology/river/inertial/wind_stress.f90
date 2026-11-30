@@ -2,7 +2,7 @@ module river_wind_stress
 
     use, intrinsic :: iso_fortran_env, only: real32, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use river_extension_types, only: &
+    use river_types, only: &
         & wind_data, &
         & series_interval_mean
     use river_series, only: &

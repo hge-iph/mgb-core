@@ -13,22 +13,15 @@ module river_channel_routing
         & update_inertial_continuity
     use river_prescribed_boundary, only: &
         & evaluate_boundary_conditions
-    use river_wind_stress, only: &
-        & compute_wind_source
-    use river_lateral_connections, only: &
-        & compute_connection_discharge, &
-        & compute_connection_timestep
-    use river_flow_acceptance, only: &
-        & accept_river_transfers, &
-        & constrain_boundary_timestep
+    use river_local_inertial, only: &
+        & prepare_routing_interval => prepare_inertial_interval, &
+        & constrain_routing_timestep => constrain_inertial_timestep, &
+        & propose_routing_transfers => propose_inertial_transfers, &
+        & accept_routing_transfers => accept_inertial_transfers
     implicit none
     private
     public :: evaluate_boundary_conditions
-    public :: compute_wind_source
-    public :: compute_connection_discharge
-    public :: compute_connection_timestep
-    public :: accept_river_transfers
-    public :: constrain_boundary_timestep
+    public :: prepare_routing_interval, constrain_routing_timestep, propose_routing_transfers, accept_routing_transfers
     public :: prepare_routing
     public :: initialize_routing
     public :: uses_hydraulic_substeps
@@ -109,6 +102,7 @@ contains
 
             call initialize_muskingum_cunge_routing( &
                 & basin, &
+                & channels, &
                 & river_coefficients, &
                 & boundaries, &
                 & exchange, &
@@ -243,7 +237,7 @@ contains
             & routing_options, &
             & river_parameters, &
             & river_state
-        use river_extension_types, only: &
+        use river_types, only: &
             & river_boundary_conditions
 
         type(run_settings), intent(in) :: settings

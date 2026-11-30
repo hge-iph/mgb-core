@@ -165,3 +165,27 @@ The full MGB-SA integration fixture (#15), stage-area-volume formulation (#23),
 channel-width averaging (#24) and documentation-theme evaluation (#27) remain
 outside this implementation. Closing references belong to the PR so #19 and
 #20 close when the implementation reaches the default branch.
+
+## Clean replacement checkpoint (2026-11-30)
+
+The correction replaces the feature-dependent inertial path with one donor acceptance
+and continuity algorithm. Definitions and series reside in `river_types`; transient
+conditions remain local to the step; boundary volumes reside in `diagnostics%river`.
+Shared boundary evaluation serves both methods. Method directories own their numerical
+helpers, with architecture checks prohibiting cross-method dependencies.
+
+Muskingum-Cunge uses exact prescribed segment integrals, separate left/right transfer
+traces, proportional component debits and donor shortage diagnostics. Its cold start
+retains natural initial discharge and seeds component storage from the MC relation
+`K * reach_count * Q`; a boundary request does not create initial water. Natural
+first-reach recurrence includes the stored upstream-node correction required by a
+discontinuous trace, and bounded evaporation is included in serialized upstream history.
+The focused knot, confluence, shortage, zero-flow, split-interval and two-step evaporation
+contracts close water budgets and the natural MC storage identity to `1e-10 m3`.
+
+GNU builds and all 28 non-basin tests pass at this checkpoint. The inertial Magdalena
+regression passes. Conservative MC accounting exposes a legacy negative coefficient
+(`c_current = -0.007250660933`) at catchment 113: the old node-discharge clipping creates
+water, leading to a 0.587943306 m3 deficit on step 408, segment 6. The next numerical
+correction constrains K to the admissible coefficient interval. Reference files and
+comparison tolerances remain unchanged.

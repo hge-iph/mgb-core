@@ -49,7 +49,8 @@ contains
         real(real32) :: reference_discharge_exponent
         ! A real adapter rejects fractional tokens even when a compiler coerces integers.
         real(real64) :: muskingum_substep_count
-        integer(int32) :: reservoir_method
+        character(4096) :: config_line
+        integer :: config_status, config_index, config_code
         integer(int32) :: et_method
         integer(int32) :: soil_method
         real(real32) :: model_timestep
@@ -61,8 +62,6 @@ contains
         integer(int32) :: hru_count
         integer(int32) :: subbasin_count
         integer(int32) :: climate_region_count
-        integer(int32) :: reservoir_substitution_enabled
-        integer(int32) :: reservoir_count
         integer(int32) :: use_temperature_timeseries
         integer(int32) :: use_radiation_timeseries
         integer(int32) :: use_humidity_timeseries
@@ -114,10 +113,10 @@ contains
 
         ! Namelist adapters retain bare keys while domain objects own the values.
 
-        namelist /model/ reservoir_method, et_method, soil_method, simulation_start, simulation_end, model_timestep, &
+        namelist /model/ et_method, soil_method, simulation_start, simulation_end, model_timestep, &
             & hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
-            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
+            & subbasin_count, climate_region_count, &
             & initial_soil_water_fraction, unrestricted_et_soil_water_fraction, canopy_storage_per_lai, &
             & subsurface_drainage_timescale
 
@@ -184,9 +183,6 @@ contains
             & route_mode => routing_settings%routing_mode, &
             & n_threads => routing_settings%thread_count, &                     ! thread count [1]
             & alpha_cfl => routing_settings%courant_alpha, &                    ! courant alpha [1]
-            & use_2d => routing_settings%pseudo_2d_enabled, &
-            & b_overland => routing_settings%overland_flow_width, &             ! overland flow width [m]
-            & n_overland => routing_settings%overland_manning_n, &              ! overland manning n [s/m^(1/3)]
             & s_outlet => routing_settings%downstream_water_surface_slope, &    ! downstream water surface slope [1]
             & year => clock%year, &
             & month => clock%month, &
@@ -195,7 +191,6 @@ contains
             & minute => clock%minute, &
             & jday => clock%julian_day)
 
-            reservoir_method = 1
             et_method = et_model
             soil_method = soil_model
             model_timestep = dt_model
@@ -207,8 +202,6 @@ contains
             hru_count = n_hru
             subbasin_count = n_sub
             climate_region_count = n_climate
-            reservoir_substitution_enabled = 0
-            reservoir_count = 0
             use_temperature_timeseries = use_t_series
             use_radiation_timeseries = use_rad_series
             use_humidity_timeseries = use_rh_series
@@ -253,6 +246,21 @@ contains
             muskingum_substep_count = real(routing_settings%muskingum_substep_count, real64)
 
             open (io_unit_config, file=in_dir//'config.nml', status='old', action='read')
+            do
+                read(io_unit_config,'(a)',iostat=config_status) config_line
+                if (config_status /= 0) exit
+                config_index = index(config_line,'!')
+                if (config_index > 0) config_line = config_line(:config_index-1)
+                do config_index = 1,len_trim(config_line)
+                    config_code = iachar(config_line(config_index:config_index))
+                    if (config_code >= iachar('A') .and. config_code <= iachar('Z')) &
+                        & config_line(config_index:config_index) = achar(config_code+32)
+                end do
+                if (index(config_line,'reservoir_method') > 0 .or. index(config_line,'reservoir_count') > 0 .or. &
+                    & index(config_line,'reservoir_substitution_enabled') > 0) &
+                    & error stop 'Retired reservoir keys: remove them and use boundaries_enabled with boundaries.txt'
+            end do
+            rewind(io_unit_config)
             read (io_unit_config, nml=model)
             if (.not. ieee_is_finite(initial_soil_water_fraction) .or. &
                 & initial_soil_water_fraction < 0.0 .or. initial_soil_water_fraction > 1.0) &
@@ -273,9 +281,6 @@ contains
             settings%subsurface_drainage_timescale = subsurface_drainage_timescale
             et_model = et_method
             soil_model = soil_method
-            if (reservoir_substitution_enabled /= 0 .or. reservoir_count /= 0) &
-                & error stop 'Reservoir substitution is replaced: use boundaries.txt and boundary_series/ID.txt'
-            if (reservoir_method /= 1) error stop 'Legacy reservoir_method is retired'
             dt_model = model_timestep
             hot_read = hotstart_read_mode
             hot_write = hotstart_write_mode
@@ -316,9 +321,6 @@ contains
             rad_option = monthly_radiation_option
 
             ! Pseudo-2D routing remains disabled by the current runtime interface.
-            use_2d = 0
-            b_overland = 10.0
-            n_overland = 0.1
 
             read (io_unit_config, nml=routing)
             if (.not. ieee_is_finite(reference_discharge_coefficient) .or. reference_discharge_coefficient <= 0.0) &
@@ -344,8 +346,8 @@ contains
                 & wind_stress_enabled < 0 .or. wind_stress_enabled > 1 .or. &
                 & lateral_connections_enabled < 0 .or. lateral_connections_enabled > 1) &
                 & error stop 'River extension flags must be zero or one'
-            if (max(boundaries_enabled, wind_stress_enabled, lateral_connections_enabled) > 0 .and. route_mode /= 1) &
-                & error stop 'River extensions require local-inertial routing_mode=1'
+            if (max(wind_stress_enabled, lateral_connections_enabled) > 0 .and. route_mode /= 1) &
+                & error stop 'Wind stress and lateral connections require local-inertial routing_mode=1'
             n_threads = thread_count
             alpha_cfl = courant_alpha
 

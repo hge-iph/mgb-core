@@ -72,7 +72,8 @@ class BoundaryInputContracts(unittest.TestCase):
             ("a 1.0 discharge constant 1", "Invalid boundary catchment"),
             ("a 1/ discharge constant 1", "Invalid boundary catchment"),
             ("a 3 discharge constant 1", "outside the active subbasins"),
-            ("a 4 discharge constant 1", "requires an inertial catchment"),
+            ("a 4 discharge constant -1", "must be nonnegative"),
+            ("a 4 stage constant 1", "supports discharge boundaries only"),
             ("a 1 stage constant 1", "requires an external downstream outlet"),
             ("a 1 rating constant 1", "Unknown boundary condition"),
             ("a 1 discharge forecast flow", "Unknown boundary mode"),
@@ -94,13 +95,20 @@ class BoundaryInputContracts(unittest.TestCase):
         self.run_reader(
             "a 1 discharge constant 1\n",
             option="mixed_downstream",
-            expected_error="requires an inertial downstream catchment",
+            expected_error="requires the same downstream routing method",
         )
         self.run_reader(
             "a 1 discharge constant 1\n",
             option="inactive_downstream",
             expected_error="downstream catchment is outside the active subbasins",
         )
+
+    def test_muskingum_accepts_shared_discharge_modes(self):
+        self.run_reader("mc 4 discharge constant 0\n")
+        for mode in ("instantaneous", "interval_mean"):
+            self.run_reader(f"mc 4 discharge {mode} flow\n", VALID_SERIES)
+            self.run_reader(f"mc 4 discharge {mode} flow\n", VALID_SERIES.replace("0 1\n", "0 -1\n"),
+                            expected_error="must be nonnegative")
 
     def test_series_file_required(self):
         self.run_reader("a 1 discharge instantaneous flow\n", expected_error="Cannot open time series")

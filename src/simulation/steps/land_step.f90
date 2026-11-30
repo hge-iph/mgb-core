@@ -115,7 +115,6 @@ contains
         & canopy, &
         & stores, &
         & routing_method, &
-        & substitution_enabled, &
         & exchange, &
         & flooded_area, &
         & diagnostics, &
@@ -177,7 +176,6 @@ contains
         type(canopy_state), intent(inout) :: canopy
         type(catchment_state), intent(inout) :: stores
         integer(int32), intent(in) :: routing_method(:)
-        integer(int32), intent(in) :: substitution_enabled(:)
         type(land_river_exchange), intent(inout) :: exchange
         real(real64), intent(in) :: flooded_area(:)
         type(water_diagnostics), intent(inout) :: diagnostics
@@ -356,7 +354,6 @@ contains
                 q_int_acc = 0.0
                 q_bas_acc = 0.0
 
-                if (substitution_enabled(i_catch) == 1) cycle
 
                 i_sub = sub_of_catch(i_catch)
 

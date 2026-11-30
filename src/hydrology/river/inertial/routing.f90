@@ -1,12 +1,108 @@
 module river_local_inertial
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use configuration_types, only: run_settings
+    use geometry_types, only: catchment_geometry, river_geometry
+    use river_types, only: routing_options, river_parameters, river_state, river_boundaries, &
+        & river_boundary_conditions, land_river_exchange
+    use diagnostics_types, only: river_diagnostics
+    use configuration_types, only: gravity
+    use river_types, only: boundary_data, boundary_stage, series_constant
+    use river_series, only: series_value
+    use river_wind_stress, only: compute_wind_source
+    use river_lateral_connections, only: compute_connection_discharge, compute_connection_timestep
+    use river_flow_acceptance, only: accept_river_transfers
     implicit none
     private
     public :: prepare_inertial_routing, initialize_inertial_routing
     public :: calculate_inertial_timestep, calculate_inertial_discharge, update_inertial_continuity
 
+    public :: prepare_inertial_interval, constrain_inertial_timestep, propose_inertial_transfers, accept_inertial_transfers
+
 contains
+
+    subroutine constrain_boundary_timestep( &
+        & data, &
+        & channels, &
+        & coefficients, &
+        & hydraulics, &
+        & alpha, &
+        & time, &
+        & duration)
+        type(boundary_data), intent(in) :: data
+        type(river_geometry), intent(in) :: channels
+        type(river_parameters), intent(in) :: coefficients
+        type(river_state), intent(in) :: hydraulics
+        real(real64), intent(in) :: alpha
+        real(real64), intent(in) :: time
+        real(real64), intent(inout) :: duration
+        integer :: index
+        integer :: i_catch
+        real(real64) :: stage
+        real(real64) :: depth
+
+        if (.not. data%enabled) return
+        do index = 1, size(data%definitions)
+            if (data%definitions(index)%condition /= boundary_stage) cycle
+            i_catch = data%definitions(index)%catchment
+            if (data%definitions(index)%mode == series_constant) then
+                stage = data%definitions(index)%constant_value
+            else
+                stage = series_value(data%series(data%definitions(index)%series_index), time, data%definitions(index)%mode)
+            end if
+            depth = max(stage, hydraulics%water_surface_elevation(i_catch)) - coefficients%stage_table(1, i_catch)
+            duration = min(duration, alpha*real(channels%river_length(i_catch), real64)*1000 &
+                & /sqrt(gravity*max(depth, 0.001_real64)))
+        end do
+    end subroutine constrain_boundary_timestep
+
+    subroutine prepare_inertial_interval(coefficients, time, source, wind_speed)
+        type(river_parameters), intent(in) :: coefficients
+        real(real64), intent(in) :: time
+        real(real64), intent(out) :: source(:)
+        real(real32), intent(in), optional :: wind_speed(:)
+        source = 0
+        if (.not. coefficients%wind%enabled) return
+        if (.not. present(wind_speed)) error stop 'Wind stress requires current wind speed'
+        call compute_wind_source(coefficients%wind, wind_speed, time, source)
+    end subroutine prepare_inertial_interval
+
+    subroutine constrain_inertial_timestep(boundaries, channels, coefficients, hydraulics, alpha, time, duration)
+        type(river_boundaries), intent(in) :: boundaries
+        type(river_geometry), intent(in) :: channels
+        type(river_parameters), intent(in) :: coefficients
+        type(river_state), intent(in) :: hydraulics
+        real(real64), intent(in) :: alpha, time
+        real(real64), intent(inout) :: duration
+        call constrain_boundary_timestep(boundaries%prescribed, channels, coefficients, hydraulics, alpha, time, duration)
+        call compute_connection_timestep(coefficients%connections, hydraulics%water_surface_elevation, alpha, duration)
+    end subroutine constrain_inertial_timestep
+
+    subroutine propose_inertial_transfers(settings, basin, channels, options, coefficients, hydraulics, conditions, duration, source)
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(routing_options), intent(in) :: options
+        type(river_parameters), intent(in) :: coefficients
+        type(river_state), intent(inout) :: hydraulics
+        type(river_boundary_conditions), intent(in) :: conditions
+        real(real64), intent(in) :: duration, source(:)
+        call calculate_inertial_discharge(settings, basin, channels, options, coefficients, hydraulics, conditions, duration, source)
+        call compute_connection_discharge(coefficients%connections, channels%bankfull_depth, hydraulics%water_depth, &
+            & hydraulics%water_surface_elevation, duration, hydraulics%connections)
+    end subroutine propose_inertial_transfers
+
+    subroutine accept_inertial_transfers(settings, basin, coefficients, exchange, hydraulics, boundaries, diagnostics, duration)
+        type(run_settings), intent(in) :: settings
+        type(catchment_geometry), intent(in) :: basin
+        type(river_parameters), intent(in) :: coefficients
+        type(land_river_exchange), intent(in) :: exchange
+        type(river_state), intent(inout) :: hydraulics
+        type(river_boundaries), intent(in) :: boundaries
+        type(river_diagnostics), intent(inout) :: diagnostics
+        real(real64), intent(in) :: duration
+        call accept_river_transfers(settings, basin, coefficients, exchange, hydraulics, boundaries%prescribed, diagnostics, duration)
+    end subroutine accept_inertial_transfers
 
     subroutine prepare_inertial_routing( &
         & basin, &
@@ -181,7 +277,6 @@ contains
         associate ( &
             & q_neighbor => hydraulics%neighbor_q, &                 ! neighbor discharge [m3/s]
             & q_river => hydraulics%inertial_q, &                    ! inertial discharge [m3/s]
-            & q_face => hydraulics%face_q, &                         ! face discharge [m3/s]
             & h_river => hydraulics%water_depth, &                   ! water depth [m]
             & z_surface => hydraulics%water_surface_elevation, &     ! water surface elevation [m]
             & v_river_prev => hydraulics%previous_water_volume, &    ! previous water volume [m3]
@@ -211,7 +306,6 @@ contains
                 q = q_ref(i_catch)
                 n_points = n_flood(i_catch) + 2
                 q_river(i_catch) = q
-                q_face = q_ref(i_catch)
                 h_river(i_catch) = c_r*(q**e_r)/real(b_chan(i_catch), real64) + 0.00001
                 z_surface(i_catch) = z_table(1, i_catch) + h_river(i_catch)
                 v_river_prev(i_catch) = h_river(i_catch)*real(b_chan(i_catch), real64)*(l_chan(i_catch)*1000.)
@@ -318,7 +412,7 @@ contains
             & routing_options, &
             & river_parameters, &
             & river_state
-        use river_extension_types, only: &
+        use river_types, only: &
             & river_boundary_conditions
 
         implicit none
@@ -373,10 +467,7 @@ contains
         real(real64) :: q_denominator
 
         associate ( &
-            & b_overland => routing_settings%overland_flow_width, &             ! overland flow width [m]
-            & n_overland => routing_settings%overland_manning_n, &              ! overland manning n [s/m^(1/3)]
             & s_outlet => routing_settings%downstream_water_surface_slope, &    ! downstream water surface slope [1]
-            & use_2d => routing_settings%pseudo_2d_enabled, &
             & n_catch => basin%catchment_count, &    ! catchment count [1]
             & sub_of_catch => basin%catchment_subbasin, &
             & sub_first => settings%first_subbasin, &
@@ -388,20 +479,13 @@ contains
             & q_out => hydraulics%outgoing_q_current, &    ! outgoing discharge current [m3/s]
             & u_river => hydraulics%flow_velocity, &       ! flow velocity [m/s]
             & q_neighbor => hydraulics%neighbor_q, &       ! neighbor discharge [m3/s]
-            & q_face => hydraulics%face_q, &               ! face discharge [m3/s]
             & l_chan => channels%river_length, &      ! river length [km]
             & h_bank => channels%bankfull_depth, &    ! bankfull depth [m]
             & b_chan => channels%river_width, &       ! river width [m]
             & n_chan => channels%n_manning, &         ! Manning roughness [s/m^(1/3)]
-            & n_face_all => channels%face_count, &    ! face count [1]
-            & face_up => channels%face_catchment_1, &
-            & face_down => channels%face_catchment_2, &
-            & dx_face => channels%face_distance, &    ! face distance [m]
             & use_prescribed_q => conditions%discharge_active, &
             & q_prescribed => conditions%discharge)    ! requested release [m3/s]
 
-            b_face = b_overland
-            n_face = n_overland
             !Start catchment loop
             !$omp parallel num_threads(routing_settings%thread_count)
 
@@ -512,74 +596,6 @@ contains
             !$omp end do
             !$omp end parallel
 
-            ! Route lateral flow through pseudo-two-dimensional face connections.
-            if (use_2d == 1) then
-                !turn on lateral connections
-
-                !PLEASE, BE CAREFUL CLEARING THESE VARIABLES! (neighbor_q and face_q)
-                q_neighbor = 0.0
-
-                ! !$OMP PARALLEL DO NUM_THREADS(thread_count) DEFAULT (SHARED)
-                !PRIVATE ()
-                do i_face = 1, n_face_all
-
-                    i_face_up = face_up(i_face)
-                    i_face_down = face_down(i_face)
-
-                    ! Bed and water-surface elevations for the two connected catchments.
-                    z_up = z_table(1, i_face_up)
-                    y_up = h_river(i_face_up) + z_up
-                    z_down = z_table(1, i_face_down)
-                    y_down = h_river(i_face_down) + z_down
-
-                    ! Lateral connections are set for overland flow only. Turn off to use
-                    ! bifurcation mode
-                    if ((y_down > y_up) .and. &
-                        & (h_river(i_face_down) > h_bank(i_face_down))) then
-                        !OK Water is passing through lateral connections
-                    elseif ((y_up > y_down) .and. &
-                        & (h_river(i_face_up) > h_bank(i_face_up))) then
-                        !OK Water is passing through lateral connections
-                    else
-                        cycle
-                        !Water is not passing through lateral connections
-                    end if
-
-                    ! Flow depth above the higher bed controls the connection.
-                    h_flow = max(y_down, y_up) - max(z_down, z_up)
-                    ! Prevent a negative flow depth.
-                    h_flow = max(h_flow, 0.0)
-
-                    dx = real(dx_face(i_face), real64)
-
-                    ! These values are configured by the routing namelist.
-
-                    ! Discharge per unit width from the preceding inertial timestep.
-                    q_width_prev = q_face(i_face)/b_face
-                    ! m2/s
-
-                    ! Water-surface slope across the connection.
-                    s_flow = -(y_up - y_down)/dx
-
-                    ! Inertial discharge per unit width at the downstream face.
-                    if (h_flow > 0.0) then
-                        q_numerator = q_width_prev - gravity*dt_route*h_flow*s_flow
-                        q_denominator = 1.+gravity*dt_route*h_flow*n_face*n_face*abs(q_width_prev)/(h_flow**(10.0/3.0))
-                        q = q_numerator/q_denominator
-                        q = q*b_face
-                    else
-                        q = 0.0
-                    end if
-
-                    ! Store discharge for the next inertial timestep.
-                    q_face(i_face) = q
-                    ! m3/s
-                    q_neighbor(i_face_up) = q_neighbor(i_face_up) - q_face(i_face)
-                    q_neighbor(i_face_down) = q_neighbor(i_face_down) + q_face(i_face)
-
-                end do
-                !    !$OMP END PARALLEL DO
-            end if
         end associate
     end subroutine calculate_inertial_discharge
 
@@ -712,7 +728,15 @@ contains
                 d_vertical = d_et + d_infil - p
                 q_net = q_up + r - q + q_neighbor
                 v = v_prev + dt_route*q_net - d_vertical*dt_route*a_flood*1000000.0/(dt_model*1000.)
-                v = max(v, 0.0)
+                ! Only roundoff at the scale of the substep water budget may be removed.
+                if (v < -128*epsilon(v)*max(1.0_real64, abs(v_prev), abs(dt_route*q_net), &
+                    & abs(d_vertical*dt_route*a_flood*1000000.0/(dt_model*1000.)))) then
+                    write (*, *) 'River water-budget error: catchment, storage, routing net, vertical loss, new storage', &
+                        & i_catch, v_prev, dt_route*q_net, &
+                        & d_vertical*dt_route*a_flood*1000000.0/(dt_model*1000.), v
+                    error stop 'Material negative river storage'
+                end if
+                if (v < 0) v = 0
                 v_river(i_catch) = v
 
 

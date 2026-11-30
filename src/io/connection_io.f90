@@ -10,7 +10,7 @@ module connection_io
     use geometry_types, only: &
         & catchment_geometry, &
         & river_geometry
-    use river_extension_types, only: &
+    use river_types, only: &
         & connection_geometry, &
         & connection_state, &
         & connection_open, &

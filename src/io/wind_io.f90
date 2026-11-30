@@ -8,7 +8,7 @@ module wind_io
         & simulation_clock
     use geometry_types, only: &
         & catchment_geometry
-    use river_extension_types, only: &
+    use river_types, only: &
         & wind_data
     use series_io, only: &
         & read_data_line, &

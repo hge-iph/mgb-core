@@ -96,6 +96,9 @@ contains
         character(len=10) :: hotstart_filename
         logical :: file_exists
 
+        real(real64) :: reserved_face_q(basin%catchment_count)
+
+        reserved_face_q = 0
         associate ( &
             & n_catch => basin%catchment_count, &    ! catchment count [1]
             & n_hru => basin%hru_count, &            ! hru count [1]
@@ -120,7 +123,6 @@ contains
             & v_river => hydraulics%current_water_volume, &          ! current water volume [m3]
             & a_flood => hydraulics%current_flooded_area, &          ! current flooded area [km2]
             & i_stage => hydraulics%stage_table_index, &
-            & q_face => hydraulics%face_q, &                         ! face discharge [m3/s]
             & q_neighbor => hydraulics%neighbor_q, &                 ! neighbor discharge [m3/s]
             & si => canopy%interception_storage, &    ! interception storage [mm]
             & q_lat => exchange%catchment_q_current)    ! catchment discharge current [m3/s]
@@ -274,7 +276,7 @@ contains
 
             do i_catch = 1, n_catch
                 state_index = state_index + 1
-                q_face(i_catch) = inertial_state_vector(state_index)
+                reserved_face_q(i_catch) = inertial_state_vector(state_index)
                 !Streamflow coming (or leaving) the catchment through connections
             end do
 
@@ -350,6 +352,9 @@ contains
         real(real64), allocatable :: inertial_state_vector(:)
         character(len=10) :: hotstart_filename
 
+        real(real64) :: reserved_face_q(basin%catchment_count)
+
+        reserved_face_q = 0
         associate ( &
             & n_catch => basin%catchment_count, &    ! catchment count [1]
             & n_hru => basin%hru_count, &            ! hru count [1]
@@ -377,7 +382,6 @@ contains
             & v_river => hydraulics%current_water_volume, &          ! current water volume [m3]
             & a_flood => hydraulics%current_flooded_area, &          ! current flooded area [km2]
             & i_stage => hydraulics%stage_table_index, &
-            & q_face => hydraulics%face_q, &                         ! face discharge [m3/s]
             & q_neighbor => hydraulics%neighbor_q, &                 ! neighbor discharge [m3/s]
             & si => canopy%interception_storage, &    ! interception storage [mm]
             & q_lat => exchange%catchment_q_current)    ! catchment discharge current [m3/s]
@@ -543,7 +547,7 @@ contains
 
             do i_catch = 1, n_catch
                 state_index = state_index + 1
-                inertial_state_vector(state_index) = q_face(i_catch)
+                inertial_state_vector(state_index) = reserved_face_q(i_catch)
                 !Streamflow coming (or leaving) the catchment through connections
             end do
 

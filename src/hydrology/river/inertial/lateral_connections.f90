@@ -4,7 +4,7 @@ module river_lateral_connections
         & real64
     use configuration_types, only: &
         & gravity
-    use river_extension_types, only: &
+    use river_types, only: &
         & connection_geometry, &
         & connection_state, &
         & connection_overbank

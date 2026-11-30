@@ -26,8 +26,6 @@ contains
         use meteorological_io, only: &
             & open_meteorological_inputs, &
             & read_climatology
-        use reservoir_io, only: &
-            & read_substitution_flows
         use river_channel_routing, only: &
             & prepare_routing
         use static_input_io, only: &
@@ -81,7 +79,6 @@ contains
         type(river_state), intent(inout) :: hydraulics
 
         associate ( &
-            & n_subst => boundaries%substitution_count, &    ! substitution count [1]
             & route_mode => routing_settings%routing_mode, &
             & river_method => river_coefficients%routing_method, &
             & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
@@ -96,11 +93,6 @@ contains
                 & catchment_coefficients, &
                 & routing_settings, &
                 & river_coefficients)
-            if (n_subst > 0) call read_substitution_flows( &
-                & settings, &
-                & io, &
-                & boundaries)
-            write (io_unit_log, *) 'Substitution flows loaded'
             call read_climatology( &
                 & io, &
                 & basin, &
@@ -351,7 +343,6 @@ contains
             & land_river_exchange, &
             & river_state, &
             & allocate_river_parameters, &
-            & allocate_river_boundaries, &
             & allocate_land_river_exchange, &
             & allocate_river_state
         use diagnostics_types, only: &
@@ -427,11 +418,7 @@ contains
             & river_coefficients, &
             & basin%catchment_count)
 
-        call allocate_river_boundaries( &
-            & boundaries, &
-            & basin%catchment_count, &
-            & boundaries%substitution_count, &
-            & settings%timestep_count)
+
 
         call allocate_land_river_exchange( &
             & exchange, &

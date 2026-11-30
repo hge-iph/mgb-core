@@ -37,7 +37,6 @@ set(MGB_TYPE_SOURCES
     src/common/types/geometry.f90
     src/common/types/land.f90
     src/common/types/meteorology.f90
-    src/common/types/river_extensions.f90
     src/common/types/river.f90
 )
 
@@ -52,14 +51,14 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/soil/water_balance.f90
     src/hydrology/soil/single_layer.f90
     src/hydrology/catchment/linear_stores.f90
-    src/hydrology/river/flow_acceptance.f90
+    src/hydrology/river/inertial/flow_acceptance.f90
     src/hydrology/river/series.f90
-    src/hydrology/river/prescribed_boundary.f90
+    src/hydrology/river/boundary_conditions.f90
     src/hydrology/river/channel_routing.f90
-    src/hydrology/river/muskingum_cunge.f90
-    src/hydrology/river/local_inertial.f90
-    src/hydrology/river/wind_stress.f90
-    src/hydrology/river/lateral_connections.f90
+    src/hydrology/river/muskingum_cunge/routing.f90
+    src/hydrology/river/inertial/routing.f90
+    src/hydrology/river/inertial/wind_stress.f90
+    src/hydrology/river/inertial/lateral_connections.f90
 )
 
 set(MGB_IO_SOURCES
@@ -71,7 +70,6 @@ set(MGB_IO_SOURCES
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90
-    src/io/reservoir_io.f90
     src/io/static_input_io.f90
     src/io/meteorological_io.f90
     src/io/hotstart_io.f90
@@ -123,11 +121,18 @@ if(BUILD_TESTING)
     target_link_libraries(river_extensions_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(river_extensions_contracts)
     add_test(NAME river_extensions_contracts COMMAND river_extensions_contracts)
+    add_test(NAME river_reject_vertical_deficit COMMAND river_extensions_contracts vertical_deficit)
+    set_tests_properties(river_reject_vertical_deficit PROPERTIES WILL_FAIL TRUE)
 
     add_executable(process_contracts tests/science/process_contracts.f90)
     target_link_libraries(process_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(process_contracts)
     add_test(NAME process_contracts COMMAND process_contracts)
+
+    add_executable(muskingum_boundary_contracts tests/science/muskingum_boundary_contracts.f90)
+    target_link_libraries(muskingum_boundary_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(muskingum_boundary_contracts)
+    add_test(NAME muskingum_boundary_contracts COMMAND muskingum_boundary_contracts)
 
     add_executable(boundary_contracts tests/science/boundary_contracts.f90)
     target_link_libraries(boundary_contracts PRIVATE mgb_core)

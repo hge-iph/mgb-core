@@ -19,10 +19,11 @@ program river_extensions_contracts
         & land_river_exchange, &
         & river_state, &
         & allocate_river_parameters, &
-        & allocate_river_boundaries, &
         & allocate_land_river_exchange, &
         & allocate_river_state
-    use river_extension_types, only: &
+    use river_types, only: &
+        & river_boundary_conditions, &
+        & allocate_boundary_conditions, &
         & boundary_discharge, &
         & boundary_stage, &
         & series_constant, &
@@ -31,7 +32,7 @@ program river_extensions_contracts
         & water_diagnostics, &
         & allocate_water_diagnostics
     use river_channel_routing, only: &
-        & accept_river_transfers, &
+        & accept_routing_transfers, &
         & advance_hydraulic_discharge, &
         & advance_hydraulic_continuity
     use river_step, only: &
@@ -51,8 +52,22 @@ program river_extensions_contracts
         type(land_river_exchange) :: exchange
         type(river_state) :: hydraulics
         type(water_diagnostics) :: diagnostics
+        type(river_boundary_conditions) :: conditions
     end type river_case
 
+    character(32) :: option
+    type(river_case) :: failing
+    call get_command_argument(1,option)
+    if (option == 'vertical_deficit') then
+        call prepare_case(failing,1)
+        failing%hydraulics%previous_water_volume = 1
+        failing%exchange%potential_open_water_et = 2
+        call advance_case(failing,1)
+        error stop 'Expected vertical deficit rejection'
+    end if
+    call check_no_feature_shortage
+    call check_inactive_budget
+    call check_no_circular_credit
     call check_joint_donor_budget
     call check_reverse_donor
     call check_zero_wind_identity
@@ -62,6 +77,44 @@ program river_extensions_contracts
     call check_dry_channel_velocity
 
 contains
+
+    subroutine check_no_feature_shortage
+        type(river_case) :: model
+        call prepare_case(model,1)
+        model%options%downstream_water_surface_slope = 0.01_real64
+        model%hydraulics%water_depth = 10
+        model%hydraulics%water_surface_elevation = 10
+        model%hydraulics%previous_water_volume = 1
+        model%hydraulics%current_water_volume = 1
+        call advance_case(model,1)
+        if (abs(model%hydraulics%inertial_q(1)-1.0_real64) > 1.e-12_real64) &
+            & error stop 'Unconfigured inertial flow bypassed donor acceptance'
+        if (abs(model%hydraulics%current_water_volume(1)) > 1.e-12_real64) &
+            & error stop 'Unconfigured inertial continuity lost water'
+    end subroutine check_no_feature_shortage
+
+    subroutine check_inactive_budget
+        type(river_case) :: model
+        call prepare_case(model,2)
+        model%basin%catchment_subbasin(2) = 2
+        model%hydraulics%previous_water_volume(2) = 1
+        model%hydraulics%current_water_volume(2) = 1
+        model%exchange%potential_open_water_et(2) = 1000000
+        call advance_case(model,1)
+        if (model%hydraulics%current_water_volume(2) /= 1) error stop 'Inactive budget was advanced'
+    end subroutine check_inactive_budget
+
+    subroutine check_no_circular_credit
+        type(river_case) :: model
+        call prepare_case(model,2)
+        model%coefficients%routing_downstream_catchment(1) = 2
+        model%hydraulics%previous_water_volume = [10.0_real64,0.0_real64]
+        model%hydraulics%inertial_q = [10.0_real64,10.0_real64]
+        call accept_routing_transfers(model%settings,model%basin,model%coefficients,model%exchange, &
+            & model%hydraulics,model%boundaries,model%diagnostics%river,1.0_real64)
+        if (model%hydraulics%inertial_q(1) /= 10 .or. model%hydraulics%inertial_q(2) /= 0) &
+            & error stop 'Same-substep incoming transfer credited a donor'
+    end subroutine check_no_circular_credit
 
     subroutine prepare_case( &
         & model, &
@@ -81,11 +134,6 @@ contains
         call allocate_river_parameters( &
             & model%coefficients, &
             & catchment_count)
-        call allocate_river_boundaries( &
-            & model%boundaries, &
-            & catchment_count, &
-            & 0, &
-            & 3)
         call allocate_land_river_exchange( &
             & model%exchange, &
             & catchment_count)
@@ -99,6 +147,7 @@ contains
         model%settings%first_subbasin = 1
         model%settings%last_subbasin = 1
         model%settings%model_timestep = 1
+        call allocate_boundary_conditions(model%conditions,catchment_count)
         model%basin%catchment_count = catchment_count
         model%basin%catchment_subbasin = 1
         model%basin%catchment_area = 10
@@ -186,9 +235,9 @@ contains
         model%boundaries%prescribed%enabled = .true.
         allocate (model%boundaries%prescribed%definitions(count))
         allocate (model%boundaries%prescribed%series(0))
-        allocate (model%boundaries%prescribed%requested_volume(count))
-        allocate (model%boundaries%prescribed%accepted_volume(count))
-        allocate (model%boundaries%prescribed%unmet_volume(count))
+        allocate (model%diagnostics%river%requested_volume(count))
+        allocate (model%diagnostics%river%accepted_volume(count))
+        allocate (model%diagnostics%river%unmet_volume(count))
         do index = 1, count
             write (model%boundaries%prescribed%definitions(index)%id, '(a,i0)') 'outlet_', index
             model%boundaries%prescribed%definitions(index)%catchment = index
@@ -217,13 +266,14 @@ contains
         model%hydraulics%previous_water_volume = [10._real64, 100._real64, 100._real64]
         model%hydraulics%inertial_q = [8._real64, 0._real64, 0._real64]
         model%hydraulics%connections%discharge = 6
-        call accept_river_transfers( &
+        call accept_routing_transfers( &
             & model%settings, &
             & model%basin, &
             & model%coefficients, &
             & model%exchange, &
             & model%hydraulics, &
-            & model%boundaries%prescribed, &
+            & model%boundaries, &
+            & model%diagnostics%river, &
             & 1._real64)
         if (model%hydraulics%inertial_q(1) /= 4) error stop 'Channel did not share donor budget'
         if (any(model%hydraulics%connections%discharge /= 3)) error stop 'Faces did not share donor budget'
@@ -253,13 +303,14 @@ contains
         model%coefficients%upstream_topology(2, 1:2) = [1, 1]
         model%hydraulics%previous_water_volume = [100._real64, 10._real64]
         model%hydraulics%inertial_q = [-100._real64, 0._real64]
-        call accept_river_transfers( &
+        call accept_routing_transfers( &
             & model%settings, &
             & model%basin, &
             & model%coefficients, &
             & model%exchange, &
             & model%hydraulics, &
-            & model%boundaries%prescribed, &
+            & model%boundaries, &
+            & model%diagnostics%river, &
             & 1._real64)
         if (model%hydraulics%inertial_q(1) /= -10) error stop 'Reverse flow used the wrong donor'
     end subroutine check_reverse_donor
@@ -271,7 +322,7 @@ contains
         call prepare_case( &
             & original, &
             & 1)
-        ! This low-storage seed deliberately exercises core's existing clipping path.
+        ! Both runs use the same donor-constrained algorithm at low storage.
         original%settings%model_timestep = 10
         original%hydraulics%previous_water_volume = 1
         original%hydraulics%current_water_volume = 1
@@ -402,16 +453,17 @@ contains
         model%coefficients%wind%direction_series(1)%value = 180
         no_wind = model
         no_wind%options%wind_stress_enabled = 0
+        no_wind%coefficients%wind%enabled = .false.
         call advance_case( &
             & model, &
             & 1)
         call advance_case( &
             & no_wind, &
             & 1)
-        expected = 200 - model%boundaries%prescribed%accepted_volume(2)
+        expected = 200 - model%diagnostics%river%accepted_volume(2)
         if (abs(sum(model%hydraulics%current_water_volume) - expected) > 1.e-10_real64) &
             & error stop 'Combined external and internal transfers do not close'
-        if (abs(model%boundaries%prescribed%accepted_volume(1) - 16._real64) > 1.e-10_real64) &
+        if (abs(model%diagnostics%river%accepted_volume(1) - 16._real64) > 1.e-10_real64) &
             & error stop 'Combined prescribed transfer was lost'
         if (model%hydraulics%inertial_q(2) == no_wind%hydraulics%inertial_q(2)) error stop 'Wind never reached solver'
         if (.not. all(ieee_is_finite(model%hydraulics%current_water_volume))) error stop 'Nonfinite combined state'
@@ -473,8 +525,8 @@ contains
         ! A prescribed candidate can be nonzero at zero depth before donor acceptance.
         model%hydraulics%water_depth = 0
         model%hydraulics%water_surface_elevation = 0
-        model%boundaries%current%discharge_active = .true.
-        model%boundaries%current%discharge = 2
+        model%conditions%discharge_active = .true.
+        model%conditions%discharge = 2
         call advance_discharge_phase( &
             & model)
         if (any(model%hydraulics%inertial_q /= 2)) error stop 'Dry prescribed candidate was not applied'
@@ -493,7 +545,7 @@ contains
             & model%options, &
             & model%coefficients, &
             & model%hydraulics, &
-            & model%boundaries%current, &
+            & model%conditions, &
             & 1._real64)
     end subroutine advance_discharge_phase
 

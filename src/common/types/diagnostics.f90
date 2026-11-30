@@ -32,6 +32,9 @@ module diagnostics_types
     end type land_diagnostics
 
     type :: river_diagnostics
+        real(real64), allocatable :: requested_volume(:) ! Signed boundary m3 per outer interval.
+        real(real64), allocatable :: accepted_volume(:)
+        real(real64), allocatable :: unmet_volume(:)     ! Absolute curtailed boundary m3.
         real(real32), allocatable :: incremental_q(:)
         real(real32), allocatable :: groundwater_q(:)
         real(real32), allocatable :: surface_water(:)

@@ -49,7 +49,6 @@ program mgb_model
         & land_river_exchange, &
         & river_state, &
         & allocate_river_parameters, &
-        & allocate_river_boundaries, &
         & allocate_land_river_exchange, &
         & allocate_river_state
     use diagnostics_types, only: &
@@ -168,7 +167,6 @@ program mgb_model
         & clock%day, clock%hour, clock%minute
     write (io_unit_log, '(A30,F16.2)') 'Time step (s):', settings%model_timestep
     write (io_unit_log, '(A30,I8)') 'Number of time steps:', settings%timestep_count
-    write (io_unit_log, '(A30,I8)') 'Number of substitution gauges:', boundaries%substitution_count
     write (io_unit_log, '(A30,I8)') 'Number of climate regions:', basin%climate_region_count
     write (io_unit_log, '(A30,2I8)') 'first_subbasin / last_subbasin:', settings%first_subbasin, settings%last_subbasin
     write (io_unit_log, *) ''
@@ -176,7 +174,6 @@ program mgb_model
     write (io_unit_log, '(A30,I8)') 'monthly_radiation_option:', weather_options%monthly_radiation_option
     write (io_unit_log, '(A40,I8)') 'routing_mode (0=Muskingum; 1=inertial):', routing_settings%routing_mode
     write (io_unit_log, '(A40,I8)') 'thread_count:', routing_settings%thread_count
-    write (io_unit_log, '(A40,I8)') 'Pseudo 2D routing Flag (0=no; 1=yes):', routing_settings%pseudo_2d_enabled
     write (io_unit_log, '(A40,I8)') 'hotstart_read_mode (0=no; 1=yes):', io%hotstart_read_mode
     write (io_unit_log, '(A40,I8)') 'hotstart_write_mode (0=no; 1=yes):', io%hotstart_write_mode
     write (io_unit_log, '(A40,F10.2)') 'courant_alpha:', routing_settings%courant_alpha
@@ -195,7 +192,6 @@ program mgb_model
         & clock%day, clock%hour, clock%minute
     write (*, '(A30,F16.2)') 'Time step (s):', settings%model_timestep
     write (*, '(A30,I8)') 'Number of time steps:', settings%timestep_count
-    write (*, '(A30,I8)') 'Number of substitution gauges:', boundaries%substitution_count
     write (*, '(A30,I8)') 'Number of climate regions:', basin%climate_region_count
     write (*, '(A30,2I8)') 'first_subbasin / last_subbasin:', settings%first_subbasin, settings%last_subbasin
     write (*, *)

@@ -4,30 +4,59 @@ module river_prescribed_boundary
         & real64
     use, intrinsic :: ieee_arithmetic, only: &
         & ieee_is_finite
-    use river_extension_types, only: &
+    use river_types, only: &
         & boundary_data, &
+        & boundary_definition, &
         & river_boundary_conditions, &
         & boundary_discharge, &
         & boundary_stage, &
         & series_constant
+    use diagnostics_types, only: river_diagnostics
     use river_series, only: &
         & series_value, &
         & series_integral
     implicit none
     private
-    public :: evaluate_boundary_conditions
+    public :: evaluate_boundary_conditions, boundary_value, boundary_integral
 
 contains
+
+    pure function boundary_value(data, index, time) result(value)
+        type(boundary_data), intent(in) :: data
+        integer, intent(in) :: index
+        real(real64), intent(in) :: time
+        real(real64) :: value
+        if (data%definitions(index)%mode == series_constant) then
+            value = data%definitions(index)%constant_value
+        else
+            value = series_value(data%series(data%definitions(index)%series_index), time, data%definitions(index)%mode)
+        end if
+    end function boundary_value
+
+    pure function boundary_integral(data, index, start_time, end_time) result(volume)
+        type(boundary_data), intent(in) :: data
+        integer, intent(in) :: index
+        real(real64), intent(in) :: start_time, end_time
+        real(real64) :: volume
+        if (data%definitions(index)%mode == series_constant) then
+            volume = data%definitions(index)%constant_value*(end_time-start_time)
+        else
+            volume = series_integral(data%series(data%definitions(index)%series_index), start_time, end_time, &
+                & data%definitions(index)%mode)
+        end if
+    end function boundary_integral
 
     subroutine evaluate_boundary_conditions( &
         & data, &
         & start_time, &
         & end_time, &
-        & conditions)
-        type(boundary_data), intent(inout) :: data
+        & conditions, &
+        & diagnostics)
+        type(boundary_data), intent(in) :: data
         real(real64), intent(in) :: start_time ! Seconds relative to simulation start.
         real(real64), intent(in) :: end_time
         type(river_boundary_conditions), intent(inout) :: conditions
+        type(river_diagnostics), intent(inout), optional :: diagnostics
         integer :: boundary_index
         integer :: i_catch
         integer :: series_index
@@ -38,7 +67,6 @@ contains
         associate ( &
             & definitions => data%definitions, &
             & series => data%series, &
-            & v_requested => data%requested_volume, & ! Signed requested volume [m3].
             & use_q => conditions%discharge_active, &
             & use_stage => conditions%stage_active, &
             & q => conditions%discharge, &             ! Substep-mean discharge [m3/s].
@@ -68,7 +96,8 @@ contains
                     end if
                     use_q(i_catch) = .true.
                     q(i_catch) = volume/duration
-                    v_requested(boundary_index) = v_requested(boundary_index) + volume
+                    if (present(diagnostics)) diagnostics%requested_volume(boundary_index) = &
+                        & diagnostics%requested_volume(boundary_index) + volume
                 case (boundary_stage)
                     if (definitions(boundary_index)%mode == series_constant) then
                         value = definitions(boundary_index)%constant_value

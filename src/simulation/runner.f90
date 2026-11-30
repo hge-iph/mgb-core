@@ -381,6 +381,7 @@ contains
                 call write_boundary_fluxes( &
                     & io, &
                     & boundaries%prescribed, &
+                    & diagnostics%river, &
                     & i_step)
 
                 ! Store single-precision output records for this timestep.
