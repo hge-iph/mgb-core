@@ -54,6 +54,7 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/soil/single_layer.f90
     src/hydrology/catchment/linear_stores.f90
     src/hydrology/river/series.f90
+    src/hydrology/river/prescribed_boundary.f90
     src/hydrology/river/channel_routing.f90
     src/hydrology/river/muskingum_cunge.f90
     src/hydrology/river/local_inertial.f90
@@ -63,6 +64,7 @@ set(MGB_HYDROLOGY_SOURCES
 
 set(MGB_IO_SOURCES
     src/io/series_io.f90
+    src/io/boundary_io.f90
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90
@@ -108,6 +110,20 @@ if(BUILD_TESTING)
     target_link_libraries(reservoir_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(reservoir_contracts)
     add_test(NAME reservoir_contracts COMMAND reservoir_contracts)
+
+    add_executable(boundary_contracts tests/science/boundary_contracts.f90)
+    target_link_libraries(boundary_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(boundary_contracts)
+    add_test(NAME boundary_contracts COMMAND boundary_contracts)
+
+    add_executable(boundary_io_driver tests/science/boundary_io_driver.f90)
+    target_link_libraries(boundary_io_driver PRIVATE mgb_core)
+    mgb_configure_fortran_target(boundary_io_driver)
+    add_test(
+        NAME boundary_io_contracts
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/science/test_boundary_io.py
+                $<TARGET_FILE:boundary_io_driver>
+    )
 
     add_executable(river_coupling_contracts tests/science/river_coupling_contracts.f90)
     target_link_libraries(river_coupling_contracts PRIVATE mgb_core)
