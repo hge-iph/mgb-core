@@ -59,6 +59,7 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/river/muskingum_cunge.f90
     src/hydrology/river/local_inertial.f90
     src/hydrology/river/wind_stress.f90
+    src/hydrology/river/lateral_connections.f90
     src/hydrology/reservoir/operation.f90
     src/hydrology/reservoir/prescribed_release.f90
 )
@@ -67,6 +68,7 @@ set(MGB_IO_SOURCES
     src/io/series_io.f90
     src/io/boundary_io.f90
     src/io/wind_io.f90
+    src/io/connection_io.f90
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90
@@ -102,6 +104,21 @@ mgb_configure_fortran_target(mgb_model)
 
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    add_executable(connection_contracts tests/science/connection_contracts.f90)
+    target_link_libraries(connection_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(connection_contracts)
+    add_test(NAME connection_contracts COMMAND connection_contracts)
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_contracts/input")
+    set_tests_properties(connection_contracts PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_contracts")
+    foreach(failure missing mismatch duplicate missing_id nonfinite_state malformed_state
+            invalid_geometry invalid_endpoint invalid_mode invalid_finite invalid_duplicate invalid_inactive)
+        add_test(NAME connection_reject_${failure} COMMAND connection_contracts ${failure})
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_reject_${failure}/input")
+        set_tests_properties(connection_reject_${failure} PROPERTIES
+            WILL_FAIL TRUE
+            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_reject_${failure}")
+    endforeach()
 
     add_executable(process_contracts tests/science/process_contracts.f90)
     target_link_libraries(process_contracts PRIVATE mgb_core)
