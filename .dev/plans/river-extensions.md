@@ -103,6 +103,12 @@ duplicate or unknown IDs, malformed or overlong records and nonfinite values abo
 
 ## Validation and outstanding scientific review
 
+The proposed [integrated flux and RS regression increment](river-flux-rs-regression.md)
+extends this PR with accepted directional volume outputs and an RS-derived
+routing fixture. Its full coupled RS diagnostic retains the inherited failures;
+issues #30, #31 and #32 track water-HRU handling, initialization and vertical
+exchange. Whole-model restart equivalence remains under separate assessment.
+
 The [validation report](river-extensions-validation.md) records commands, numerical
 balances and output drift. GNU Release, ifx Release and trapped GNU Debug complete
 both full Magdalena simulations. The inertial comparison passes. The old MC
