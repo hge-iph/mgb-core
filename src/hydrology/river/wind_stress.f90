@@ -1,6 +1,7 @@
 module river_wind_stress
 
     use, intrinsic :: iso_fortran_env, only: real32, real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use river_extension_types, only: &
         & wind_data, &
         & series_interval_mean
@@ -37,6 +38,8 @@ contains
             do i_catch = 1, size(source)
                 ! Skip before loading direction so unlisted and zero-stress reaches are exact no-ops.
                 if (coefficient(i_catch) == 0) cycle
+                if (.not. ieee_is_finite(wind_speed(i_catch))) error stop 'Wind speed must be finite for active stress'
+                if (wind_speed(i_catch) < 0) error stop 'Wind speed must be nonnegative for active stress'
                 series_index = direction_index(i_catch)
                 direction = series_value(directions(series_index), time, series_interval_mean)
                 ! A meteorological FROM bearing acts opposite the river's downstream bearing.

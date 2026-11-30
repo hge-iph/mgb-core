@@ -1,5 +1,6 @@
 program wind_contracts
     use, intrinsic :: iso_fortran_env, only: real32, real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
     use river_extension_types, only: &
         & wind_data
     use river_wind_stress, only: &
@@ -24,7 +25,7 @@ program wind_contracts
 
     call get_command_argument(1, mode)
     speed = 10._real32
-    if (trim(mode) == 'io' .or. trim(mode) == 'validate') then
+    if (trim(mode) == 'io' .or. trim(mode) == 'validate' .or. trim(mode) == 'zero_io') then
         io%input_directory = 'input/'
         settings%model_timestep = 3600
         settings%timestep_count = 2
@@ -39,6 +40,18 @@ program wind_contracts
             & basin, &
             & data)
         if (trim(mode) == 'validate') stop
+        if (trim(mode) == 'zero_io') then
+            if (size(data%direction_series) /= 0) error stop 'Zero coefficients loaded direction series'
+            if (any(data%direction_series_index /= 0)) error stop 'Zero coefficients have direction mapping'
+            speed = ieee_value(0._real32, ieee_quiet_nan)
+            call compute_wind_source( &
+                & data, &
+                & speed, &
+                & -999._real64, &
+                & source)
+            if (any(source /= 0)) error stop 'Zero coefficient produced stress'
+            stop
+        end if
         if (size(data%direction_series) /= 1) error stop 'Direction series must be shared'
         if (any(data%direction_series_index /= [1, 0, 1, 0])) error stop 'Sparse direction mapping'
         if (any(data%stress_coefficient /= [2.e-5_real64, 0._real64, 4.e-5_real64, 0._real64])) &
@@ -73,6 +86,23 @@ program wind_contracts
     data%direction_series_index = [1, 1, 1, 0]
     data%direction_series(1)%time = [0._real64, 3600._real64, 7200._real64]
     data%direction_series(1)%value = [0._real64, 180._real64, 90._real64]
+    select case (trim(mode))
+    case ('negative')
+        speed(1) = -9999._real32
+    case ('nan')
+        speed(1) = ieee_value(0._real32, ieee_quiet_nan)
+    case ('infinite')
+        speed(1) = ieee_value(0._real32, ieee_positive_inf)
+    end select
+    if (trim(mode) == 'negative' .or. trim(mode) == 'nan' .or. trim(mode) == 'infinite') then
+        call compute_wind_source( &
+            & data, &
+            & speed, &
+            & 1800._real64, &
+            & source)
+        stop
+    end if
+    speed(4) = ieee_value(0._real32, ieee_quiet_nan)
     call compute_wind_source( &
         & data, &
         & speed, &
@@ -96,6 +126,7 @@ program wind_contracts
         & source)
     if (abs(source(1) - 0.008_real64) > 1.e-15_real64) error stop 'Wind stress quadratic speed scaling'
     data%stress_coefficient = 0
+    speed = ieee_value(0._real32, ieee_quiet_nan)
     deallocate (data%direction_series)
     call compute_wind_source( &
         & data, &

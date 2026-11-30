@@ -91,6 +91,11 @@ contains
             if (len_trim(series_id) > 64 .or. len_trim(series_id) == 0) error stop 'Invalid wind direction series ID'
             if (verify(trim(series_id), 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-') /= 0) &
                 & error stop 'Invalid wind direction series ID'
+            listed(i_catch) = .true.
+            data%azimuth(i_catch) = modulo(azimuth, 360._real64)
+            data%stress_coefficient(i_catch) = coefficient
+            ! A listed zero coefficient is physically disabled and needs no direction data.
+            if (coefficient == 0) cycle
             series_index = 1
             do while (series_index <= series_count)
                 if (series_ids(series_index) == series_id) exit
@@ -100,9 +105,6 @@ contains
                 series_count = series_count + 1
                 series_ids(series_count) = series_id
             end if
-            listed(i_catch) = .true.
-            data%azimuth(i_catch) = modulo(azimuth, 360._real64)
-            data%stress_coefficient(i_catch) = coefficient
             data%direction_series_index(i_catch) = series_index
         end do
         close (input_unit)

@@ -12,7 +12,7 @@ DIRECTIONS = "2020 1 1 0 360\n2020 1 1 1 180\n2020 1 1 2 90\n"
 
 
 class WindInputContracts(unittest.TestCase):
-    def run_input(self, parameters=PARAMETERS, directions=DIRECTIONS, valid=False):
+    def run_input(self, parameters=PARAMETERS, directions=DIRECTIONS, valid=False, mode=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             inputs = root / "input"
@@ -21,7 +21,7 @@ class WindInputContracts(unittest.TestCase):
             (inputs / "wind_direction" / "shared.txt").write_text(directions)
             # Unreferenced malformed data must never be loaded.
             (inputs / "wind_direction" / "unused.txt").write_text("malformed\n")
-            result = subprocess.run([EXECUTABLE, "io" if valid else "validate"], cwd=root, text=True, capture_output=True)
+            result = subprocess.run([EXECUTABLE, mode or ("io" if valid else "validate")], cwd=root, text=True, capture_output=True)
             if valid:
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             else:
@@ -32,6 +32,20 @@ class WindInputContracts(unittest.TestCase):
 
     def test_optional_header(self):
         self.run_input("catchment river_azimuth_deg stress_coefficient direction_series\n" + PARAMETERS, valid=True)
+
+    def test_zero_coefficients_do_not_load_direction(self):
+        self.run_input(PARAMETERS + "2 90 0 missing\n4 0 0 unused\n", valid=True)
+        self.run_input("1 0 0 missing\n2 90 0 unused\n", valid=True, mode="zero_io")
+
+    def test_zero_coefficient_duplicates_still_fail(self):
+        self.run_input("1 0 0 missing\n1 90 0 missing\n")
+
+    def test_active_speed_rejects_missing_or_negative_values(self):
+        for mode, message in (("negative", "nonnegative"), ("nan", "finite"), ("infinite", "finite")):
+            with self.subTest(mode=mode):
+                result = subprocess.run([EXECUTABLE, mode], text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0, "Invalid active wind speed was accepted")
+                self.assertIn("Wind speed must be " + message, result.stdout + result.stderr)
 
     def test_invalid_parameters(self):
         for parameters in (
