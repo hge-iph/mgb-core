@@ -220,7 +220,8 @@ formats of runtime streams.
 ## Local HTML reports
 
 Install the optional plotting dependency to create an offline interactive
-report. Normal CTest and CI runs use only the Python standard library.
+report. Ordinary CTest and automatic regression CI use only the Python
+standard library; the optional manual report workflow installs Plotly.
 
 ```bash
 python -m pip install -r requirements-report.txt
@@ -238,6 +239,42 @@ either threshold. The report records both thresholds and selected IDs. It is
 generated when comparisons finish, including tolerance failures, while model
 startup or execution errors retain their ordinary runner message. Open the
 report directly in a browser; its Plotly JavaScript is embedded in the file.
+
+## Manual CI reports
+
+The **Manual Regression Report** workflow becomes available in the repository's
+Actions tab after its workflow file reaches the default branch. It runs only
+through **Run workflow** (`workflow_dispatch`). Existing automatic regression
+CI retains its normal triggers and acceptance checks.
+
+A dispatch from workflow branch `main` with `target_ref` set to
+`feature/river-extensions` builds and tests that branch. A same-repository branch,
+tag, or commit SHA is accepted. The selected checkout supplies the scripts,
+configuration, pinned report dependencies, fixture metadata, and model build.
+The summary and artifact record its resolved SHA separately from the workflow
+revision, so a branch moving later does not obscure the tested source.
+
+The default case is `magdalena_muskingum`; `magdalena_inertial` selects the other
+routing case. `threshold_abs` defaults to `0.1` and `threshold_rel` to `0.01`.
+Both inputs are finite, non-negative chart-selection thresholds: a catchment
+appears when either maximum error meets its threshold. The case manifest's
+`atol` and `rtol` continue to determine regression acceptance.
+
+The workflow uses Ubuntu 24.04, GNU Fortran 13, Python 3.12, and checksum-verified
+release fixtures. Numerical mismatches fail the job while preserving the HTML
+report generated after comparison. For example, the corrected Muskingum-Cunge
+calculation on `feature/river-extensions` at `f5fcf53` (PR #28) intentionally
+fails the existing discharge reference. A failed status therefore also applies
+to a run that successfully produces a diagnostic report. Setup, build, model
+startup, or model execution errors also fail the job and can leave no HTML.
+
+The job summary links the run artifact and records the tested SHA, workflow
+revision, thresholds, fixture release/hash, regression outcome, and report
+availability. Run artifacts remain downloadable on failure for 14 days. After
+downloading and extracting the artifact, `results/report.html` opens directly
+in a browser with embedded Plotly. The artifact also retains staged inputs,
+outputs, metadata, manifests, and available setup/build/run logs. The workflow
+provides a downloadable report; it has no Pages deployment.
 
 ## Baseline versions
 
