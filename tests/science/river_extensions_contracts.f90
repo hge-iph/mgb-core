@@ -32,6 +32,7 @@ program river_extensions_contracts
         & allocate_water_diagnostics
     use river_channel_routing, only: &
         & accept_river_transfers, &
+        & advance_hydraulic_discharge, &
         & advance_hydraulic_continuity
     use river_step, only: &
         & advance_river_system
@@ -57,6 +58,8 @@ program river_extensions_contracts
     call check_zero_wind_identity
     call check_closed_exchange_restart
     call check_combined_conditions
+    call check_negative_outlet_geometry
+    call check_dry_channel_velocity
 
 contains
 
@@ -413,6 +416,86 @@ contains
         if (model%hydraulics%inertial_q(2) == no_wind%hydraulics%inertial_q(2)) error stop 'Wind never reached solver'
         if (.not. all(ieee_is_finite(model%hydraulics%current_water_volume))) error stop 'Nonfinite combined state'
     end subroutine check_combined_conditions
+
+    subroutine check_negative_outlet_geometry
+        type(river_case) :: ordinary
+        type(river_case) :: former_dam
+        integer :: boundary_case
+
+        ! Issue #19: every negative outlet index uses the current reach geometry.
+        do boundary_case = 1, 2
+            call prepare_case( &
+                & ordinary, &
+                & 1)
+            ordinary%channels%river_width = 17
+            ordinary%channels%river_length = 2
+            ordinary%hydraulics%inertial_q = 1
+            if (boundary_case == 2) ordinary%options%downstream_water_surface_slope = 0.1_real64
+            former_dam = ordinary
+            former_dam%coefficients%routing_downstream_catchment = -2
+            call advance_discharge_phase( &
+                & ordinary)
+            call advance_discharge_phase( &
+                & former_dam)
+            if (.not. all(ieee_is_finite(former_dam%hydraulics%inertial_q))) error stop 'Nonfinite negative-outlet discharge'
+            if (.not. all(ieee_is_finite(former_dam%hydraulics%flow_velocity))) error stop 'Nonfinite negative-outlet velocity'
+            if (former_dam%hydraulics%inertial_q(1) <= 0) error stop 'Negative-outlet case did not route water'
+            if (any(former_dam%hydraulics%inertial_q /= ordinary%hydraulics%inertial_q)) &
+                & error stop 'Negative outlet used different reach geometry'
+        end do
+    end subroutine check_negative_outlet_geometry
+
+    subroutine check_dry_channel_velocity
+        type(river_case) :: model
+
+        ! Issue #20: both sides of the outlet are at bed level, so flow depth is exactly zero.
+        call prepare_case( &
+            & model, &
+            & 1)
+        model%channels%bankfull_depth = 0
+        model%hydraulics%water_depth = 0
+        model%hydraulics%water_surface_elevation = 0
+        model%hydraulics%previous_water_volume = 0
+        model%hydraulics%current_water_volume = 0
+        model%hydraulics%inertial_q = 7
+        call advance_discharge_phase( &
+            & model)
+        if (.not. all(ieee_is_finite(model%hydraulics%flow_velocity))) error stop 'Dry channel produced nonfinite velocity'
+        if (any(model%hydraulics%inertial_q /= 0)) error stop 'Dry channel retained momentum discharge'
+        if (any(model%hydraulics%flow_velocity /= 0)) error stop 'Dry channel retained velocity'
+        call advance_case( &
+            & model, &
+            & 1)
+        if (.not. all(ieee_is_finite(model%hydraulics%current_water_volume))) error stop 'Dry routing produced nonfinite volume'
+        if (.not. all(ieee_is_finite(model%hydraulics%water_depth))) error stop 'Dry routing produced nonfinite depth'
+        if (.not. all(ieee_is_finite(model%hydraulics%flow_velocity))) error stop 'Dry routing produced nonfinite velocity'
+
+        ! A prescribed candidate can be nonzero at zero depth before donor acceptance.
+        model%hydraulics%water_depth = 0
+        model%hydraulics%water_surface_elevation = 0
+        model%boundaries%current%discharge_active = .true.
+        model%boundaries%current%discharge = 2
+        call advance_discharge_phase( &
+            & model)
+        if (any(model%hydraulics%inertial_q /= 2)) error stop 'Dry prescribed candidate was not applied'
+        if (.not. all(ieee_is_finite(model%hydraulics%flow_velocity))) error stop 'Dry prescribed flow produced nonfinite velocity'
+        if (any(model%hydraulics%flow_velocity /= 0)) error stop 'Dry prescribed flow retained velocity'
+    end subroutine check_dry_channel_velocity
+
+    subroutine advance_discharge_phase( &
+        & model)
+        type(river_case), intent(inout) :: model
+
+        call advance_hydraulic_discharge( &
+            & model%settings, &
+            & model%basin, &
+            & model%channels, &
+            & model%options, &
+            & model%coefficients, &
+            & model%hydraulics, &
+            & model%boundaries%current, &
+            & 1._real64)
+    end subroutine advance_discharge_phase
 
     subroutine advance_case( &
         & model, &

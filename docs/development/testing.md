@@ -327,6 +327,13 @@ closed-domain conservation, connection restart continuation, and combined
 boundary/stage/wind/connection routing. These executables link the same
 scientific objects as `mgb_model`.
 
+The extension contracts also exercise the former `-2` outlet index with both
+fixed-level and positive-slope boundaries, verifying that it uses the current
+reach geometry. A dry outlet reaches exactly zero flow depth with ordinary
+and prescribed discharge and checks finite zero velocity. These cases cover
+issues #19 and #20 and run with bounds checking and floating-point traps in
+the additional GNU Debug validation.
+
 `output_independence_contracts` advances two identical cases with two active
 HRUs over three outer steps and multiple hydraulic substeps. One case packs
 records twice per step. Finite physical trajectories, ET memory and diagnostic

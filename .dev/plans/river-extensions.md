@@ -94,6 +94,10 @@ Validation completed on Debian 13 x64 with CMake 3.31.6:
 - GNU Fortran 14.2.0, Release: all 28 CTests pass, including both Magdalena cases.
 - Intel ifx 2026.2.0, Release: all 28 CTests pass, including both Magdalena cases.
 - GNU Fortran 14.2.0, Debug with `-fcheck=all -fbacktrace`: all 28 CTests pass.
+- Follow-up issue validation uses GNU Debug with
+  `-fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow`: all 28 CTests pass,
+  including focused negative-outlet and dry-velocity regression cases for
+  #19 and #20. The GNU and Intel Release suites also pass with these cases.
 - Paired GNU Release executables, original `56524b1` versus integrated version:
   all four inertial binary outputs and all three Muskingum binary outputs are
   byte-identical with extensions disabled.
@@ -145,3 +149,19 @@ initial flooded-area behavior or main restart omissions of ET memory and
 previous outer discharge. Routing-only new connection history has continuation
 coverage; complete land/ET split-run equivalence remains deferred. Windows was
 not available for validation in this implementation session.
+
+## Open-issue coverage
+
+PR #28 resolves #19 by removing the reservoir-specific `-2` topology edits and
+using the current catchment geometry for every negative outlet index. A
+focused contract passes `-2` directly under fixed-level and positive-slope
+conditions to retain bounds-checking coverage of the former failure.
+
+PR #28 resolves #20 by setting velocity to zero at zero flow depth, including
+when a prescribed discharge overrides the momentum candidate. Focused dry
+outlet cases check the discharge phase and finite continued routing state.
+
+The full MGB-SA integration fixture (#15), stage-area-volume formulation (#23),
+channel-width averaging (#24) and documentation-theme evaluation (#27) remain
+outside this implementation. Closing references belong to the PR so #19 and
+#20 close when the implementation reaches the default branch.
