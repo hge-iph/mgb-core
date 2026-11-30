@@ -58,6 +58,7 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/river/channel_routing.f90
     src/hydrology/river/muskingum_cunge.f90
     src/hydrology/river/local_inertial.f90
+    src/hydrology/river/wind_stress.f90
     src/hydrology/reservoir/operation.f90
     src/hydrology/reservoir/prescribed_release.f90
 )
@@ -65,6 +66,7 @@ set(MGB_HYDROLOGY_SOURCES
 set(MGB_IO_SOURCES
     src/io/series_io.f90
     src/io/boundary_io.f90
+    src/io/wind_io.f90
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90
@@ -134,6 +136,15 @@ if(BUILD_TESTING)
     target_link_libraries(output_independence_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(output_independence_contracts)
     add_test(NAME output_independence_contracts COMMAND output_independence_contracts)
+
+    add_executable(wind_contracts tests/science/wind_contracts.f90)
+    target_link_libraries(wind_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(wind_contracts)
+    add_test(NAME wind_contracts COMMAND wind_contracts)
+    add_test(
+        NAME wind_io_contracts
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/io/test_wind_io.py $<TARGET_FILE:wind_contracts>
+    )
 
     add_test(
         NAME architecture
