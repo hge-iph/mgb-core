@@ -102,6 +102,11 @@ mgb_configure_fortran_target(mgb_model)
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
+    # Local RS data are intentionally supplied explicitly, outside the pinned fixture resolver.
+    add_executable(rs_routing_driver tests/regression/rs_routing_driver.f90)
+    target_link_libraries(rs_routing_driver PRIVATE mgb_core)
+    mgb_configure_fortran_target(rs_routing_driver)
+
     add_executable(connection_contracts tests/science/connection_contracts.f90)
     target_link_libraries(connection_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(connection_contracts)
@@ -137,7 +142,11 @@ if(BUILD_TESTING)
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_boundary_contracts/hotstart")
     set_tests_properties(muskingum_boundary_contracts PROPERTIES
         WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_boundary_contracts")
-    foreach(failure missing configuration topology reaches malformed nonfinite trailing repetition null)
+    add_test(NAME hotstart_rewrite COMMAND muskingum_boundary_contracts restart_rewrite)
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/hotstart_rewrite/hotstart")
+    set_tests_properties(hotstart_rewrite PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/hotstart_rewrite")
+    foreach(failure missing configuration topology reaches malformed nonfinite trailing repetition null
+            runoff_short runoff_long runoff_nonfinite inertial_short inertial_long inertial_nonfinite)
         add_test(NAME muskingum_reject_restart_${failure} COMMAND muskingum_boundary_contracts restart_${failure})
         file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_reject_restart_${failure}/hotstart")
         set_tests_properties(muskingum_reject_restart_${failure} PROPERTIES WILL_FAIL TRUE

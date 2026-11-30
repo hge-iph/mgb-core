@@ -9,7 +9,8 @@ feature-dependent solver path; no legacy or compatibility algorithm remains.
 `river_types` in `src/common/types/river.f90` owns the shared boundary, series,
 wind and connection records. Boundary definitions/series are read-only during
 advancement. Evaluated conditions are transient. `river_diagnostics` owns the
-real64 requested, accepted and unmet boundary volumes. Accepted per-connection
+real64 requested, accepted and unmet boundary volumes plus forward/reverse accepted
+channel and lateral volumes per outer interval. Accepted per-connection
 Q in `river_state` is the authoritative connection history.
 
 The shared river directory contains `channel_routing.f90`,
@@ -103,9 +104,10 @@ duplicate or unknown IDs, malformed or overlong records and nonfinite values abo
 
 ## Validation and outstanding scientific review
 
-The proposed [integrated flux and RS regression increment](river-flux-rs-regression.md)
-extends this PR with accepted directional volume outputs and an RS-derived
-routing fixture. Its full coupled RS diagnostic retains the inherited failures;
+The [integrated flux and local RS regression increment](river-flux-rs-regression.md)
+adds internal accepted directional volumes and a local RS-derived routing suite
+with production hotstart coverage. Public products and regional release/CI
+promotion remain deferred. Its full coupled RS diagnostic retains the inherited failures;
 issues #30, #31 and #32 track water-HRU handling, initialization and vertical
 exchange. Whole-model restart equivalence remains under separate assessment.
 

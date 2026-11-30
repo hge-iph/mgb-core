@@ -8,6 +8,7 @@ module diagnostics_types
     public :: river_diagnostics
     public :: water_diagnostics
     public :: allocate_water_diagnostics
+    public :: reset_river_interval_diagnostics
 
     ! Accumulators retain real32 assignment rounding in HRU and hydraulic traversal order.
     type :: evapotranspiration_diagnostics
@@ -36,6 +37,11 @@ module diagnostics_types
         real(real64) :: routing_roundoff_volume = 0       ! Signed component reconciliation [m3].
         real(real64) :: routing_absolute_roundoff_volume = 0
         real(real64) :: maximum_routing_roundoff_volume = 0
+        ! Accepted transfer magnitudes [m3], reset before either method advances an outer interval.
+        real(real64), allocatable :: channel_forward_volume(:)
+        real(real64), allocatable :: channel_reverse_volume(:)
+        real(real64), allocatable :: lateral_forward_volume(:)
+        real(real64), allocatable :: lateral_reverse_volume(:)
         real(real64), allocatable :: requested_volume(:) ! Signed boundary m3 per outer interval.
         real(real64), allocatable :: accepted_volume(:)
         real(real64), allocatable :: unmet_volume(:)     ! Absolute curtailed boundary m3.
@@ -54,6 +60,52 @@ module diagnostics_types
     end type water_diagnostics
 
 contains
+
+    subroutine reset_river_interval_diagnostics( &
+        & data, &
+        & catchment_count, &
+        & boundary_count, &
+        & connection_count)
+        type(river_diagnostics), intent(inout) :: data
+        integer, intent(in) :: catchment_count
+        integer, intent(in) :: boundary_count
+        integer, intent(in) :: connection_count
+
+        call reset_volume( &
+            & data%channel_forward_volume, &
+            & catchment_count)
+        call reset_volume( &
+            & data%channel_reverse_volume, &
+            & catchment_count)
+        call reset_volume( &
+            & data%lateral_forward_volume, &
+            & connection_count)
+        call reset_volume( &
+            & data%lateral_reverse_volume, &
+            & connection_count)
+        call reset_volume( &
+            & data%requested_volume, &
+            & boundary_count)
+        call reset_volume( &
+            & data%accepted_volume, &
+            & boundary_count)
+        call reset_volume( &
+            & data%unmet_volume, &
+            & boundary_count)
+    end subroutine reset_river_interval_diagnostics
+
+    subroutine reset_volume( &
+        & volume, &
+        & count)
+        real(real64), allocatable, intent(inout) :: volume(:)
+        integer, intent(in) :: count
+
+        if (allocated(volume)) then
+            if (size(volume) /= count) deallocate (volume)
+        end if
+        if (.not. allocated(volume)) allocate (volume(count))
+        volume = 0
+    end subroutine reset_volume
 
     subroutine allocate_water_diagnostics( &
         & data, &

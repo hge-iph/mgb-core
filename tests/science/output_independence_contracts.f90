@@ -80,6 +80,8 @@ program output_independence_contracts
         call advance_case( &
             & unrecorded, &
             & i_step)
+        recorded%io%write_discharge = 1
+        recorded%io%write_water_surface_elevation = 1
         ! Repeated serialization has no state or diagnostic side effects.
         call pack_model_outputs( &
             & recorded%basin, &
@@ -97,6 +99,11 @@ program output_independence_contracts
             & recorded%hydraulics, &
             & recorded%diagnostics, &
             & records)
+        if (any(recorded%diagnostics%river%channel_forward_volume /= unrecorded%diagnostics%river%channel_forward_volume) &
+            & .or. any(recorded%diagnostics%river%channel_reverse_volume /= unrecorded%diagnostics%river%channel_reverse_volume) &
+            & .or. any(recorded%diagnostics%river%lateral_forward_volume /= unrecorded%diagnostics%river%lateral_forward_volume) &
+            & .or. any(recorded%diagnostics%river%lateral_reverse_volume /= unrecorded%diagnostics%river%lateral_reverse_volume)) &
+            & error stop 'Packing changed accepted directional diagnostics'
         if (.not. all(ieee_is_finite(recorded%water%soil_water_storage))) error stop 'Nonfinite trajectory'
         if (any(recorded%water%soil_water_storage /= unrecorded%water%soil_water_storage)) error stop 'Serialization changed state'
         if (.not. all(ieee_is_finite(recorded%water%capillary_flux))) error stop 'Nonfinite trajectory'

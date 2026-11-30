@@ -1,5 +1,5 @@
 program muskingum_boundary_contracts
-    use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: iso_fortran_env, only: real32, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
     use configuration_types, only: &
         & run_settings, &
@@ -49,7 +49,8 @@ program muskingum_boundary_contracts
         type(routing_options) :: options
         type(water_diagnostics) :: diagnostics
     end type river_case
-    type(river_case) :: model, split
+    type(river_case) :: model
+    type(river_case) :: split
     real(real64) :: opening
     real(real64) :: expected
     real(real64) :: first_volume
@@ -261,7 +262,8 @@ contains
     subroutine check_restart( &
         & option)
         character(*), intent(in) :: option
-        type(river_case) :: model, restarted
+        type(river_case) :: model
+        type(river_case) :: restarted
         type(simulation_clock) :: clock
         type(io_settings) :: io
         type(atmospheric_forcing) :: weather
@@ -327,11 +329,41 @@ contains
         restarted%state%groundwater_routing_volume = 0
         restarted%state%initial_river_q = 0
         restarted%exchange%catchment_q_current = 0
-        select case(trim(option))
-        case('restart_missing')
-            open(newunit=unit,file='hotstart/muskingum_state_2020010100.txt',status='old')
-            close(unit,status='delete')
-        case('restart_configuration')
+        if (option == 'restart_rewrite') then
+            call corrupt_payload( &
+                & 'hotstart/runoff_state_2020010100.bin', &
+                & 'long', &
+                & .false.)
+            call corrupt_payload( &
+                & 'hotstart/inertial_state_2020010100.bin', &
+                & 'long', &
+                & .true.)
+            call write_hotstart( &
+                & clock, &
+                & io, &
+                & model%basin, &
+                & model%channels, &
+                & weather, &
+                & water, &
+                & canopy, &
+                & stores, &
+                & model%coefficients, &
+                & model%exchange, &
+                & model%state)
+        end if
+        if (index(option, 'restart_runoff_') == 1) call corrupt_payload( &
+            & 'hotstart/runoff_state_2020010100.bin', &
+            & option(16:), &
+            & .false.)
+        if (index(option, 'restart_inertial_') == 1) call corrupt_payload( &
+            & 'hotstart/inertial_state_2020010100.bin', &
+            & option(18:), &
+            & .true.)
+        select case (trim(option))
+        case ('restart_missing')
+            open (newunit=unit, file='hotstart/muskingum_state_2020010100.txt', status='old')
+            close (unit, status='delete')
+        case ('restart_configuration')
             restarted%coefficients%muskingum_timestep(3) = 0.25
         case('restart_topology')
             restarted%basin%downstream_catchment(1) = 2
@@ -409,6 +441,35 @@ contains
         open(newunit=unit,file='hotstart/inertial_state_2020010100.bin',status='old')
         close(unit,status='delete')
     end subroutine check_restart
+    subroutine corrupt_payload( &
+        & path, &
+        & corruption, &
+        & hydraulic)
+        character(*), intent(in) :: path
+        character(*), intent(in) :: corruption
+        logical, intent(in) :: hydraulic
+        integer :: unit
+
+        select case (trim(corruption))
+        case ('short')
+            open (newunit=unit, file=path, access='stream', form='unformatted', status='replace')
+            write (unit) 'broken'
+        case ('long')
+            open (newunit=unit, file=path, access='stream', form='unformatted', status='old', position='append')
+            write (unit) 'extra'
+        case ('nonfinite')
+            open (newunit=unit, file=path, access='stream', form='unformatted', status='old')
+            if (hydraulic) then
+                write (unit, pos=1) ieee_value(1._real64, ieee_quiet_nan)
+            else
+                write (unit, pos=1) ieee_value(1._real32, ieee_quiet_nan)
+            end if
+        case default
+            error stop 'Unknown checkpoint corruption test'
+        end select
+        close (unit)
+    end subroutine corrupt_payload
+
     subroutine check_admissible_parameters
         type(river_case) :: model
         real(real64) :: expected_k
@@ -554,6 +615,15 @@ contains
         & step)
         type(river_case), intent(inout) :: model
         integer, intent(in) :: step
+        real(real64) :: before(3)
+        real(real64) :: sources(3)
+        real(real64) :: net(3)
+        real(real64) :: after(3)
+        integer :: i
+        integer :: downstream
+        before = model%state%groundwater_routing_volume + model%state%subsurface_routing_volume + model%state%surface_routing_volume
+        sources = real(model%settings%model_timestep, real64)*0.5_real64*(model%exchange%catchment_q_current &
+            & + model%exchange%groundwater_q + model%exchange%subsurface_q + model%exchange%surface_q)
         call advance_river_system( &
             & model%settings, &
             & model%basin, &
@@ -565,6 +635,17 @@ contains
             & model%state, &
             & model%diagnostics, &
             & step)
+        if (any(model%diagnostics%river%channel_reverse_volume /= 0)) error stop 'MC accumulated reverse volume'
+        net = -model%diagnostics%river%channel_forward_volume
+        do i = 1, 3
+            downstream = model%basin%downstream_catchment(i)
+            if (downstream > 0) net(downstream) = net(downstream) + model%diagnostics%river%channel_forward_volume(i)
+        end do
+        after = model%state%groundwater_routing_volume + model%state%subsurface_routing_volume + model%state%surface_routing_volume
+        if (all(model%exchange%open_water_evaporation_q == 0)) then
+            if (any(abs(after - before - sources - net) > 1.e-10_real64)) &
+                & error stop 'MC per-catchment directional-volume continuity failed'
+        end if
     end subroutine advance
     real( &
         & real64) function storage(model)

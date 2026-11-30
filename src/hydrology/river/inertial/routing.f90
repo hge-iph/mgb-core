@@ -26,7 +26,7 @@ module river_local_inertial
     use river_flow_acceptance, only: accept_river_transfers
     implicit none
     private
-    public :: prepare_inertial_routing, initialize_inertial_routing
+    public :: prepare_inertial_routing, initialize_inertial_routing, restore_inertial_geometry
     public :: calculate_inertial_timestep, calculate_inertial_discharge, update_inertial_continuity
 
     public :: prepare_inertial_interval, constrain_inertial_timestep, propose_inertial_transfers, accept_inertial_transfers
@@ -856,6 +856,42 @@ contains
             !$omp end parallel
         end associate
     end subroutine update_inertial_continuity
+
+    ! Restore derived geometry with the same lookup, area cap and depth floor as continuity.
+    subroutine restore_inertial_geometry( &
+        & basin, &
+        & channels, &
+        & coefficients, &
+        & hydraulics)
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        type(catchment_geometry), intent(in) :: basin
+        type(river_geometry), intent(in) :: channels
+        type(river_parameters), intent(in) :: coefficients
+        type(river_state), intent(inout) :: hydraulics
+        integer :: i_catch
+        real(real64) :: y
+        real(real64) :: area
+
+        if (any(.not. ieee_is_finite(hydraulics%current_water_volume)) &
+            & .or. any(hydraulics%current_water_volume < 0)) error stop 'Invalid volume for river geometry lookup'
+        hydraulics%stage_table_index = 1
+        do i_catch = 1, basin%catchment_count
+            call interpolate_stage_area( &
+                & hydraulics%current_water_volume, &
+                & coefficients%volume_table, &
+                & hydraulics%stage_table_index, &
+                & i_catch, &
+                & coefficients%stage_table, &
+                & coefficients%area_table, &
+                & channels%floodplain_point_count, &
+                & basin%catchment_count, &
+                & y, &
+                & area)
+            hydraulics%current_flooded_area(i_catch) = min(area, real(basin%catchment_area(i_catch), real64))
+            hydraulics%water_surface_elevation(i_catch) = max(y, coefficients%stage_table(1, i_catch) + 0.001)
+            hydraulics%water_depth(i_catch) = hydraulics%water_surface_elevation(i_catch) - coefficients%stage_table(1, i_catch)
+        end do
+    end subroutine restore_inertial_geometry
 
     subroutine interpolate_stage_area( &
         & v, &

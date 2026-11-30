@@ -34,7 +34,8 @@ contains
             & land_river_exchange, &
             & river_state
         use diagnostics_types, only: &
-            & water_diagnostics
+            & water_diagnostics, &
+            & reset_river_interval_diagnostics
         use river_channel_routing, only: &
             & uses_hydraulic_substeps, &
             & advance_network_routing, &
@@ -71,21 +72,11 @@ contains
 
         boundary_count = 0
         if (boundaries%prescribed%enabled) boundary_count = size(boundaries%prescribed%definitions)
-        if (allocated(diagnostics%river%requested_volume)) then
-            if (size(diagnostics%river%requested_volume) /= boundary_count) then
-                deallocate (diagnostics%river%requested_volume)
-                deallocate (diagnostics%river%accepted_volume)
-                deallocate (diagnostics%river%unmet_volume)
-            end if
-        end if
-        if (.not. allocated(diagnostics%river%requested_volume)) then
-            allocate (diagnostics%river%requested_volume(boundary_count))
-            allocate (diagnostics%river%accepted_volume(boundary_count))
-            allocate (diagnostics%river%unmet_volume(boundary_count))
-        end if
-        diagnostics%river%requested_volume = 0
-        diagnostics%river%accepted_volume = 0
-        diagnostics%river%unmet_volume = 0
+        call reset_river_interval_diagnostics( &
+            & diagnostics%river, &
+            & basin%catchment_count, &
+            & boundary_count, &
+            & river_coefficients%connections%count)
         call advance_network_routing( &
             & settings, &
             & basin, &

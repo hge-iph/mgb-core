@@ -1,6 +1,6 @@
 module hotstart_io
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64, iostat_eor
+    use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64, iostat_eor, file_storage_size
     use series_io, only: count_tokens
     use connection_io, only: &
         & read_connection_state, &
@@ -103,6 +103,8 @@ contains
         integer(int32) :: state_index
         integer(int32) :: state_variable_count
         integer(int32) :: reach_index
+        integer(int64) :: file_size
+        integer :: read_status
         real(real32), allocatable :: hotstart_water_balance_vector(:)
         real(real64), allocatable :: inertial_state_vector(:)
         character(len=10) :: hotstart_filename
@@ -162,11 +164,17 @@ contains
             write (*, *)
             write (*, *) 'Reading Water Balance State Variables for: ', hotstart_filename
 
+            inquire (file=hot_dir//'runoff_state_'//trim(hotstart_filename)//'.bin', size=file_size)
+            if (file_size /= int(size(hotstart_water_balance_vector), int64) &
+                & *storage_size(hotstart_water_balance_vector, kind=int64)/int(file_storage_size, int64)) &
+                & error stop 'Invalid runoff_state hotstart file size'
             open (io_unit_water_balance_hotstart, file=hot_dir//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
+                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT', iostat=read_status)
+            if (read_status /= 0) error stop 'Cannot open runoff_state hotstart file'
 
-            read (io_unit_water_balance_hotstart, rec=1) (hotstart_water_balance_vector(state_index), &
-                & state_index=1, state_variable_count)
+            read (io_unit_water_balance_hotstart, rec=1, iostat=read_status) hotstart_water_balance_vector
+            if (read_status /= 0) error stop 'Cannot read runoff_state hotstart file'
+            if (.not. all(ieee_is_finite(hotstart_water_balance_vector))) error stop 'Nonfinite runoff_state hotstart payload'
             ! Reading state variables:
 
             state_index = 0
@@ -238,9 +246,18 @@ contains
             write (*, *) 'Reading Hydraulic State Variables for: ', hotstart_filename
             write (*, *)
 
+            inquire (file=hot_dir//'inertial_state_'//trim(hotstart_filename)//'.bin', exist=file_exists, size=file_size)
+            if (.not. file_exists) error stop 'Missing inertial_state hotstart file'
+            ! IOLENGTH uses compiler record units; SIZE uses file storage units on both GNU and Intel.
+            if (file_size /= int(size(inertial_state_vector), int64) &
+                & *storage_size(inertial_state_vector, kind=int64)/int(file_storage_size, int64)) &
+                & error stop 'Invalid inertial_state hotstart file size'
             open (io_unit_inertial_hotstart, file=hot_dir//'inertial_state_'//trim(hotstart_filename)//'.bin', &
-                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
-            read (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
+                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT', iostat=read_status)
+            if (read_status /= 0) error stop 'Cannot open inertial_state hotstart file'
+            read (io_unit_inertial_hotstart, rec=1, iostat=read_status) inertial_state_vector
+            if (read_status /= 0) error stop 'Cannot read inertial_state hotstart file'
+            if (.not. all(ieee_is_finite(inertial_state_vector))) error stop 'Nonfinite inertial_state hotstart payload'
             ! Reading state variables:
 
             state_index = 0
@@ -445,7 +462,7 @@ contains
             inquire (iolength=record_length) hotstart_water_balance_vector
 
             open (io_unit_water_balance_hotstart, file=hot_dir//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-                & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
+                & status='replace', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
             write (*, *) 'Writing Water Balance State Variables for: ', hotstart_filename
 
@@ -523,7 +540,7 @@ contains
             inquire (iolength=record_length) inertial_state_vector
 
             open (io_unit_inertial_hotstart, file=hot_dir//'inertial_state_'//trim(hotstart_filename)//'.bin', &
-                & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
+                & status='replace', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
             state_index = 0
             do i_catch = 1, n_catch

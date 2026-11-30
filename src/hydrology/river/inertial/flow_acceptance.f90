@@ -94,6 +94,11 @@ contains
                 hydraulics%flow_velocity(i_catch) = hydraulics%flow_velocity(i_catch)*scale(donor)
             end if
             hydraulics%outgoing_q_current(i_catch) = hydraulics%inertial_q(i_catch)
+            if (allocated(diagnostics%channel_forward_volume)) then
+                q = hydraulics%inertial_q(i_catch)*duration
+                diagnostics%channel_forward_volume(i_catch) = diagnostics%channel_forward_volume(i_catch) + max(q, 0.0_real64)
+                diagnostics%channel_reverse_volume(i_catch) = diagnostics%channel_reverse_volume(i_catch) + max(-q, 0.0_real64)
+            end if
         end do
         hydraulics%neighbor_q = 0
         do i_face = 1, coefficients%connections%count
@@ -101,6 +106,12 @@ contains
             if (hydraulics%connections%discharge(i_face) < 0) donor = coefficients%connections%to_catchment(i_face)
             hydraulics%connections%discharge(i_face) = hydraulics%connections%discharge(i_face)*scale(donor)
             q = hydraulics%connections%discharge(i_face)
+            if (allocated(diagnostics%lateral_forward_volume)) then
+                diagnostics%lateral_forward_volume(i_face) = diagnostics%lateral_forward_volume(i_face) &
+                    & + max(q, 0.0_real64)*duration
+                diagnostics%lateral_reverse_volume(i_face) = diagnostics%lateral_reverse_volume(i_face) &
+                    & + max(-q, 0.0_real64)*duration
+            end if
             i_catch = coefficients%connections%from_catchment(i_face)
             i_down = coefficients%connections%to_catchment(i_face)
             hydraulics%neighbor_q(i_catch) = hydraulics%neighbor_q(i_catch) - q

@@ -543,8 +543,9 @@ contains
                 end if
                 stores = max(stores,0.0_real64)
             end do
-            flow_diagnostics%routing_transferred_volume = flow_diagnostics%routing_transferred_volume+sum(output_volume)
-            q = hydraulics%outgoing_q_boundary(catchment,count+1)
+            flow_diagnostics%channel_forward_volume(catchment) = sum(output_volume)
+            flow_diagnostics%routing_transferred_volume = flow_diagnostics%routing_transferred_volume + sum(output_volume)
+            q = hydraulics%outgoing_q_boundary(catchment, count + 1)
             if (boundary > 0) then
                 ! Interior discharge/routing history remains the natural recurrence; only the
                 ! controlled outgoing face endpoint is replaced. Component stores own water.

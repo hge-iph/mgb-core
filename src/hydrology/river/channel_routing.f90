@@ -7,6 +7,7 @@ module river_channel_routing
         & initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
     use river_local_inertial, only: &
+        & update_routing_geometry => restore_inertial_geometry, &
         & prepare_inertial_routing, &
         & initialize_inertial_routing, &
         & calculate_inertial_timestep, &
@@ -23,7 +24,7 @@ module river_channel_routing
     private
     public :: evaluate_boundary_conditions
     public :: prepare_routing_interval, constrain_routing_timestep, propose_routing_transfers, accept_routing_transfers
-    public :: prepare_routing
+    public :: prepare_routing, update_routing_geometry
     public :: validate_routing_boundaries
     public :: initialize_routing
     public :: uses_hydraulic_substeps

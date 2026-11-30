@@ -32,7 +32,8 @@ program river_extensions_contracts
         & connection_open
     use diagnostics_types, only: &
         & water_diagnostics, &
-        & allocate_water_diagnostics
+        & allocate_water_diagnostics, &
+        & reset_river_interval_diagnostics
     use river_channel_routing, only: &
         & accept_routing_transfers, &
         & advance_hydraulic_discharge, &
@@ -105,6 +106,7 @@ contains
             & 1)
         if (abs(model%hydraulics%inertial_q(1) - 1.0_real64) > 1.e-12_real64) &
             & error stop 'Unconfigured inertial flow bypassed donor acceptance'
+        if (model%diagnostics%river%channel_forward_volume(1) /= 1) error stop 'Shortage volume was reconstructed from candidate'
         if (abs(model%hydraulics%current_water_volume(1)) > 1.e-12_real64) &
             & error stop 'Unconfigured inertial continuity lost water'
     end subroutine check_no_feature_shortage
@@ -121,6 +123,8 @@ contains
         call advance_case( &
             & model, &
             & 1)
+        if (model%diagnostics%river%channel_forward_volume(2) /= 0 .or. &
+            & model%diagnostics%river%channel_reverse_volume(2) /= 0) error stop 'Inactive channel accumulated volume'
         if (model%hydraulics%current_water_volume(2) /= 1) error stop 'Inactive budget was advanced'
     end subroutine check_inactive_budget
 
@@ -556,6 +560,15 @@ contains
             if (substeps < 2) error stop 'Combined budget case did not exercise multiple substeps'
             if (any(abs(model%hydraulics%current_water_volume - reference%hydraulics%current_water_volume) > 1.e-10_real64)) &
                 & error stop 'Coordinator combined storage differs from checked substeps'
+            if (any(abs(model%diagnostics%river%channel_forward_volume &
+                & - reference%diagnostics%river%channel_forward_volume) > 1.e-10_real64) &
+                & .or. any(abs(model%diagnostics%river%channel_reverse_volume &
+                & - reference%diagnostics%river%channel_reverse_volume) > 1.e-10_real64) &
+                & .or. any(abs(model%diagnostics%river%lateral_forward_volume &
+                & - reference%diagnostics%river%lateral_forward_volume) > 1.e-10_real64) &
+                & .or. any(abs(model%diagnostics%river%lateral_reverse_volume &
+                & - reference%diagnostics%river%lateral_reverse_volume) > 1.e-10_real64)) &
+                & error stop 'Coordinator failed directional interval reset'
             if (any(abs(model%diagnostics%river%requested_volume - reference%diagnostics%river%requested_volume) > 1.e-10_real64) &
                 & .or. any(abs(model%diagnostics%river%accepted_volume &
                 & - reference%diagnostics%river%accepted_volume) > 1.e-10_real64) &
@@ -622,6 +635,10 @@ contains
         real(real64) :: accepted(2)
         real(real64) :: accepted_faces(2)
         real(real64) :: requested(2)
+        real(real64) :: channel_forward(2)
+        real(real64) :: channel_reverse(2)
+        real(real64) :: lateral_forward(2)
+        real(real64) :: lateral_reverse(2)
         real(real64) :: total_requested(2)
         real(real64) :: total_accepted(2)
         real(real64) :: total_unmet(2)
@@ -630,6 +647,15 @@ contains
 
         elapsed = 0
         substeps = 0
+        channel_forward = 0
+        channel_reverse = 0
+        lateral_forward = 0
+        lateral_reverse = 0
+        call reset_river_interval_diagnostics( &
+            & model%diagnostics%river, &
+            & 2, &
+            & 2, &
+            & 2)
         total_requested = 0
         total_accepted = 0
         total_unmet = 0
@@ -689,6 +715,10 @@ contains
             requested(2) = candidate(2)*duration
             total_requested = total_requested + requested
             total_accepted = total_accepted + accepted*duration
+            channel_forward = channel_forward + max(accepted, 0._real64)*duration
+            channel_reverse = channel_reverse + max(-accepted, 0._real64)*duration
+            lateral_forward = lateral_forward + max(accepted_faces, 0._real64)*duration
+            lateral_reverse = lateral_reverse + max(-accepted_faces, 0._real64)*duration
             total_unmet = total_unmet + abs(candidate - accepted)*duration
             call accept_routing_transfers(model%settings, model%basin, model%coefficients, model%exchange, &
                 & model%hydraulics, model%boundaries, model%diagnostics%river, duration)
@@ -719,6 +749,14 @@ contains
             & .or. any(abs(model%diagnostics%river%accepted_volume - total_accepted) > 1.e-10_real64) &
             & .or. any(abs(model%diagnostics%river%unmet_volume - total_unmet) > 1.e-10_real64)) &
             & error stop 'Combined requested/accepted/absolute unmet m3 do not match substep volumes'
+        if (any(abs(model%diagnostics%river%channel_forward_volume - channel_forward) > 1.e-10_real64) &
+            & .or. any(abs(model%diagnostics%river%channel_reverse_volume - channel_reverse) > 1.e-10_real64) &
+            & .or. any(abs(model%diagnostics%river%lateral_forward_volume - lateral_forward) > 1.e-10_real64) &
+            & .or. any(abs(model%diagnostics%river%lateral_reverse_volume - lateral_reverse) > 1.e-10_real64)) &
+            & error stop 'Directional accepted volumes differ from independent donor-budget sums'
+        if (i_step == 1 .and. (channel_forward(1) <= 0 .or. channel_reverse(1) <= 0)) &
+            & error stop 'Directional diagnostic lost within-interval reversal'
+        if (i_step == 2 .and. channel_reverse(2) <= 0) error stop 'External stage inflow volume missing'
     end subroutine check_combined_interval
 
     subroutine check_negative_outlet_geometry
@@ -765,6 +803,10 @@ contains
         call advance_discharge_phase( &
             & model)
         if (.not. all(ieee_is_finite(model%hydraulics%flow_velocity))) error stop 'Dry channel produced nonfinite velocity'
+        if (allocated(model%diagnostics%river%channel_forward_volume)) then
+            if (any(model%diagnostics%river%channel_forward_volume /= 0) .or. &
+                & any(model%diagnostics%river%channel_reverse_volume /= 0)) error stop 'Dry channel accumulated volume'
+        end if
         if (any(model%hydraulics%inertial_q /= 0)) error stop 'Dry channel retained momentum discharge'
         if (any(model%hydraulics%flow_velocity /= 0)) error stop 'Dry channel retained velocity'
         call advance_case( &

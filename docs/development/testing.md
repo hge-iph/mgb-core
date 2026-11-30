@@ -365,3 +365,19 @@ reference requires explicit scientific review. There is no selectable old solver
 
 Full land/ET interrupted-run equivalence remains outside these routing checks because
 existing main restart omissions include ET memory and previous outer discharge.
+
+### Local RS routing regression
+
+The manual RS routing suite uses a locally supplied legacy dataset and a dedicated
+`rs_routing_driver` executable. It preserves the full 8,649-catchment network and
+runs seven feature cases with prescribed runoff and zero vertical exchange.
+Production static/feature input adapters, accepted directional volumes and actual
+hotstart files are exercised. Fresh-process continuation is checked at the original
+clock origin and with reloaded series at a resumed origin. This covers routing
+with prescribed exchange; land/ET and whole-model restart equivalence remain open.
+
+The local conversion, run, expected-output and report commands are recorded in
+[the implementation plan](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/plans/river-flux-rs-regression.md). Inputs,
+results and expectations remain in ignored scratch/build paths. The suite has no
+published fixture URL, pin change or scheduled regional CI job. Small synthetic
+contracts remain in normal CTest coverage.
