@@ -189,3 +189,25 @@ regression passes. Conservative MC accounting exposes a legacy negative coeffici
 water, leading to a 0.587943306 m3 deficit on step 408, segment 6. The next numerical
 correction constrains K to the admissible coefficient interval. Reference files and
 comparison tolerances remain unchanged.
+
+### MC coefficient correction and basin evidence
+
+The existing fixed routing timestep and bounded X now constrain K to
+`dt / (2 * (1-X)) <= K <= dt / (2*X)`. All coefficients are finite,
+nonnegative and sum to one within floating-point precision. This adjustment changes
+effective routing travel time. Material negative discharge is an explicit error;
+only a scale-derived 128-epsilon residual may be zeroed.
+
+Natural component totals are reconciled each segment to the recurrence's storage
+`sum(K * (X*Q_up + (1-X)*Q_down))`, with an error bound of
+`128*epsilon*max(1 m3, sum(abs(pre-transfer component stores)), assigned inflow m3)`.
+Any larger discrepancy aborts. Controlled outgoing faces keep their independent
+accepted-volume component budget and receive no history-based reconciliation.
+
+The full GNU MC Magdalena simulation completes. Its accumulated signed component
+roundoff is -0.009962685808 m3, absolute accumulated roundoff is 0.022326767412 m3,
+and the largest single reconciliation is 2.384185791e-7 m3. Discharge differs from
+the pinned reference by at most 56.686 m3/s; 146444 values fail the unchanged strict
+absolute-or-relative comparison. Land runoff and total-water-storage outputs remain
+bitwise identical. The output reference and tolerances are unchanged. Focused
+contracts cover both K bounds, X=0.5, pulse/ramp positivity and volume conservation.

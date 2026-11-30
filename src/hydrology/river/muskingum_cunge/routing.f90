@@ -1,6 +1,7 @@
 module river_muskingum_cunge
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use river_prescribed_boundary, only: boundary_value, boundary_integral
     use river_types, only: boundary_discharge, series_constant, routing_options
     implicit none
@@ -229,13 +230,14 @@ contains
         end associate
     end subroutine validate_mc_boundary
 
-    subroutine mc_coefficients(channels, coefficients, catchment, k, c1, c2, c3)
+    subroutine mc_coefficients(channels, coefficients, catchment, k, c1, c2, c3, storage_weight)
         use geometry_types, only: river_geometry
         use river_types, only: river_parameters
         type(river_geometry), intent(in) :: channels
         type(river_parameters), intent(in) :: coefficients
         integer, intent(in) :: catchment
         real(real64), intent(out) :: k, c1, c2, c3
+        real(real64), intent(out), optional :: storage_weight
         real(real64) :: dx, x, dt, denominator, reference, width, slope, celerity
         dx = channels%river_length(catchment)*1000.0/coefficients%muskingum_reach_count(catchment)
         dt = coefficients%muskingum_timestep(catchment)
@@ -252,10 +254,19 @@ contains
             x = 0.5
             k = dt
         end if
+        ! Nonnegative routing coefficients require this interval for the existing dt and X.
+        ! Adjusting K changes effective wave travel time and is part of parameter selection.
+        k = min(max(k,dt/(2*(1-x))),dt/(2*x))
         denominator = 2*k*(1-x)+dt
         c1 = (2*k*x+dt)/denominator
         c2 = (dt-2*k*x)/denominator
         c3 = (2*k*(1-x)-dt)/denominator
+        if (.not. all(ieee_is_finite([c1,c2,c3])) .or. min(c1,c2,c3) < -128*epsilon(k) &
+            & .or. abs(c1+c2+c3-1) > 128*epsilon(k)) error stop 'Invalid Muskingum-Cunge routing coefficients'
+        c1 = max(c1,0.0_real64)
+        c2 = max(c2,0.0_real64)
+        c3 = max(c3,0.0_real64)
+        if (present(storage_weight)) storage_weight = x
     end subroutine mc_coefficients
 
     subroutine route_muskingum_cunge_network(settings, basin, channels, river_coefficients, boundaries, &
@@ -277,17 +288,17 @@ contains
         integer(int32), intent(in) :: i_model_step
         integer :: catchment, downstream, step, count, boundary, index, reaches
         integer :: boundary_index(basin%catchment_count)
-        real(real64) :: duration, dt, start, finish, q, previous, k, c1, c2, c3
+        real(real64) :: duration, dt, start, finish, q, previous, k, c1, c2, c3, x, roundoff
         real(real64) :: local(3), fractions(3), stores(3), input_components(3), output_components(3)
         real(real64) :: available, requested, accepted, factor, loss, inflow, outflow, h, h_next, tolerance
-        real(real64), allocatable :: left(:,:), right(:,:), component_in(:,:,:), output_volume(:), output_fractions(:,:)
+        real(real64), allocatable :: left(:,:), right(:,:), component_in(:,:,:), output_volume(:), output_fractions(:,:), method_storage(:)
 
         duration = settings%model_timestep
         count = routing_settings%muskingum_substep_count
         if (count < 1) error stop 'Invalid Muskingum-Cunge routing timestep'
         dt = duration/count
         allocate(left(basin%catchment_count,count), right(basin%catchment_count,count), &
-            & component_in(3,basin%catchment_count,count), output_volume(count), output_fractions(3,count))
+            & component_in(3,basin%catchment_count,count), output_volume(count), output_fractions(3,count), method_storage(count))
         left = 0
         right = 0
         component_in = 0
@@ -330,9 +341,9 @@ contains
             boundary = boundary_index(catchment)
             reaches = river_coefficients%muskingum_reach_count(catchment)
             if (reaches > 0) then
-                call mc_coefficients(channels, river_coefficients, catchment, k, c1, c2, c3)
+                call mc_coefficients(channels, river_coefficients, catchment, k, c1, c2, c3, x)
                 call route_muskingum_cunge(exchange, hydraulics, catchment, hydraulics%outgoing_q_previous(catchment), &
-                    & q, reaches, count, c1, c2, c3, left(catchment,:), right(catchment,:))
+                    & q, reaches, count, c1, c2, c3, left(catchment,:), right(catchment,:), k, x, method_storage)
             else
                 hydraulics%outgoing_q_boundary(catchment,1) = hydraulics%outgoing_q_previous(catchment)
                 do step = 1, count
@@ -377,6 +388,20 @@ contains
                 output_fractions(:,step) = fractions
                 output_components = fractions*output_volume(step)
                 stores = stores-output_components
+                if (boundary == 0 .and. reaches > 0) then
+                    roundoff = method_storage(step)-sum(stores)
+                    if (abs(roundoff) > tolerance) then
+                        write(*,*) 'MC storage identity error: catchment, segment, component m3, recurrence m3', &
+                            & catchment,step,sum(stores),method_storage(step)
+                        error stop 'Material Muskingum-Cunge storage identity error'
+                    end if
+                    flow_diagnostics%routing_roundoff_volume = flow_diagnostics%routing_roundoff_volume+roundoff
+                    flow_diagnostics%routing_absolute_roundoff_volume = flow_diagnostics%routing_absolute_roundoff_volume &
+                        & +abs(roundoff)
+                    flow_diagnostics%maximum_routing_roundoff_volume = &
+                        & max(flow_diagnostics%maximum_routing_roundoff_volume,abs(roundoff))
+                    stores = fractions*method_storage(step)
+                end if
                 if (any(stores < -tolerance)) then
                     write(*,*) 'MC water-budget error: catchment, segment, available m3, outgoing m3', &
                         & catchment,step,available,output_volume(step)
@@ -441,7 +466,10 @@ contains
         & c_up_curr, &
         & c_down_prev, &
         & input_left, &
-        & input_right)
+        & input_right, &
+        & travel_time, &
+        & storage_weight, &
+        & storage_profile)
 
         use river_types, only: &
             & land_river_exchange, &
@@ -463,15 +491,16 @@ contains
         real(real64), intent(in) :: c_down_prev    ! previous downstream-flow coefficient [1]
         real(real64), intent(out) :: q_out         ! downstream routed river discharge [m3/s]
         real(real64), intent(in) :: input_left(n_step), input_right(n_step)
+        real(real64), intent(in) :: travel_time, storage_weight
+        real(real64), intent(out) :: storage_profile(n_step)
         integer(int32) :: i_step
         integer(int32) :: i_reach
 
         real(real64), allocatable :: q(:, :)       ! reach river-discharge array [m3/s]
-        real(real64) :: q_loss                     ! prescribed upstream loss [m3/s]
+        real(real64) :: tolerance
         real(real64) :: q_next                     ! routed river discharge at the next reach and timestep [m3/s]
         associate ( &
             & q_down_bc => hydraulics%outgoing_q_boundary, &    ! outgoing discharge boundary [m3/s]
-            & q_up_bc => hydraulics%incoming_q_boundary, &      ! incoming discharge boundary [m3/s]
             & q_init => hydraulics%initial_river_q, &           ! initial river discharge [m3/s]
             & q_evap => exchange%open_water_evaporation_q)    ! open water evaporation discharge [m3/s]
 
@@ -482,14 +511,6 @@ contains
 
             q = 0.0
             q_down_bc(i_catch, 1) = q_in
-
-            q_loss = 0.0
-
-            !Upstream boundary conditions
-            do i_step = 1, n_step + 1
-                ! Remove open-water evaporation and prescribed losses at the upstream boundary.
-                q(1, i_step) = max(q_up_bc(i_catch, i_step) - q_evap(i_catch) - q_loss, 0.0)
-            end do
 
             !Initial conditions
             do i_reach = 1, n_reach + 1
@@ -511,9 +532,17 @@ contains
                             & +c_down_prev*q(i_reach+1,i_step)
                     end if
                     q(i_reach + 1, i_step + 1) = q_next
-                    !Avoid negative flows
-                    q(i_reach + 1, i_step + 1) = max(q(i_reach + 1, i_step + 1), 0.0)
+                    tolerance = 128*epsilon(q_next)*max(1.0_real64,maxval(abs(q(:,i_step))), &
+                        & abs(input_left(i_step)),abs(input_right(i_step)))
+                    if (q_next < -tolerance) then
+                        write(*,*) 'Negative MC discharge: catchment, reach, segment, Q, coefficients', &
+                            & i_catch,i_reach,i_step,q_next,c_up_prev,c_up_curr,c_down_prev
+                        error stop 'Material negative Muskingum-Cunge discharge'
+                    end if
+                    if (q_next < 0) q(i_reach+1,i_step+1) = 0
                 end do
+                storage_profile(i_step) = travel_time*(storage_weight*sum(q(1:n_reach,i_step+1)) &
+                    & +(1-storage_weight)*sum(q(2:n_reach+1,i_step+1)))
                 !Save output flows (all stretches and times)
                 q_down_bc(i_catch, i_step + 1) = q(n_reach + 1, i_step + 1)
             end do

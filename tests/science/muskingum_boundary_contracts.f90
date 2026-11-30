@@ -25,6 +25,8 @@ program muskingum_boundary_contracts
     real(real64) :: opening, expected, first_volume, full_volume, k, x, initial_profile(2)
     integer :: mode, step
 
+    call check_admissible_parameters
+
     do mode = series_constant, series_interval_mean
         call prepare(model, mode)
         opening = storage(model)
@@ -92,6 +94,46 @@ program muskingum_boundary_contracts
     end do
     write(*,'(a)') 'MC contracts: exact knot/shortage/confluence volumes; storage identity and two-step loss balance <1e-10 m3'
 contains
+    subroutine check_admissible_parameters
+        type(river_case) :: model
+        real(real64) :: expected_k, actual_x, raw_k, dx, reference, width, slope, celerity, opening, incoming
+        integer :: configuration, step
+        do configuration = 1,3
+            call prepare(model,series_constant)
+            model%boundaries%prescribed%enabled = .false.
+            model%channels%river_length(3) = 0.001
+            model%coefficients%wave_celerity(3) = 0.1
+            if (configuration == 2) then
+                model%channels%river_length(3) = 0.000001
+                model%coefficients%wave_celerity(3) = 1
+            end if
+            dx = model%channels%river_length(3)*1000.0
+            celerity = model%coefficients%wave_celerity(3)
+            width = model%channels%river_width(3)
+            slope = model%channels%river_slope(3)
+            model%coefficients%reference_q(3) = 0.4_real64*width*slope*celerity*dx
+            if (configuration == 3) model%coefficients%reference_q(3) = 0
+            reference = model%coefficients%reference_q(3)
+            actual_x = 0.5*(1-reference/(width*slope*celerity*dx))
+            raw_k = dx/celerity
+            expected_k = min(max(raw_k,0.5_real64/(2*(1-actual_x))),0.5_real64/(2*actual_x))
+            if (configuration == 3) expected_k = 0.5_real64
+            call initialize_routing(model%basin,model%channels,model%coefficients,model%boundaries, &
+                & model%exchange,model%state,model%diagnostics)
+            call close(storage(model)/5,expected_k,'MC lower/upper K bound and X=0.5 initial storage')
+            opening = storage(model)
+            do step = 1,3
+                incoming = sum(model%exchange%catchment_q_current)
+                model%exchange%groundwater_q(1) = 0
+                if (step == 1) model%exchange%groundwater_q(1) = 10
+                incoming = 2*(incoming+sum(model%exchange%groundwater_q))
+                call advance(model,step)
+                if (any(model%state%outgoing_q_boundary < 0)) error stop 'Pulse/ramp produced negative MC Q'
+                call close(storage(model),opening+incoming-outlet_volume(model),'Admissible pulse/ramp water budget')
+                opening = storage(model)
+            end do
+        end do
+    end subroutine check_admissible_parameters
     subroutine prepare(model, mode)
         type(river_case), intent(out) :: model
         integer, intent(in) :: mode

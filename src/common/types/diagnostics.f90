@@ -32,6 +32,9 @@ module diagnostics_types
     end type land_diagnostics
 
     type :: river_diagnostics
+        real(real64) :: routing_roundoff_volume = 0       ! Signed component reconciliation [m3].
+        real(real64) :: routing_absolute_roundoff_volume = 0
+        real(real64) :: maximum_routing_roundoff_volume = 0
         real(real64), allocatable :: requested_volume(:) ! Signed boundary m3 per outer interval.
         real(real64), allocatable :: accepted_volume(:)
         real(real64), allocatable :: unmet_volume(:)     ! Absolute curtailed boundary m3.
