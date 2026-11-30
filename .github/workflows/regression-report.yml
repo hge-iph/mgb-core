@@ -1,0 +1,207 @@
+name: Manual Regression Report
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Branch, tag, or SHA in this repository to build and test
+        type: string
+        default: main
+        required: true
+      case:
+        description: Magdalena routing case
+        type: choice
+        options:
+          - magdalena_muskingum
+          - magdalena_inertial
+        default: magdalena_muskingum
+        required: true
+      threshold_abs:
+        description: Absolute chart-selection threshold (manifest controls acceptance)
+        type: string
+        default: '0.1'
+        required: true
+      threshold_rel:
+        description: Relative chart-selection threshold (manifest controls acceptance)
+        type: string
+        default: '0.01'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    env:
+      TARGET_REF: ${{ inputs.target_ref }}
+      REGRESSION_CASE: ${{ inputs.case }}
+      THRESHOLD_ABS: ${{ inputs.threshold_abs }}
+      THRESHOLD_REL: ${{ inputs.threshold_rel }}
+      WORKFLOW_SHA: ${{ github.workflow_sha }}
+      WORKFLOW_REF: ${{ github.workflow_ref }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Initialize Diagnostics
+        env:
+          REPORT_ROOT: ${{ runner.temp }}/mgb-report-${{ github.run_id }}-${{ github.run_attempt }}
+          FIXTURE_CACHE: ${{ runner.temp }}/mgb-regression-cache-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          printf '%s\n' "REPORT_ROOT=$REPORT_ROOT" "FIXTURE_CACHE=$FIXTURE_CACHE" >> "$GITHUB_ENV"
+          mkdir -p "$REPORT_ROOT/logs" "$REPORT_ROOT/metadata" "$REPORT_ROOT/results"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          keys = ('TARGET_REF', 'REGRESSION_CASE', 'THRESHOLD_ABS', 'THRESHOLD_REL',
+                  'WORKFLOW_SHA', 'WORKFLOW_REF', 'RUN_URL', 'FIXTURE_CACHE')
+          path = Path(os.environ['REPORT_ROOT']) / 'metadata' / 'request.json'
+          path.write_text(json.dumps({key: os.environ[key] for key in keys}, indent=2) + '\n')
+          PY
+
+      - name: Checkout Tested Revision
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.target_ref }}
+          persist-credentials: false
+
+      - name: Record Tested Revision and Manifests
+        run: |
+          git rev-parse HEAD > "$REPORT_ROOT/metadata/tested-sha.txt"
+          python3 - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+          case = Path('tests/regression') / os.environ['REGRESSION_CASE']
+          manifest = case / 'manifest.json'
+          metadata = case / json.loads(manifest.read_text())['fixtures']['metadata']
+          destination = Path(os.environ['REPORT_ROOT']) / 'metadata'
+          shutil.copy2(manifest, destination / 'manifest.json')
+          shutil.copy2(metadata, destination / 'fixtures.json')
+          shutil.copy2('requirements-report.txt', destination / 'requirements-report.txt')
+          PY
+
+      - name: Set Up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate Chart Thresholds
+        run: |
+          set -o pipefail
+          python - <<'PY' 2>&1 | tee "$REPORT_ROOT/logs/thresholds.log"
+          import os, sys
+          sys.path.insert(0, 'tests/regression')
+          from report_regression import validate_thresholds
+          validate_thresholds(float(os.environ['THRESHOLD_ABS']), float(os.environ['THRESHOLD_REL']))
+          print('Chart thresholds are finite and non-negative; manifest tolerances control acceptance.')
+          PY
+
+      - name: Install Report Dependencies
+        run: |
+          set -o pipefail
+          python -m pip install -r requirements-report.txt 2>&1 | tee "$REPORT_ROOT/logs/dependencies.log"
+
+      - name: Install GNU Fortran
+        run: |
+          set -o pipefail
+          sudo apt-get update 2>&1 | tee "$REPORT_ROOT/logs/apt-update.log"
+          sudo apt-get install --yes gfortran-13 2>&1 | tee "$REPORT_ROOT/logs/apt-install.log"
+          gfortran-13 --version | tee "$REPORT_ROOT/metadata/compiler.txt"
+
+      - name: Download and Verify Regression Fixtures
+        run: |
+          set -o pipefail
+          { set -x; python tests/regression/resolve_fixtures.py --cache-dir "$FIXTURE_CACHE"; } \
+            2>&1 | tee "$REPORT_ROOT/logs/fixtures.log"
+
+      - name: Configure GNU Fortran Build
+        run: |
+          set -o pipefail
+          { set -x; FC=gfortran-13 cmake -S . -B build/gfortran -DCMAKE_BUILD_TYPE=Release \
+            -DMGB_REGRESSION_CACHE_DIR="$FIXTURE_CACHE"; } \
+            2>&1 | tee "$REPORT_ROOT/logs/configure.log"
+
+      - name: Build
+        run: |
+          set -o pipefail
+          { set -x; cmake --build build/gfortran --parallel; } \
+            2>&1 | tee "$REPORT_ROOT/logs/build.log"
+
+      - name: Run Regression and Write Report
+        id: regression
+        run: |
+          set -o pipefail
+          { set -x; python tests/regression/run_regression.py \
+            --case-dir "tests/regression/$REGRESSION_CASE" \
+            --exe build/gfortran/mgb_model \
+            --results-dir "$REPORT_ROOT/results" \
+            --cache-dir "$FIXTURE_CACHE" \
+            --threshold-abs "$THRESHOLD_ABS" --threshold-rel "$THRESHOLD_REL"; } \
+            2>&1 | tee "$REPORT_ROOT/logs/regression.log"
+
+      - name: Record Regression Outcome
+        if: always()
+        env:
+          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['REPORT_ROOT'])
+          (root / 'metadata').mkdir(parents=True, exist_ok=True)
+          (root / 'metadata/outcome.json').write_text(json.dumps({
+              'regression_outcome': os.environ['REGRESSION_OUTCOME'] or 'not run',
+              'report_available': (root / 'results/report.html').is_file(),
+          }, indent=2) + '\n')
+          PY
+
+      - name: Upload Report and Diagnostics
+        id: artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report-${{ inputs.case }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.REPORT_ROOT }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write Job Summary
+        if: always()
+        env:
+          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['REPORT_ROOT'])
+          sha_file = root / 'metadata/tested-sha.txt'
+          tested_sha = sha_file.read_text().strip() if sha_file.exists() else 'Unavailable (checkout did not complete)'
+          fixture_file = root / 'metadata/fixtures.json'
+          fixture = json.loads(fixture_file.read_text()) if fixture_file.exists() else {}
+          report_exists = (root / 'results/report.html').is_file()
+          outcome = os.environ['REGRESSION_OUTCOME'] or 'not run'
+          lines = [
+              '## Manual regression report',
+              f"- Requested ref: `{os.environ['TARGET_REF']}`",
+              f'- Actual tested SHA: `{tested_sha}`',
+              f"- Workflow revision: `{os.environ['WORKFLOW_SHA']}` (`{os.environ['WORKFLOW_REF']}`)",
+              f"- Case: `{os.environ['REGRESSION_CASE']}`",
+              f"- Chart thresholds: absolute `{os.environ['THRESHOLD_ABS']}`, relative `{os.environ['THRESHOLD_REL']}`; manifest tolerances control acceptance.",
+              f"- Fixture release: `{fixture.get('release_tag', 'unavailable')}`; archive SHA-256: `{fixture.get('sha256', 'unavailable')}`",
+              f'- Regression/comparison step outcome: **{outcome}**. Numerical mismatches and execution errors fail the job; logs and the report, when present, distinguish them.',
+              f"- HTML report: **{'available' if report_exists else 'unavailable'}**. Model startup or execution failures may occur before report generation.",
+              f"- [Workflow run]({os.environ['RUN_URL']})",
+          ]
+          artifact_url = os.environ['ARTIFACT_URL']
+          if artifact_url:
+              lines.append(f'- [Download report and diagnostics artifact]({artifact_url}) (retained for 14 days).')
+          else:
+              lines.append('- Artifact upload did not return a download link; check the upload step and run artifacts.')
+          lines.append('\nDownload and extract the artifact, then open `results/report.html` in a browser when available. The HTML embeds Plotly and works offline. `metadata/` records the tested revision, request, compiler, manifest, and fixture inventory; `logs/` records build/run commands and output. Retained inputs and outputs are under `results/`.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('\n'.join(lines) + '\n')
+          PY
