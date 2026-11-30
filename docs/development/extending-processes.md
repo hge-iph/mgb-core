@@ -20,10 +20,10 @@ flowchart TD
 ```
 
 Solid arrows describe the current call path; dashed arrows describe an
-extension. ET, soil and reservoir dispatch use integer identifiers and `select case`
+extension. ET and soil dispatch use integer identifiers and `select case`
 in their facades. The routing facade owns method selection and exposes network
 advancement and hydraulic phases. Its coordinator retains their numerical
-schedule and reservoir exchanges. The current architecture uses explicit procedure calls, rather than
+schedule and accepted river transfers. The current architecture uses explicit procedure calls, rather than
 an inheritance hierarchy or a dynamically registered plugin system.
 
 | Process | Interface and current method |
@@ -31,9 +31,8 @@ an inheritance hierarchy or a dynamically registered plugin system.
 | Evapotranspiration | `evapotranspiration.f90` → `penman_monteith.f90`; `et_method = 1` |
 | Soil | `water_balance.f90` → `single_layer.f90`; `soil_method = 1` |
 | River routing | `channel_routing.f90` → `muskingum_cunge.f90` or `local_inertial.f90`; global `routing_mode` |
-| Reservoirs | `operation.f90` → `prescribed_release.f90`; `reservoir_method = 1` |
 
-The ET, soil and reservoir selectors are optional keys in the `/model/`
+The ET and soil selectors are optional keys in the `/model/`
 namelist and default to the existing formulation. Unsupported method IDs
 terminate at the process interface. Radiation, interception and catchment
 routing currently expose one implementation each.
@@ -119,24 +118,26 @@ that information explicitly rather than reading a global simulation clock.
 | Two physical balances exchange water | Explicit transfer with a shared time/area basis and one owner per store |
 | Method requires history | Persistent typed memory, with initialization and restart behavior defined |
 
-### Reservoir boundary today and a future full balance
+### Prescribed boundaries and future reservoir operations
 
 ```mermaid
 flowchart TD
-    SERIES["Current prescribed series<br/>and previous outer discharge"] --> METHOD["reservoirs<br/>release interpolation + storage constraint"]
-    TABLE["Prepared volume table, reservoir map<br/>and activation timestep"] --> METHOD
-    METHOD --> BOUNDARY["reservoir_boundary<br/>active masks, requested m³/s, maximum m³"]
-    BOUNDARY --> ROUTE["Inertial discharge and continuity<br/>hydraulic storage owner"]
-    FUTURE["Future operation rules<br/>and explicitly owned reservoir state"] -.-> TRANSFER["Accepted transfer volume<br/>shared by connected balances"]
-    TRANSFER -.-> ROUTE
+    SERIES["General discharge / external stage series"] --> METHOD["Routing boundary evaluation<br/>exact discharge integral, start-time stage"]
+    METHOD --> PROPOSAL["Channel and lateral momentum candidates"]
+    PROPOSAL --> ACCEPT["Shared donor acceptance<br/>same accepted transfer at both endpoints"]
+    ACCEPT --> ROUTE["Continuity<br/>one owner for river storage"]
+    FUTURE["Future operation rules<br/>explicit operating state"] -.-> METHOD
+    ACCEPT -. "Accepted release feedback" .-> FUTURE
 ```
 
-Today `prescribed_release.f90` prepares the established bankfull storage cap; it
-does not integrate an independent reservoir balance. A future operating-rule
-method can require feedback about accepted release, an independent storage
-owner, or joint iteration. The coordinator must expose that schedule, and
-both connected balances must consume the same accepted transfer. Applying a
-next-step release without examining the coupling would introduce a new lag.
+The boundary formulation replaces reservoir-specific prescribed releases.
+River continuity owns storage; boundary conditions supply outgoing discharge
+or external stage without a second storage update or bankfull cap. A future
+operating-rule process can require feedback about accepted release, separate
+owned storage, or joint iteration. Its coordinator contract must specify that
+schedule and share accepted transfer volumes between connected balances.
+Rating curves, offsets, forecast orchestration and missing-data preparation
+remain external to the present implementation.
 
 The present floodplain infiltration coupling also uses different area/time
 bases in the land and hydraulic calculations. Replacing it with a shared
@@ -153,11 +154,13 @@ flowchart LR
 ```
 
 `tests/science/process_contracts.f90` covers soil, interception and ET memory;
-`reservoir_contracts.f90` covers prescribed boundaries;
-`river_coupling_contracts.f90` exercises the actual river coordinator across
-multiple hydraulic substeps. These complement the basin regressions. Restart,
-reservoir-enabled basin and pseudo-2D coverage remain separate requirements
-when changes affect those paths. The [testing guide](../development/testing.md)
+`boundary_contracts.f90`, `wind_contracts.f90`, and
+`connection_contracts.f90` cover the new helpers. `river_coupling_contracts.f90`
+and `river_extensions_contracts.f90` exercise the actual coordinator across
+hydraulic substeps, joint donor limits and connection restart continuation.
+The executable integration test covers all new input adapters and restart
+lifecycle. Complete land/ET restart equivalence and dormant legacy pseudo-2D
+behavior remain separate requirements. The [testing guide](../development/testing.md)
 provides commands and the supported validation workflow.
 
 ## Two additions at different scales
@@ -186,7 +189,7 @@ test. Add a coordinator test for transfer timing and run both Magdalena cases.
 | Future domain | Coupling decision |
 | --- | --- |
 | Glacier | Track ice and seasonal snow separately and define the area of each melt contribution. |
-| Lake | Project directional wind forcing onto hydraulic connections before continuity. |
+| Lake | Extend the existing directional channel wind source with additional geometry or momentum formulations when needed. |
 | Reservoir | Match operating decisions to hydraulic substeps and reconcile requested and accepted releases. |
 | Water use | Debit the source and credit irrigation delivery, consumption and return flow on a declared interval. |
 | External assimilation | Exchange dated checkpoints externally. Existing files omit ET memory and previous outer discharge. |

@@ -33,6 +33,23 @@ details are documented separately:
   solver, stability condition, floodplain continuity, stage-area-volume
   tables, initialization, and downstream boundaries.
 
+## Optional inertial capabilities
+
+Three switches, disabled by default, extend the existing local-inertial phases:
+
+- [Prescribed boundaries](river-boundaries.md): signed outgoing discharge and
+  external downstream stage, including prescribed releases.
+- [Wind stress](wind-stress.md): direction projected onto downstream river
+  bearing, using the existing core wind speed.
+- [Lateral connections](lateral-connections.md): open or overbank exchange
+  through explicitly configured paths, with persistent accepted flow history.
+
+Channel and connection withdrawals share donor-water availability. Requested,
+accepted and unmet boundary volumes are recorded per outer step. The
+[I/O reference](../architecture/io-reference.md) defines the switches, sparse
+text inputs and connection restart companion. Reservoir operating rules,
+rating curves, offsets and forecast orchestration remain external.
+
 ## Common reference discharge
 
 A reference discharge is derived from upstream drainage area $A_d$ in square

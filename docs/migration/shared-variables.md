@@ -313,15 +313,21 @@ and dimensions are retained.
 | `flag_IN_WIND` | `meteorological_options%use_wind_timeseries` | Forcing or output selection flag |
 | `flag_IN_PRES` | `meteorological_options%use_pressure_timeseries` | Forcing or output selection flag |
 
-## reservoir_data — `src/common/types/reservoir.f90`
+## Retired reservoir_data
 
-| Legacy identifier | Current component | Meaning and migration note |
+The reservoir-specific owner and its source file were removed. General
+prescribed boundaries use `river_boundaries%prescribed`, with types in
+`src/common/types/river_extensions.f90`. The
+[boundary formulation](../model/river-boundaries.md) and
+[I/O reference](../architecture/io-reference.md) define the replacement.
+
+| Legacy identifier | Status | Migration note |
 | --- | --- | --- |
-| `nSIN` | `reservoir_data%reservoir_count` | Number of reservoir records |
-| `flag_RES_SUB` | `reservoir_data%reservoir_substitution_enabled` | Reservoir substitution switch |
-| `Ind_Reserv(:)` | `reservoir_data%reservoir_index_by_catchment(:)` | Reservoir index associated with a catchment |
-| `iTini_Reserv(:)` | `reservoir_data%reservoir_start_timestep(:)` | First simulation timestep for a reservoir series |
-| `Qdefl(:,:)` | `reservoir_data%reservoir_outflow(:,:)` | Reservoir outflow series; `(timestep, reservoir)`, m³/s |
+| `nSIN` | Retired | Boundary definitions determine the new count. |
+| `flag_RES_SUB` | Retired | `boundaries_enabled` enables general conditions. |
+| `Ind_Reserv(:)` | Retired | Each boundary definition identifies its catchment. |
+| `iTini_Reserv(:)` | Retired | Series use dated full-run coverage. |
+| `Qdefl(:,:)` | Retired | Discharge series live in per-ID files and support explicit time semantics. |
 
 ## land_river_exchange — `src/common/types/river.f90`
 

@@ -17,8 +17,8 @@ types, constants, and allocation procedures. Their public names end in
 | `common/types/geometry.f90` | Catchment/HRU geometry and classifications; river, floodplain, and face geometry |
 | `common/types/meteorology.f90` | Meteorological options, current forcing, climatology, and previous temperature |
 | `common/types/land.f90` | Soil and vegetation coefficients, soil/canopy and catchment stores, ET memory, scalar process inputs and solutions |
-| `common/types/river.f90` | Prepared routing data, hydraulic state and history, external river boundaries, land/river exchanges, and reservoir boundary constraints |
-| `common/types/reservoir.f90` | Reservoir mapping, prescribed series, method selection, and prepared active reservoir indices |
+| `common/types/river.f90` | Prepared routing data, hydraulic state and history, river boundaries and land/river exchanges |
+| `common/types/river_extensions.f90` | General boundary definitions, time series, evaluated conditions, wind coefficients, connection geometry and accepted discharge history |
 | `common/types/diagnostics.f90` | Scientific diagnostics and ordered real32 accumulators |
 
 Soil parameter arrays retain `(subbasin, HRU)` dimensions and real32 values;
@@ -27,8 +27,9 @@ coefficients retain `(HRU, month, climate region)` dimensions. Separate arrays
 remain independently allocated; passing a derived type passes its descriptors,
 with no deep copy of those arrays.
 
-The application allocates domain storage after reading dimensions. Reservoir
-outflow series are allocated when their input is loaded. Allocatable
+The application allocates domain storage after reading dimensions. Boundary and
+wind series are allocated when their input is loaded; connection state is sized
+by the connection count. Allocatable
 components are released with their owning objects. Fixed file-unit constants
 belong to `io/file_units.f90`; input-header scratch belongs to its parser.
 
@@ -59,13 +60,13 @@ flowchart TD
 | Data category | Writers and lifetime |
 | --- | --- |
 | `catchment_geometry`, `river_geometry` | Static I/O and preparation populate run-wide geometry |
-| Soil, vegetation and catchment parameters; `river_parameters` | Input and scientific preparation populate coefficients, topology and lookup tables; reservoir setup can alter routing connectivity |
+| Soil, vegetation and catchment parameters; `river_parameters` | Input and scientific preparation populate coefficients, topology, lookup tables, wind mappings and connection geometry |
 | `atmospheric_forcing` | Meteorological I/O refreshes current values; runner preserves previous temperature before the read |
 | `soil_state`, `canopy_state`, `catchment_state` | Initialization/hotstart establish stores; `land_step` commits HRU solutions and catchment routing updates |
 | `evapotranspiration_memory` | `land_step` commits the next resistance factor after each ET preparation |
 | `river_state` | Routing updates hydraulic arrays in place; advance records real32 outer-step discharge history |
 | `land_river_exchange` | Land produces component flows and sinks; river coordination manages the lateral-flow history |
-| `river_boundaries`, `reservoir_data` | I/O/setup load series and maps; reservoir calculations refresh boundary masks and values |
+| `river_boundaries` | I/O loads prescribed definitions and series; the coordinator refreshes substep conditions and per-interval volume diagnostics |
 | `water_diagnostics` and its land, river and ET components | Coordinators and routing accumulate physical diagnostics |
 | `output_buffers` in `output_io` | The runner owns opaque records; output I/O packs and serializes their private fields |
 
@@ -134,22 +135,33 @@ execution under the current formulation.
 ## River processes
 
 `river_channel_routing` owns the Muskingum-Cunge and inertial implementations
-and their preparation and initialization. Its phase interfaces expose the inertial CFL
-calculation, discharge phase, and continuity phase. `river_step` coordinates
-those phases with reservoir boundary updates. Muskingum retains its internal
-reach and network schedule.
+and their preparation and initialization. It exposes the CFL, discharge and
+continuity phases plus boundary evaluation, wind projection, lateral
+connection proposals and donor acceptance. `river_step` sequences these
+operations. Muskingum retains its internal reach and network schedule.
 
-`reservoir_operation` owns prescribed-release interpolation and storage
-constraints. Preparation builds an active mapped-catchment list using the hydraulic
-subbasin bounds. Substeps evaluate only that list, so a disabled process adds
-no full-domain reservoir scan. `reservoir_boundary` supplies requested flows
-and volume limits to routing.
+`river_parameters%wind` owns the sparse coefficient/direction mapping and
+`river_parameters%connections` owns static connection geometry.
+`river_boundaries%prescribed` owns definitions, series and volume diagnostics;
+`river_boundaries%current` contains evaluated catchment conditions.
+`river_state%connections` owns accepted real64 discharge per connection. The
+legacy catchment-sized `face_q` remains separate for binary restart compatibility.
 
-The current prescribed method retains the established hydraulic storage owner
-and bankfull cap. `prescribed_release` prepares that cap; complete
-reservoir storage integration and operating rules are scientific extensions.
-A future conservative coupling assigns each physical store one owner and
-uses the same accepted transfer volume in both balances.
+Discharge boundaries control outgoing connections. External stage supplies a
+downstream momentum condition. Neither changes topology, geometry or storage
+directly. Wind contributes to the main-channel momentum numerator. Additional
+connections propose transfers using their own geometry and accepted history.
+
+Before continuity, `flow_acceptance` jointly limits channel and connection
+withdrawals to each donor's stored water plus local net sources. Competing
+withdrawals receive the same proportional reduction; incoming routed water
+enters storage at the end of the explicit substep. Accepted lateral flows are
+summed with equal and opposite signs at their endpoints. This acceptance runs
+when prescribed boundaries, connections or nonzero wind sources are active.
+The all-disabled path retains core routing, and an all-zero wind source is an
+exact no-op. The retired reservoir-specific cap and geometry edits are removed.
+Future reservoir operating rules require explicit state and accepted transfers
+through this boundary contract.
 
 ## I/O and simulation
 
@@ -166,7 +178,11 @@ objects. Scientific routines receive no paths or file-unit state.
 | `configuration_io` | Namelists, run dimensions/options and initial calendar |
 | `static_input_io` | Catchment, calibrated parameter and floodplain inputs |
 | `meteorological_io` | Climatology and forcing stream lifecycle |
-| `reservoir_io` | Substitution series and reservoir maps/releases |
+| `reservoir_io` | Existing Muskingum substitution series |
+| `boundary_io`, `wind_io` | Prescribed boundary and sparse wind adapters |
+| `connection_io` | Additional connection geometry and ID-keyed restart companion |
+| `series_io` | Shared strict text and calendar-series parsing |
+| `boundary_output_io` | Requested, accepted and unmet boundary volumes |
 | `hotstart_io` | Existing water-balance/hydraulic payloads and schedule input |
 | `output_io` | Configured output stream lifecycle and serialization |
 | `log_io`, `file_units` | Log lifecycle and fixed file-unit constants |
@@ -204,9 +220,10 @@ other type modules. Physical steps receive explicit data and call public
 processes. File access belongs to the simulation lifecycle and I/O modules.
 
 A soil method obtains ET demand from its arguments; it does not import the ET
-implementation. Reservoir methods expose boundaries consumed by routing;
-`river_step` determines when they are evaluated. This keeps scientific method
-selection local while making numerical coupling visible.
+implementation. The routing facade owns its boundary and connection helpers;
+`river_step` determines when they run. `series_io` is the shared input parsing
+helper. `hotstart_io` calls `connection_io` for the companion alongside its own
+payloads. These explicit I/O dependencies are recorded in the architecture checker.
 
 The policy is executable:
 

@@ -16,9 +16,12 @@ Catchment concentration time and Muskingum reference parameters are prepared
 for every run. Inertial mode also reads floodplain input and prepares topology
 and stage/area/volume tables. Meteorological streams are opened afterwards.
 
-`run_simulation` opens outputs. In inertial mode it initializes the reservoir
-map, loads enabled reservoir data, and prepares the active reservoir list. It initializes
-land state and routing state, then restores a configured hotstart. Both
+After routing preparation, enabled adapters read boundary definitions, sparse
+wind direction and additional connection geometry. They validate targets and
+series coverage against the prepared domain and actual run duration.
+
+`run_simulation` opens outputs, initializes land and routing state, and restores
+a configured hotstart, including the connection companion when enabled. Both
 routing modes retain the established Muskingum initialization; inertial mode
 additionally initializes its hydraulic state.
 
@@ -31,14 +34,12 @@ flowchart TD
     P --> I["Read catchments, coefficients,<br/>substitution series and climatology"]
     I --> G["Apply global routing mode<br/>Read floodplain geometry for inertial mode"]
     G --> T["Prepare catchment concentration times<br/>and routing parameters/tables"]
-    T --> F["Open meteorological inputs"]
+    T --> E["Read enabled boundaries, wind and connections"]
+    E --> F["Open meteorological inputs"]
     F --> R["run_simulation: open outputs"]
-    R --> MODE{"Inertial mode?"}
-    MODE -->|Yes| Q["Initialize reservoir map<br/>load enabled series and prepare active list"]
-    MODE -->|No| S["Initialize land and routing state"]
-    Q --> S
+    R --> S["Initialize land and routing state"]
     S --> H{"Hotstart read mode 1?"}
-    H -->|Yes| L["Restore existing restart payloads"]
+    H -->|Yes| L["Restore existing payloads<br/>and enabled connection companion"]
     H -->|No| O["Enter outer timestep loop"]
     L --> O
 ```
@@ -121,51 +122,53 @@ substeps, upstream/downstream propagation, and substitution interpolation stay
 within the Muskingum implementation.
 
 For inertial routing, `river_step` first assembles current lateral flow and
-prepares reservoir storage constraints. Each substep then follows this order:
+projects the current wind source once at the outer interval's start. Each
+substep follows this order:
 
-1. Calculate the CFL-limited interval and truncate it at the outer-step end.
-2. Advance elapsed time and compute prescribed reservoir releases for that
-   substep from the previous outer-step real32 discharge and current target.
-3. Calculate hydraulic discharge, applying enabled release constraints after
-   the Froude limiter.
-4. Update continuity, retain the existing volume limiter and reservoir cap,
-   then interpolate stage and area.
+1. Calculate channel, external-stage and connection CFL bounds; truncate the
+   interval at the outer-step end.
+2. Evaluate mean prescribed discharge over the exact substep and external
+   stage at its start.
+3. Calculate channel momentum, including wind, then apply the existing Froude
+   limiter and prescribed discharge overrides.
+4. Propose additional connection flows from their prior accepted discharges.
+5. Jointly limit donor withdrawals when extensions are active, record accepted
+   boundary volumes, and rebuild net lateral exchange.
+6. Advance continuity and interpolate stage and area with the accepted flows.
 
 Discharge and continuity keep separate OpenMP phases and their barriers.
-Pseudo-2D face accumulation retains its existing ordering.
+The existing nonnegative volume safeguard remains; the reservoir-specific
+bankfull cap is removed. The dormant legacy pseudo-2D path remains separate
+from the new explicit connection geometry and state.
 
 ### River coordinator and substeps
 
 ```mermaid
 flowchart TD
     B["Enter river_step"] --> M{"Muskingum-Cunge mode?"}
-    M -->|Yes| MC["Route network using three current components<br/>shift previous/current lateral boundaries internally"]
-    M -->|No| SUM["Common lateral-flow sum<br/>catchment_q_current = groundwater + subsurface + surface"]
+    M -->|Yes| MC["Route using current components<br/>shift lateral boundary history internally"]
+    M -->|No| SUM["Common lateral-flow sum"]
     MC --> SUM
     SUM --> A{"Any inertial catchments?"}
     A -->|No| X["Return to runner"]
-    A -->|Yes| P["Prepare reservoir volume constraints once<br/>elapsed = 0"]
-    P --> CFL["Calculate CFL interval<br/>truncate at outer-step end"]
-    CFL --> E["Advance elapsed time"]
-    E --> R["Interpolate active prescribed releases<br/>at this substep endpoint"]
-    R --> Q["Discharge phase<br/>hydraulic fluxes → Froude limiter → release override"]
-    Q --> V["Continuity phase<br/>volume update → nonnegative limiter → reservoir cap"]
-    V --> H["Interpolate stage and flooded area"]
+    A -->|Yes| P["Project wind at interval start<br/>elapsed = 0"]
+    P --> CFL["Channel, stage and connection CFL<br/>truncate at outer-step end"]
+    CFL --> R["Evaluate substep discharge mean<br/>and start-time external stage"]
+    R --> Q["Channel momentum + wind<br/>Froude limiter → prescribed discharge"]
+    Q --> F["Propose additional connection flows"]
+    F --> LIMIT["Accept donor-limited transfers<br/>accumulate boundary volumes and lateral sums"]
+    LIMIT --> V["Continuity with accepted fluxes"]
+    V --> H["Interpolate stage and flooded area<br/>advance elapsed time"]
     H --> D{"Outer interval complete?"}
     D -->|No| CFL
     D -->|Yes| X
 ```
 
-For Muskingum-Cunge, the network implementation owns reach subdivisions,
-upstream-to-downstream propagation, and boundary interpolation. Its call must
-precede the common lateral-flow sum shown above: it still needs the preceding
-outer-step value when shifting history.
-
-For inertial routing, the discharge phase completes before continuity consumes
-its fluxes. The existing OpenMP barriers enforce that dependency. Moving a
-reservoir update after continuity would make the storage update consume the
-wrong release; evaluating releases once per outer step would also change the
-prescribed interpolation.
+For Muskingum-Cunge, network advancement precedes the common lateral-flow
+sum because shifting its boundary history needs the preceding outer-step
+value. For inertial routing, boundary evaluation precedes momentum, and all
+flow proposals precede donor acceptance and continuity. Limiting a connection
+after continuity would debit and credit inconsistent volumes.
 
 ### What crosses a timestep boundary
 
@@ -174,13 +177,13 @@ flowchart LR
     subgraph START["Outer-step start"]
         F["Flooded area from completed hydraulics"]
         T["Previously read air temperature"]
-        Q["Previous outer discharge<br/>rounded to real32"]
+        Q["Accepted connection discharge<br/>real64 momentum history"]
         S["Land stores and ET memory"]
     end
     subgraph CURRENT["Current outer step"]
         L["Land evaluation"]
         W["Current forcing read"]
-        R["Reservoir interpolation<br/>each inertial substep"]
+        R["Additional connection proposal<br/>each inertial substep"]
         H["Hydraulic update"]
     end
     F --> L
@@ -201,10 +204,11 @@ through its shorter hydraulic substeps.
 
 `river_state%previous_outer_discharge` records scientific history independently
 of output buffers. It is rounded at the former output-packing point. The
-current hotstart format omits this history and ET resistance carry. The
-existing first-step reservoir interpolation also lacks a defined previous
-output value. Reservoir startup and uninterrupted/restarted equivalence
-therefore require separate numerical decisions and coverage.
+current main hotstart format omits this history and ET resistance carry.
+General prescribed boundaries use absolute series time and do not depend on
+previous outer discharge. The new connection companion preserves accepted
+connection momentum history. Complete land/ET uninterrupted/restarted
+equivalence remains a separate core issue.
 
 Land infiltration uses flooded area at the outer-step start; inertial
 continuity applies its depth sink over evolving substep areas. The current
@@ -219,7 +223,9 @@ restores both water-balance and hydraulic payloads after initialization.
 Write modes 2 and 3 call the writer at each timestep start; mode 2 also loads a
 schedule that the current writer does not consult. Modes 1 and 3 write after
 the loop. Water-balance payload values retain their real32 packing and
-hydraulic payload values retain real64 packing.
+hydraulic payload values retain real64 packing. Enabled connections add their
+ID-keyed companion at the same read/write calls. The runner writes boundary
+volume diagnostics after each completed outer step.
 
 The runner closes model and meteorological streams. The application reports
 elapsed time and closes the log; owned allocatable components finalize with
@@ -235,8 +241,11 @@ flowchart TD
     SI --> GEO["Geometry and coefficients"]
     MET["Climatology and meteorological streams"] --> MI["meteorological_io"]
     MI --> WEATHER["atmospheric_forcing"]
-    RES["Substitution and reservoir files"] --> RI["reservoir_io"]
-    RI --> BND["river_boundaries + reservoir_data"]
+    RES["Muskingum substitution file"] --> RI["reservoir_io"]
+    RI --> BND["river_boundaries"]
+    EXT["Boundary, wind and connection files"] --> EI["boundary_io, wind_io, connection_io"]
+    EI --> BND
+    EI --> GEO
     GEO --> LAND["land_step"]
     WEATHER --> LAND
     OPT --> LAND
@@ -244,11 +253,12 @@ flowchart TD
     STORES --> RIVER["river_step"]
     BND --> RIVER
     GEO --> RIVER
+    WEATHER --> RIVER
     RIVER --> HYD["river_state"]
     LAND --> OUT["Scientific diagnostics"]
     RIVER --> OUT
     OUT --> OI["output_io → configured files"]
-    HS["hotstart_io<br/>restore / serialize existing payload"] <--> STORES
+    HS["hotstart_io + connection_io<br/>existing payloads and companion"] <--> STORES
     HS <--> HYD
     HS <--> WEATHER
 ```

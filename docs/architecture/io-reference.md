@@ -7,10 +7,12 @@ and GNU compilers retain the established physical record layouts.
 
 Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `static_input_io` owns static parameter, catchment, and floodplain inputs,
-`reservoir_io` owns substitution-flow and reservoir inputs,
+`reservoir_io` retains Muskingum substitution-flow input,
+`boundary_io`, `wind_io`, and `connection_io` own the optional river extensions,
 `meteorological_io` owns climatology and forcing streams,
 `hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
-and `output_io` owns model output streams. Scientific modules do not open or close model files.
+and `output_io` owns model output streams. `boundary_output_io` writes accepted
+boundary-volume diagnostics. Scientific modules do not open or close model files.
 
 The [legacy runtime name mapping](../migration/runtime-names.md) lists the
 pre-refactor namelist groups, keys, filenames, and their current equivalents.
@@ -37,13 +39,13 @@ groups.
 | model_timestep | Meteorological timestep in seconds |
 | et_method | ET method; optional, default 1 for MGB Penman–Monteith |
 | soil_method | Soil method; optional, default 1 for the combined MGB soil balance |
-| reservoir_method | Reservoir method; optional, default 1 for prescribed release |
+| reservoir_method | Retired selector; only its compatibility default 1 is accepted |
 | hotstart_read_mode, hotstart_write_mode | Hotstart mode flags |
 | first_subbasin, last_subbasin | Inclusive simulated subbasin bounds |
 | catchment_count, hru_count, subbasin_count | Entity counts |
 | climate_region_count | Number of climate regions |
-| reservoir_substitution_enabled | Enables reservoir substitution |
-| reservoir_count | Number of reservoir records |
+| reservoir_substitution_enabled | Retired switch; only 0 is accepted |
+| reservoir_count | Retired count; only 0 is accepted |
 | initial_soil_water_fraction | Initial soil storage / WM; default 0.15, finite [0,1]. Hotstart soil storage takes precedence. |
 | unrestricted_et_soil_water_fraction | Soil storage / WM for unrestricted ET; default 0.80, finite (0.1,1]. The wilting threshold remains 0.1 WM. |
 | subsurface_drainage_timescale | Minimum subsurface drainage timescale in days; default 10.0, finite and positive. The daily rate is limited by current soil storage / timescale before timestep conversion. |
@@ -71,6 +73,14 @@ groups.
 | reference_discharge_coefficient | Coefficient in `Qref = coefficient * upstream_area_km2 ** exponent`; default 0.333, finite and positive. Qref is in m3/s and uses total upstream drainage area from `mini.gtp`, including the current catchment. Coefficient units are (m3/s)/(km2)^exponent. |
 | reference_discharge_exponent | Exponent in the reference-discharge law; default 0.7, finite and positive. |
 | muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
+| boundaries_enabled | 0 default, 1 enables prescribed discharge and external stage |
+| wind_stress_enabled | 0 default, 1 enables directional wind momentum |
+| lateral_connections_enabled | 0 default, 1 enables additional open or overbank connections |
+
+Each new switch accepts only 0 or 1 and requires `routing_mode=1` when enabled.
+Disabled features require no additional files. Existing configurations may
+retain the three retired `/model/` keys at their compatibility defaults;
+active reservoir substitution is migrated to `boundaries.txt`.
 
 ### output
 
@@ -98,12 +108,12 @@ write_flooded_area are the complete output key set.
 | mini.gtp | Header followed by catchment records in input order. The fixed legacy fields are catchment sequence/id, area and drainage geometry, network/subbasin fields, routing parameters, and six geometry/parameter values, followed by the HRU percentages. |
 | soil.par | HRU calibration rows use A10 identifiers and the existing fixed F8.3, F8.1, and F8.6 numeric fields, followed by subbasin routing parameter rows. |
 | floodplain_stage_area.txt | Text stage-area records: catchment index, bottom/elevation value, stage/elevation, and area. |
-| floodplain_connections.txt | Face connection records used by the pseudo-2D path. The current text reader retains the historical connection layout and the active binary floodplain path remains unchanged. |
-| substitution_flows.txt | Header fields followed by date/time and reservoir substitution flow records. |
+| boundaries.txt | General outgoing discharge and external downstream stage definitions; layout below. |
+| wind_parameters.txt | Sparse catchment wind coefficients and direction references; layout below. |
+| floodplain_connections.txt | Explicit additional connection geometry; layout below. |
+| substitution_flows.txt | Existing Muskingum substitution input: fixed header labels, then year, month, day and one flow per substitution. |
 | observed_discharge.dat | Observed discharge fixture used by regression and performance tooling; the Fortran model reader does not open it. |
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
-| reservoir_config.txt | Reservoir-to-catchment and lake configuration records when reservoir substitution is enabled. |
-| reservoir_outflow.txt | Time-indexed reservoir outflow records when reservoir substitution is enabled. |
 
 Surface resistance is supplied as an absolute value in s/m. `soil.par` supplies
 WC directly: active soil HRUs (WM > 0.001 mm and HRU percentage >= 0.0001 in an
@@ -118,6 +128,132 @@ Existing parameter files require review against this
 Numeric text fields and row ordering are preserved. The descriptive HRU labels
 blc_01 through blc_09 replace the old labels without changing any numeric row
 data.
+
+### River extension text conventions
+
+The new files use whitespace-separated tokens. Blank lines and `#` comments
+are ignored; commented headers in the examples are optional. Numeric values
+must be finite. Catchment numbers are one-based positions in the core input
+ordering, rather than external station identifiers. IDs are unique within
+their table and at most 64 characters. Boundary and series IDs contain only
+letters, digits, underscores and hyphens; references omit the `.txt` suffix.
+
+All boundary and wind-direction series contain exactly five columns:
+
+```text
+# year month day hour value
+1979 1 1 0 120.0
+1979 1 2 0 140.0
+1979 1 3 0 140.0
+```
+
+Dates must be valid, hours range from 0 to 23, and timestamps increase strictly.
+There are no minute or validity columns. Missing-data preparation occurs
+externally; finite negative discharge and zero remain physical values.
+Every referenced series has at least two samples, starts at or before
+simulation start, and closes coverage through
+`timestep_count * model_timestep` seconds after that start. The core advances
+the interval labeled by `simulation_end` as well: a run labeled 00:00 through
+01:00 at an hourly timestep requires coverage through 02:00.
+
+### Prescribed boundaries
+
+`input/boundaries.txt` defines each condition:
+
+```text
+# boundary_id catchment condition mode value_or_series
+release 42 discharge interval_mean release
+tributary 87 discharge constant 12.5
+outlet_level 120 stage instantaneous outlet_level
+```
+
+| Field | Meaning |
+| --- | --- |
+| boundary_id | Unique diagnostic identifier |
+| catchment | Active inertial catchment whose outgoing connection is controlled |
+| condition | `discharge` in m3/s or `stage` in metres |
+| mode | `constant`, `instantaneous`, or discharge-only `interval_mean` |
+| value_or_series | Numeric constant or ID of `boundary_series/<id>.txt` |
+
+Only one condition can target an outgoing connection. Internal discharge
+requires an active downstream catchment. Positive discharge follows the
+network; negative discharge reverses the transfer. At an outlet a negative
+value supplies external inflow. Stage applies only to external outlets and
+uses the geometry elevation datum; it supplies the downstream level to
+momentum without resetting the catchment's own stage or storage.
+
+The series file is `input/boundary_series/release.txt` for reference `release`.
+Instantaneous discharge is linearly interpolated and integrated exactly over
+each routing substep. Interval-mean discharge holds the value at each sample
+until the next timestamp; the last sample closes coverage. Stage is linearly
+interpolated at each substep start. A numeric constant requires no series file.
+Several definitions may reference a common series ID.
+
+The [boundary formulation](../model/river-boundaries.md) describes donor
+limiting and volume diagnostics. Rating curves, datum offsets and reservoir
+operating decisions remain external.
+
+### Wind parameters and direction
+
+`input/wind_parameters.txt` lists only catchments selected for wind stress:
+
+```text
+# catchment river_azimuth_deg stress_coefficient direction_series
+42 90.0 2.0e-5 lake_wind
+43 110.0 2.0e-5 lake_wind
+```
+
+| Field | Meaning |
+| --- | --- |
+| catchment | Unique catchment index |
+| river_azimuth_deg | Downstream bearing clockwise from north, 0 to 360 degrees |
+| stress_coefficient | Actual nonnegative dimensionless coefficient; `2e-5` means 0.00002 |
+| direction_series | ID of `wind_direction/<id>.txt` |
+
+Unlisted catchments have zero stress. A listed zero coefficient also loads no
+direction file. Referenced files are shared by ID and loaded only for nonzero
+coefficients. For `lake_wind`, the file is `input/wind_direction/lake_wind.txt`:
+
+```text
+# year month day hour direction_deg
+1979 1 1 0 270.0
+1979 1 2 0 300.0
+1979 1 3 0 300.0
+```
+
+Direction is the meteorological **from** bearing clockwise from north, in
+0 to 360 degrees; 360 normalizes to zero. The latest direction sample at the
+outer model interval's start is held throughout its routing substeps. Speed
+comes from the existing core `wind_speed` field, selected by
+`use_wind_timeseries` or monthly climatology, in m/s. Active stress requires
+finite nonnegative speed. There is no additional direction binary stream.
+The [wind formulation](../model/wind-stress.md) defines projection and units.
+
+### Additional connection geometry
+
+`input/floodplain_connections.txt` contains exactly eight columns:
+
+```text
+# connection_id from to mode width_m distance_m manning_n sill_elevation_m
+branch_a 42 43 open 40.0 1500.0 0.035 98.0
+spill_a 42 51 overbank 120.0 500.0 0.060 103.0
+```
+
+| Field | Meaning |
+| --- | --- |
+| connection_id | Unique connection ID, also used in restart |
+| from, to | Distinct active inertial catchment indices |
+| mode | `open` or `overbank` |
+| width_m, distance_m | Positive connection width and flow-path distance in metres |
+| manning_n | Positive Manning roughness, s/m^(1/3) |
+| sill_elevation_m | Sill in the water-surface elevation datum, metres |
+
+Positive discharge follows `from` to `to`. The donor must be above the sill;
+`overbank` also requires donor depth above bankfull. Enabled connections require
+at least one record. Their number can exceed the catchment count. This table
+belongs to the new connection implementation; the old dormant pseudo-2D
+switch retains its existing disabled configuration. See the
+[connection formulation](../model/lateral-connections.md).
 
 ### Binary forcing inputs
 
@@ -145,7 +281,7 @@ filename extension.
 
 ## Hotstarts
 
-Hotstarts are named water_balance_state_DATE.bin and
+Hotstarts are named runoff_state_DATE.bin and
 inertial_state_DATE.bin, where DATE is the existing YYYYMMDDHH date string.
 The water-balance file stores the legacy state vector in its existing order:
 HRU soil/interception state, catchment reservoir state, routing state, and
@@ -162,6 +298,22 @@ start; modes 1 and 3 also write after the loop. See the
 Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
+
+When additional connections are enabled, every checkpoint also includes
+`hotstart/connection_state_DATE.txt`:
+
+```text
+# connection_id discharge_m3_s
+branch_a 1.23456789012345678e+00
+spill_a 0.00000000000000000e+00
+```
+
+This companion stores the authoritative accepted real64 discharge per
+connection. Restart requires an exact match to the configured ID set; record
+order may differ. Missing companions, missing or unknown IDs, duplicates and
+nonfinite discharges stop initialization. New runs start these flows at zero.
+The original binary payload remains unchanged and its catchment-sized face
+field remains separate from the new connection history.
 
 ## Output files
 
@@ -197,6 +349,20 @@ values in catchment index order, with no header. The values and units are:
 The model also writes model.log. Regression fixtures may contain
 model_performance.txt and soil_diagnostics.txt; these are descriptive fixture
 names and do not change the underlying text fields.
+
+Enabled prescribed boundaries write `output/boundary_fluxes.txt` with one
+record per boundary and outer model interval:
+
+```text
+# step boundary_id requested_m3 accepted_m3 unmet_m3
+1 release 86400.0 80000.0 6400.0
+```
+
+Requested and accepted volumes are signed. Unmet volume sums absolute
+substep shortages, so reversals cannot cancel them. For stage conditions,
+requested volume is the momentum candidate before donor limiting. These
+diagnostics describe the river transfer; existing land/river vertical-flux
+accounting retains its core formulation.
 
 ## Precision and compatibility
 

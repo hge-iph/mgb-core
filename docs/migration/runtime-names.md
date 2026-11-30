@@ -35,8 +35,8 @@ The legacy file was `input/infomgb.sim`; the current file is
 | `N_HRUS` | `hru_count` | Number of HRUs |
 | `N_SUBASINS` | `subbasin_count` | Number of subbasins |
 | `N_CLI_REGIONS` | `climate_region_count` | Number of climate regions |
-| `OPT_RES_SUB` | `reservoir_substitution_enabled` | Enable reservoir substitution |
-| `N_RES_SUB` | `reservoir_count` | Number of reservoir records |
+| `OPT_RES_SUB` | `reservoir_substitution_enabled` | Retired; only disabled value 0 is accepted. General boundaries use `boundaries_enabled`. |
+| `N_RES_SUB` | `reservoir_count` | Retired; only 0 is accepted. |
 | `TS_TEMP` | `use_temperature_timeseries` | Read temperature time series |
 | `TS_RAD` | `use_radiation_timeseries` | Read radiation time series |
 | `TS_RH` | `use_humidity_timeseries` | Read humidity time series |
@@ -94,8 +94,8 @@ m/m. The current key names and complete key set are also listed in the
 | `met_pres.pbi` | `air_pressure.bin` | Optional pressure records |
 | `flood_stage.bin` | `flood_stage.bin` | Name retained; binary floodplain stage data |
 | `flood_area.bin` | `flood_area.bin` | Name retained; binary floodplain area data |
-| `input/sin_minibacias_lago.txt` | `reservoir_config.txt` | Reservoir-to-catchment configuration; the legacy reader hard-coded the `input/` prefix |
-| `input/sin_dados_defluencia.txt` | `reservoir_outflow.txt` | Reservoir outflow records; the legacy reader hard-coded the `input/` prefix |
+| `input/sin_minibacias_lago.txt` | Retired `reservoir_config.txt` | General boundaries use `boundaries.txt`; geometry changes require explicit static inputs. |
+| `input/sin_dados_defluencia.txt` | Retired `reservoir_outflow.txt` | Prescribed releases migrate to per-ID files under `boundary_series/`. |
 | `hotstartlist.prev` | `hotstart_schedule.txt` | Scheduled hotstart times |
 
 These legacy support files are not opened by the model's Fortran readers.

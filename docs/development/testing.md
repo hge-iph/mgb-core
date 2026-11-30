@@ -310,13 +310,21 @@ ordinary tests consume the pinned data.
 
 ## Scientific process contracts
 
-`process_contracts` checks soil balance and bounds for wet, dry, saturated, and
-subdaily inputs; interception balance and energy sharing; and independent ET
-resistance memory. `reservoir_contracts` checks disabled and inactive mapped
-reservoirs, missing and zero targets, interpolation over the current interval,
-and activation of the existing storage cap. `river_coupling_contracts` exercises the actual river coordinator over multiple
-CFL intervals with defined discharge history, current lateral flow, a prescribed
-release, and the existing storage cap. These executables link the same
+`process_contracts` checks soil balance and bounds for wet, dry, saturated and
+subdaily inputs, interception balance and energy sharing, and independent ET
+resistance memory. `boundary_contracts` checks exact series integration,
+substep means, stage evaluation and disabled behavior. `wind_contracts` checks
+projection, signs and zero stress. `connection_contracts` checks local-inertial
+exchange, donor activation, CFL limits and ID-keyed state serialization.
+Dedicated input tests check malformed records and coverage failures.
+
+`river_coupling_contracts` exercises the coordinator over multiple CFL
+intervals with defined history, lateral flow and prescribed discharge. Its
+storage check verifies removal of the old bankfull cap.
+`river_extensions_contracts` checks proportional sharing among a channel and
+multiple connections, reverse-flow donor selection, exact zero-wind identity,
+closed-domain conservation, connection restart continuation, and combined
+boundary/stage/wind/connection routing. These executables link the same
 scientific objects as `mgb_model`.
 
 `output_independence_contracts` advances two identical cases with two active
@@ -324,10 +332,19 @@ HRUs over three outer steps and multiple hydraulic substeps. One case packs
 records twice per step. Finite physical trajectories, ET memory and diagnostic
 accumulation remain identical to the case that performs no output packing.
 
+`river_extensions_runtime` stages a short Magdalena run with all extensions,
+shared sparse direction data and prescribed boundaries. It checks finite
+binary outputs, requested boundary volumes, companion generation, successful
+restart, missing-companion failure and rejection of extra series columns.
+Routing-only continuation checks preserve new connection history. The full
+model restart test verifies lifecycle wiring; existing main payload omissions
+of ET memory and previous outer discharge still preclude a claim of complete
+land/ET uninterrupted/restarted equivalence.
+
 ```bash
-ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts|output_independence_contracts"
+ctest --test-dir build/ifx --output-on-failure -R "contracts|river_extensions_runtime"
 ```
 
-Reservoir boundary tests use defined discharge history. The Magdalena fixtures
-keep reservoirs and hotstarts disabled; they do not establish reservoir startup
-or uninterrupted/restarted equivalence.
+The Magdalena reference cases keep extensions and hotstarts disabled.
+Paired same-compiler runs compare every produced binary stream against the
+original modular refactor to verify default compatibility.

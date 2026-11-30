@@ -10,21 +10,21 @@ src/
   common/
     date_time.f90
   common/types/
-    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, reservoir.f90, river.f90
+    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, river.f90, river_extensions.f90
   hydrology/canopy/
     interception.f90, storage_capacity.f90
   hydrology/catchment/
     linear_stores.f90, runoff_routing.f90
-  hydrology/reservoir/
-    operation.f90, prescribed_release.f90
   hydrology/river/
     channel_routing.f90, local_inertial.f90, muskingum_cunge.f90
+    prescribed_boundary.f90, wind_stress.f90, lateral_connections.f90, flow_acceptance.f90, series.f90
   hydrology/soil/
     single_layer.f90, water_balance.f90
   hydrology/surface_energy/
     evapotranspiration.f90, penman_monteith.f90, radiation.f90, surface_radiation_balance.f90
   io/
-    configuration_io.f90, file_units.f90, hotstart_io.f90, log_io.f90, meteorological_io.f90, output_io.f90, reservoir_io.f90, static_input_io.f90
+    configuration_io.f90, file_units.f90, hotstart_io.f90, log_io.f90, meteorological_io.f90, output_io.f90
+    reservoir_io.f90, static_input_io.f90, boundary_io.f90, boundary_output_io.f90, wind_io.f90, connection_io.f90, series_io.f90
   simulation/
     initialization.f90, main.f90, runner.f90
   simulation/steps/
@@ -45,7 +45,9 @@ flowchart TD
     C -->|"Three lateral discharge components"| R["River network<br/>Muskingum-Cunge or local-inertial"]
     R --> D["Discharge, stage, flooded area and storage"]
     R -. "Flooded area available to the next land step" .-> H
-    P["Prescribed reservoir releases<br/>inertial mode"] --> R
+    P["Prescribed discharge and external stage"] --> R
+    W["Directional wind momentum"] --> R
+    X["Additional open and overbank connections"] <--> R
 ```
 
 Solid arrows carry values within an outer timestep. The dashed arrow carries
@@ -72,7 +74,7 @@ flowchart TD
     S --> L[advance_land]
     S --> H[advance_river_system]
     L --> LP["Surface energy, canopy, soil and catchment"]
-    H --> HP["River and reservoir"]
+    H --> HP["River routing, boundaries, wind and connections"]
 ```
 
 The runner schedules the whole run. Each call to `advance_one_step` evaluates land,
@@ -81,7 +83,7 @@ substeps belong to `river_step`. These modules share domain definitions from
 `common/types/` and use `common/date_time.f90` for calendar arithmetic where needed.
 
 Cross-process calls belong to the simulation coordinators. The ET, soil,
-routing, and reservoir facades own their method imports. New methods share
+and routing facades own their method imports. New methods share
 physical input/output meanings and can introduce their own coefficients and
 state within their process. New physical processes receive an explicit
 connection in the appropriate coordinator.

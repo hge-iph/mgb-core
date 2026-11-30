@@ -2,7 +2,12 @@
 
 The river extensions add general prescribed discharge and external stage boundaries,
 wind stress, and open or overbank lateral connections to the modular core.
-The existing core science remains the default when the three routing switches are zero.
+All four capabilities are implemented on `feature/river-extensions`, based on
+`refactor/modularity` at `56524b1`. The three implementation branches are
+`feature/river-boundaries`, `feature/river-wind` and `feature/river-connections`,
+each developed by a GPT-6.1 Sol worker with high reasoning and reviewed during
+integration. The existing core science remains the default when the three
+routing switches are zero.
 Rating curves, internal stage resets, forecast orchestration, and reservoir operating
 rules remain deferred. Prescribed releases replace the active reservoir-specific path.
 
@@ -61,7 +66,8 @@ No bankfull storage cap or hidden state correction is introduced.
 
 input/wind_parameters.txt contains catchment river_azimuth_deg stress_coefficient
 direction_series. Arrays are mapped by catchment; unlisted coefficients are zero.
-Only referenced input/wind_direction/ID.txt files are loaded. Direction is a meteorological
+Only direction files referenced by positive coefficients are loaded from
+input/wind_direction/ID.txt. Direction is a meteorological
 from bearing clockwise from north and is held at outer-interval start. Speed comes from
 core's existing wind_speed field without changing ET handling. The scientific helper
 returns a per-catchment momentum source -C*speed**2*cos(from-bearing), in m2/s2.
@@ -71,7 +77,7 @@ existing routing exactly.
 ## Connection contract
 
 input/floodplain_connections.txt contains connection_id from to mode width_m distance_m
-manning_n sill_elevation_m. Modes are open and overbank. Positive discharge is from to to;
+manning_n sill_elevation_m. Modes are open and overbank. Positive discharge follows the configured from/to order;
 reverse flow chooses the opposite donor. The donor must be wet above the sill; overbank
 also requires its water depth to exceed bankfull. Per-connection CFL constraints augment
 the existing timestep. The helper proposes discharges using prior accepted history.
@@ -83,9 +89,59 @@ The integration wiring calls state IO alongside existing restart lifecycle calls
 
 ## Verification
 
-The baseline foundation passes GNU compilation, formatting, architecture, four science
-contracts, the regression harness, and both Magdalena cases. New focused tests cover
-boundary timing and volume, strict input failures, wind projection, persistent face flow,
-closed-domain exchange, shortage accounting, restart and the combined coordinator.
-Features disabled retain paired same-compiler baseline records. Supported compilers are
-validated where available and exact environments are recorded with final results.
+Validation completed on Debian 13 x64 with CMake 3.31.6:
+
+- GNU Fortran 14.2.0, Release: all 28 CTests pass, including both Magdalena cases.
+- Intel ifx 2026.2.0, Release: all 28 CTests pass, including both Magdalena cases.
+- GNU Fortran 14.2.0, Debug with `-fcheck=all -fbacktrace`: all 28 CTests pass.
+- Paired GNU Release executables, original `56524b1` versus integrated version:
+  all four inertial binary outputs and all three Muskingum binary outputs are
+  byte-identical with extensions disabled.
+- Architecture check: 45 source files pass; all 40 Python architecture unit tests pass.
+- Fortran formatting passes with fprettify 0.3.7; strict MkDocs build passes.
+
+The normal build and test commands are:
+
+```bash
+FC=gfortran cmake -S . -B build/gfortran -DCMAKE_BUILD_TYPE=Release
+cmake --build build/gfortran
+ctest --test-dir build/gfortran --output-on-failure
+FC=/opt/intel/oneapi/compiler/latest/bin/ifx cmake -S . -B build/ifx -DCMAKE_BUILD_TYPE=Release
+cmake --build build/ifx
+ctest --test-dir build/ifx --output-on-failure
+FC=gfortran cmake -S . -B build/gfortran-check -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_Fortran_FLAGS="-fcheck=all -fbacktrace"
+cmake --build build/gfortran-check
+ctest --test-dir build/gfortran-check --output-on-failure
+python3 scripts/check_fortran_architecture.py
+python3 -m unittest discover -s tests/architecture
+python3 scripts/check_fortran_format.py src tests/science
+mkdocs build --strict
+```
+
+Focused tests cover exact boundary volume integration across knots and uneven
+substeps, strict input rejection, wind projection and zero-stress identity,
+open/overbank activation, connection CFL, more faces than catchments, ID-keyed
+restart, joint donor sharing, reverse-flow donors and closed-domain exchange.
+The executable integration test loads all new inputs, checks boundary volumes,
+writes and resumes the connection companion, and rejects removed series columns.
+
+Integration review corrected zero-coefficient direction loading, invalid wind
+speed acceptance, an unintended wind insertion in the dormant face kernel,
+zero-face access to unallocated geometry, list-directed repetition syntax,
+zero-wind activation of the donor limiter, and stale lateral sums after loading
+a restart with the new connections disabled.
+
+## Remaining scientific scope
+
+The former reservoir-specific release, topology/geometry edits and bankfull cap
+are removed. Disabled legacy namelist keys remain accepted at their defaults
+for existing configuration compatibility; active use fails with migration guidance.
+The existing Muskingum substitution input remains separate.
+
+Incoming routed transfers are credited at the end of the explicit substep.
+The joint donor limit does not revise core land/river vertical-flux accounting,
+initial flooded-area behavior or main restart omissions of ET memory and
+previous outer discharge. Routing-only new connection history has continuation
+coverage; complete land/ET split-run equivalence remains deferred. Windows was
+not available for validation in this implementation session.

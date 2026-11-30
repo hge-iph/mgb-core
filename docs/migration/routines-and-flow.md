@@ -25,7 +25,7 @@ private helper or a procedure-local section.
 | `flood_timestep` | *Routines:*<br>`calculate_inertial_timestep`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Select inertial substeps<br><br>Renamed |
 | `flood_TOPO` | *Routines:*<br>`build_flood_topology`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Build upstream connectivity<br><br>Renamed |
 | `flood_WRITEHOT` | *Routines:*<br>`write_hotstart`<br><br>*Modules:*<br>`io/hotstart_io.f90` | Serialize model state<br><br>Renamed and moved |
-| `LE_RESERV` | *Routines:*<br>`read_reservoir_data`<br>`initialize_reservoir_state`<br><br>*Modules:*<br>`io/reservoir_io.f90`<br>`hydrology/reservoir/operation.f90` | Read and initialize reservoir data<br><br>Split between I/O and hydrology |
+| `LE_RESERV` | Removed; `read_boundary_data` in `io/boundary_io.f90` loads the replacement contract | Reservoir-specific geometry and release initialization retired |
 | `LECELL` | *Routines:*<br>`read_catchment_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read catchment network and HRU fractions<br><br>Renamed and moved |
 | `LEFLOODPLN` | *Routines:*<br>`read_floodplain_text_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read text floodplain geometry and face connections<br><br>Renamed and moved |
 | `LESUBST` | *Routines:*<br>`read_substitution_flows`<br><br>*Modules:*<br>`io/reservoir_io.f90` | Read substituted discharge series<br><br>Renamed and moved |
