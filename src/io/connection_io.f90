@@ -1,7 +1,9 @@
 module connection_io
 
     use, intrinsic :: iso_fortran_env, only: &
-        & real64
+        & real64, &
+        & iostat_end, &
+        & iostat_eor
     use, intrinsic :: ieee_arithmetic, only: &
         & ieee_is_finite
     use configuration_types, only: &
@@ -25,7 +27,9 @@ module connection_io
     public :: write_connection_state
 
     character(*), parameter :: table_header = 'connection_id from to mode width_m distance_m manning_n sill_elevation_m'
-    character(*), parameter :: state_header = 'connection_id discharge_m3_s'
+    character(*), parameter :: state_version = 'MGB_CONNECTION_STATE_V1'
+    character(*), parameter :: state_header = &
+        & 'connection_id from to mode width_m distance_m manning_n sill_elevation_m discharge_m3_s'
 
 contains
 
@@ -139,10 +143,16 @@ contains
         integer :: input_unit
         integer :: status
         integer :: i_face
-        integer :: record_count
+        integer :: from_catchment
+        integer :: to_catchment
+        integer :: mode
         character(4096) :: line
         character(4096) :: id_text
         real(real64) :: q
+        real(real64) :: width
+        real(real64) :: distance
+        real(real64) :: manning_n
+        real(real64) :: sill_elevation
         real(real64), allocatable :: discharge(:)
         logical, allocatable :: seen(:)
         logical :: found
@@ -154,25 +164,37 @@ contains
         allocate (discharge(geometry%count))
         allocate (seen(geometry%count))
         seen = .false.
-        record_count = 0
+        call read_state_line( &
+            & input_unit, &
+            & line, &
+            & found)
+        if (.not. found) error stop 'Missing connection restart version'
+        if (trim(line) /= state_version) error stop 'Unsupported connection restart version'
         do
-            call read_data_line( &
+            call read_state_line( &
                 & input_unit, &
                 & line, &
                 & found)
             if (.not. found) exit
-            if (trim(line) == state_header .and. record_count == 0) cycle
-            if (count_tokens(line) /= 2) error stop 'Connection restart records require ID and discharge'
-            if (scan(line, ',/*''"') > 0) error stop 'Connection restart columns use unquoted whitespace-separated tokens'
-            read (line, *, iostat=status) id_text, q
+            if (count_tokens(line) /= 9) error stop 'Connection restart records require nine columns'
+            if (scan(line, ',/*!''"') > 0) error stop 'Connection restart columns use unquoted whitespace-separated tokens'
+            read (line, *, iostat=status) id_text, from_catchment, to_catchment, mode, &
+                & width, distance, manning_n, sill_elevation, q
             if (status /= 0) error stop 'Invalid connection restart record'
-            if (.not. ieee_is_finite(q)) error stop 'Nonfinite connection restart discharge'
+            if (.not. all(ieee_is_finite([width, distance, manning_n, sill_elevation, q]))) &
+                & error stop 'Nonfinite connection restart record'
             i_face = find_connection(geometry, id_text)
             if (i_face == 0) error stop 'Connection restart ID does not match configured connections'
             if (seen(i_face)) error stop 'Duplicate connection restart ID'
+            ! Exact comparison is intentional: ES25.17E3 round-trips every real64 geometry value.
+            ! Ordered endpoints bind the sign and momentum history to the configured orientation.
+            if (from_catchment /= geometry%from_catchment(i_face) .or. &
+                & to_catchment /= geometry%to_catchment(i_face) .or. mode /= geometry%mode(i_face) .or. &
+                & width /= geometry%width(i_face) .or. distance /= geometry%distance(i_face) .or. &
+                & manning_n /= geometry%manning_n(i_face) .or. sill_elevation /= geometry%sill_elevation(i_face)) &
+                & error stop 'Connection restart geometry does not match configured connection'
             seen(i_face) = .true.
             discharge(i_face) = q
-            record_count = record_count + 1
         end do
         close (input_unit)
         if (.not. all(seen)) error stop 'Connection restart is missing configured IDs'
@@ -200,15 +222,41 @@ contains
         open (newunit=output_unit, file=directory//'connection_state_'//trim(date_text)//'.txt', &
             & status='replace', action='write', iostat=status)
         if (status /= 0) error stop 'Cannot write lateral connection restart companion'
+        write (output_unit, '(a)') state_version
         write (output_unit, '(a)') '# '//state_header
         do i_face = 1, geometry%count
-            write (output_unit, '(a,1x,es25.17e3)', iostat=status) &
-                & trim(geometry%connection_id(i_face)), state%discharge(i_face)
+            write (output_unit, '(a,3(1x,i0),5(1x,es25.17e3))', iostat=status) &
+                & trim(geometry%connection_id(i_face)), geometry%from_catchment(i_face), geometry%to_catchment(i_face), &
+                & geometry%mode(i_face), geometry%width(i_face), geometry%distance(i_face), &
+                & geometry%manning_n(i_face), geometry%sill_elevation(i_face), state%discharge(i_face)
             if (status /= 0) error stop 'Cannot write lateral connection restart record'
         end do
         close (output_unit, iostat=status)
         if (status /= 0) error stop 'Cannot close lateral connection restart companion'
     end subroutine write_connection_state
+
+    subroutine read_state_line( &
+        & input_unit, &
+        & line, &
+        & found)
+        integer, intent(in) :: input_unit
+        character(*), intent(out) :: line
+        logical, intent(out) :: found
+        integer :: status
+
+        found = .false.
+        do
+            ! A complete physical record must fit; advancing reads would hide trailing fields.
+            read (input_unit, '(a)', advance='no', iostat=status) line
+            if (status == iostat_end) return
+            if (status /= iostat_eor) error stop 'Invalid or overlong connection restart record'
+            line = adjustl(line)
+            if (len_trim(line) == 0) cycle
+            if (line(1:1) == '#') cycle
+            found = .true.
+            return
+        end do
+    end subroutine read_state_line
 
     pure integer function find_connection( &
         & geometry, &

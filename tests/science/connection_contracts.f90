@@ -42,10 +42,11 @@ program connection_contracts
     settings%first_subbasin = 1
     settings%last_subbasin = 1
     basin%catchment_count = 2
-    allocate (basin%catchment_subbasin(2))
+    if (failure == 'endpoint') basin%catchment_count = 3
+    allocate (basin%catchment_subbasin(basin%catchment_count))
     basin%catchment_subbasin = 1
     if (failure == 'invalid_inactive') basin%catchment_subbasin(2) = 2
-    allocate (channels%bankfull_depth(2))
+    allocate (channels%bankfull_depth(basin%catchment_count))
     channels%bankfull_depth = 1
     depth = 0
     surface = 0
@@ -100,25 +101,59 @@ program connection_contracts
 
     if (len_trim(failure) > 0) then
         if (failure /= 'missing') then
-            open (newunit=input_unit, file='connection_state_failure.txt', status='replace')
-            write (input_unit, '(a)') '# connection_id discharge_m3_s'
-            write (input_unit, '(a)') 'first 1'
+            call write_connection_state( &
+                & './', &
+                & 'failure', &
+                & geometry, &
+                & state)
             select case (trim(failure))
-            case ('mismatch')
-                write (input_unit, '(a)') 'unknown 2'
-            case ('duplicate')
-                write (input_unit, '(a)') 'first 2'
-            case ('missing_id')
-                write (input_unit, '(a)') 'second 2'
-            case ('nonfinite_state')
-                write (input_unit, '(a)') 'second NaN'
-            case ('malformed_state')
-                write (input_unit, '(a)') 'second /'
-            case ('repeated_state')
-                write (input_unit, '(a)') 'second 2*5'
-                write (input_unit, '(a)') 'overbank 0'
+            case ('ids_only')
+                geometry%connection_id = geometry%connection_id([3, 1, 2])
+            case ('orientation')
+                geometry%from_catchment(1) = 2
+                geometry%to_catchment(1) = 1
+            case ('endpoint')
+                geometry%to_catchment(1) = 3
+            case ('mode')
+                geometry%mode(1) = connection_overbank
+            case ('width')
+                geometry%width(1) = nearest(geometry%width(1), 1._real64)
+            case ('distance')
+                geometry%distance(1) = nearest(geometry%distance(1), 1._real64)
+            case ('roughness')
+                geometry%manning_n(1) = nearest(geometry%manning_n(1), 1._real64)
+            case ('sill')
+                geometry%sill_elevation(1) = 0.1_real64
+            case default
+                open (newunit=input_unit, file='connection_state_failure.txt', status='replace')
+                if (failure /= 'old_format') write (input_unit, '(a)') 'MGB_CONNECTION_STATE_V1'
+                write (input_unit, '(a)') 'first 1 2 1 10 100 0.03 0 1'
+                select case (trim(failure))
+                case ('mismatch')
+                    write (input_unit, '(a)') 'unknown 1 2 1 20 50 0.06 0.1 2'
+                case ('duplicate')
+                    write (input_unit, '(a)') 'first 1 2 1 10 100 0.03 0 2'
+                case ('missing_id')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 2'
+                case ('nonfinite_state')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 NaN'
+                case ('nonfinite_geometry')
+                    write (input_unit, '(a)') 'second 1 2 1 NaN 50 0.06 0.1 2'
+                case ('malformed_state')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 /'
+                case ('repeated_state')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 2*5'
+                case ('comment_state')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 2!hidden'
+                case ('overlong_state')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 2'//repeat(' ', 4096)//'3'
+                case ('trailing_state')
+                    write (input_unit, '(a)') 'second 1 2 1 20 50 0.06 0.1 2 3'
+                case ('short_state')
+                    write (input_unit, '(a)') 'second 2'
+                end select
+                close (input_unit)
             end select
-            close (input_unit)
         end if
         call read_connection_state( &
             & './', &
@@ -172,6 +207,10 @@ program connection_contracts
         & dt)
     if (abs(dt - 0.5_real64*50/sqrt(gravity*0.9_real64)) > 1.e-12_real64) error stop 'Per-face CFL bound'
 
+    geometry%width(1) = nearest(geometry%width(1), 1._real64)
+    geometry%distance(2) = 50.123456789012344_real64
+    geometry%manning_n(2) = nearest(geometry%manning_n(2), 1._real64)
+    geometry%sill_elevation(3) = -0.12345678901234567_real64
     state%discharge = [0.12345678901234567_real64, -5.43210987654321_real64, 0._real64]
     call write_connection_state( &
         & './', &
@@ -180,6 +219,13 @@ program connection_contracts
         & state)
     reordered = geometry
     reordered%connection_id = geometry%connection_id([3, 1, 2])
+    reordered%from_catchment = geometry%from_catchment([3, 1, 2])
+    reordered%to_catchment = geometry%to_catchment([3, 1, 2])
+    reordered%mode = geometry%mode([3, 1, 2])
+    reordered%width = geometry%width([3, 1, 2])
+    reordered%distance = geometry%distance([3, 1, 2])
+    reordered%manning_n = geometry%manning_n([3, 1, 2])
+    reordered%sill_elevation = geometry%sill_elevation([3, 1, 2])
     call read_connection_state( &
         & './', &
         & 'roundtrip', &

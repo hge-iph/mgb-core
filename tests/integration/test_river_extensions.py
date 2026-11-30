@@ -105,7 +105,13 @@ def main():
             assert all(abs(float(record[2]) - 86400) < 1.e-6 for record in release_records), release_records
             companion = work / "hotstart/connection_state_1979010300.txt"
             assert companion.is_file(), list((work / "hotstart").iterdir())
-            assert "lagoon_link" in companion.read_text()
+            state_records = [line.split() for line in companion.read_text().splitlines()
+                             if line and not line.startswith("#")]
+            assert state_records[0] == ["MGB_CONNECTION_STATE_V1"], state_records
+            assert len(state_records) == 2 and len(state_records[1]) == 9, state_records
+            assert state_records[1][:4] == ["lagoon_link", str(upstream), str(outlet), "1"], state_records
+            assert list(map(float, state_records[1][4:8])) == [3.0, 1000.0, 0.03, sill], state_records
+            assert math.isfinite(float(state_records[1][8])), state_records
             config = set_key(config, "simulation_start", '"1979-01-03 00:00"')
             config = set_key(config, "simulation_end", '"1979-01-03 00:00"')
             config = set_key(config, "hotstart_read_mode", "1")
@@ -115,6 +121,11 @@ def main():
             companion.rename(backup)
             run_model(exe, work, "Missing lateral connection restart companion")
             backup.rename(companion)
+            connections = inputs / "floodplain_connections.txt"
+            valid_connections = connections.read_text()
+            connections.write_text(valid_connections.replace("open 3 1000", "open 4 1000"))
+            run_model(exe, work, "Connection restart geometry does not match configured connection")
+            connections.write_text(valid_connections)
             run_model(exe, work)
             assert (work / "output/discharge.bin").stat().st_size == count * 4
             # Removed columns and Fortran list-directed shortcuts cannot silently change the schema.

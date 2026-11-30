@@ -220,7 +220,10 @@ Direction is the meteorological **from** bearing clockwise from north, in
 0 to 360 degrees; 360 normalizes to zero. The latest direction sample at the
 outer model interval's start is held throughout its routing substeps. Speed
 comes from the existing core `wind_speed` field, selected by
-`use_wind_timeseries` or monthly climatology, in m/s. Active stress requires
+`use_wind_timeseries` or monthly climatology. This common input is the raw
+10 m wind speed in m/s. The same meteorology also drives land evapotranspiration,
+which applies its existing wind transformations. River wind stress uses the raw
+speed and holds the resulting source at the outer-interval start. Active stress requires
 finite nonnegative speed. There is no additional direction binary stream.
 The [wind formulation](../model/wind-stress.md) defines projection and units.
 
@@ -259,7 +262,7 @@ values in catchment index order:
 - air_temperature.bin: air temperature, degrees Celsius;
 - solar_radiation.bin: radiation or the configured sunshine representation;
 - relative_humidity.bin: relative humidity, percent;
-- wind_speed.bin: wind speed at the forcing height, m/s; and
+- wind_speed.bin: raw wind speed at 10 m, m/s; and
 - air_pressure.bin: atmospheric pressure, kPa.
 
 monthly_climatology.bin stores the monthly climatology in the legacy record
@@ -297,15 +300,22 @@ When additional connections are enabled, every checkpoint also includes
 `hotstart/connection_state_DATE.txt`:
 
 ```text
-# connection_id discharge_m3_s
-branch_a 1.23456789012345678e+00
-spill_a 0.00000000000000000e+00
+MGB_CONNECTION_STATE_V1
+# connection_id from to mode width_m distance_m manning_n sill_elevation_m discharge_m3_s
+branch_a 12 19 1 4.00000000000000000e+00 8.00000000000000000e+02 2.99999999999999989e-02 1.02000000000000000e+02 1.23456789012345669e+00
+spill_a 12 27 2 1.80000000000000000e+01 2.50000000000000000e+02 5.00000000000000028e-02 1.03500000000000000e+02 0.00000000000000000e+00
 ```
 
-This companion stores the authoritative accepted real64 discharge per
-connection. Restart requires an exact match to the configured ID set; record
-order may differ. Missing companions, missing or unknown IDs, duplicates and
-nonfinite discharges stop initialization. New runs start these flows at zero.
+The required first data record identifies the version. Each subsequent record
+stores one connection's ordered endpoints, mode (`1` open, `2` overbank), numerical
+geometry and authoritative accepted discharge. Real64 values use 17 digits after
+the decimal in scientific notation and round-trip at full precision. Restart
+requires an exact match to the configured ID set and each ID's ordered endpoints,
+mode, width, distance, Manning roughness and sill elevation. Whole connection
+records may be reordered. Reversing the endpoints or changing geometry requires
+a fresh simulation. Missing companions, unsupported versions, missing or unknown
+IDs, duplicates, incompatible geometry, malformed or overlong records and
+nonfinite values stop initialization. New runs start these flows at zero.
 The main binary layout retains its catchment-sized face slot as serialization-only zeros. Additional connections have one authoritative accepted history in the ID-keyed companion.
 
 MC checkpoints also require `hotstart/muskingum_state_DATE.txt`. The first line is
@@ -351,6 +361,11 @@ values in catchment index order, with no header. The values and units are:
 | surface_flux.bin | Surface flux depth, mm |
 | flooded_area.bin | Flooded area, square kilometres |
 
+`discharge.bin` records the method's outgoing discharge at the end of the outer
+interval. For MC this is the final routing-segment endpoint Q. For inertial routing
+it is the accepted mean Q over the last hydraulic substep. Neither value is an
+outer-interval mean; integrated prescribed-boundary transfers are recorded below.
+
 The model also writes model.log. Regression fixtures may contain
 model_performance.txt and soil_diagnostics.txt; these are descriptive fixture
 names and do not change the underlying text fields.
@@ -365,7 +380,7 @@ record per boundary and outer model interval:
 
 Requested and accepted volumes are signed. Unmet volume sums absolute
 substep shortages, so reversals cannot cancel them. For stage conditions,
-requested volume is the momentum candidate before donor limiting. These
+requested volume accumulates the unconstrained momentum candidate before donor limiting. These
 diagnostics describe the river transfer; existing land/river vertical-flux
 accounting retains its core formulation.
 

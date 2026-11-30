@@ -310,16 +310,24 @@ ordinary tests consume the pinned data.
 
 ## Scientific process contracts
 
-The corrected river suite has 39 CTests. `process_contracts` covers soil, canopy,
+The corrected river suite has 53 CTests. `process_contracts` covers soil, canopy,
 ET energy sharing and resistance memory. Dedicated boundary, wind and connection
 contracts cover strict inputs, exact series integrals, signed projections, activation,
-CFL contributions and ID-keyed connection restart.
+CFL contributions and versioned ID-keyed connection restart. The companion
+round-trips real64 geometry and discharge under whole-record reordering. Failure
+cases cover missing/duplicate/unknown IDs, reversed orientation, changed endpoints,
+mode and each numerical parameter, unsupported format, nonfinite values, list-directed
+shortcuts, trailing fields and overlong physical records.
 
 `river_extensions_contracts` checks the single inertial algorithm with no optional
 inputs, low donor storage, zero wind, reversed donors, competing channel/lateral
 withdrawals, no same-substep incoming credit, inactive domains and closed exchange.
 The vertical-deficit rejection test diagnoses exhausted water before routing.
-Negative-outlet and dry-velocity cases retain coverage of issues #19 and #20.
+Combined sparse-wind, prescribed-discharge, external-stage and open/overbank tests
+check requested, accepted and absolute unmet volumes across multiple substeps,
+competing donor shortages in both directions, signed reversal, substep conservation
+and continuation after actual connection-companion serialization. Negative-outlet
+and dry-velocity cases retain coverage of issues #19 and #20.
 
 `muskingum_boundary_contracts` checks constant, instantaneous and interval-mean
 conditions, a knot inside an MC segment, additive confluences, zero and near-dry flow,

@@ -27,6 +27,8 @@ program river_extensions_contracts
         & boundary_discharge, &
         & boundary_stage, &
         & series_constant, &
+        & series_interval_mean, &
+        & connection_overbank, &
         & connection_open
     use diagnostics_types, only: &
         & water_diagnostics, &
@@ -34,7 +36,12 @@ program river_extensions_contracts
     use river_channel_routing, only: &
         & accept_routing_transfers, &
         & advance_hydraulic_discharge, &
-        & advance_hydraulic_continuity
+        & advance_hydraulic_continuity, &
+        & compute_hydraulic_timestep, &
+        & constrain_routing_timestep, &
+        & prepare_routing_interval, &
+        & evaluate_boundary_conditions, &
+        & propose_routing_transfers
     use river_step, only: &
         & advance_river_system
     use connection_io, only: &
@@ -57,7 +64,7 @@ program river_extensions_contracts
 
     character(32) :: option
     type(river_case) :: failing
-    call get_command_argument(1,option)
+    call get_command_argument(1, option)
     if (option == 'vertical_deficit') then
         call prepare_case( &
             & failing, &
@@ -77,6 +84,7 @@ program river_extensions_contracts
     call check_zero_wind_identity
     call check_closed_exchange_restart
     call check_combined_conditions
+    call check_combined_substep_budgets
     call check_negative_outlet_geometry
     call check_dry_channel_velocity
 
@@ -95,7 +103,7 @@ contains
         call advance_case( &
             & model, &
             & 1)
-        if (abs(model%hydraulics%inertial_q(1)-1.0_real64) > 1.e-12_real64) &
+        if (abs(model%hydraulics%inertial_q(1) - 1.0_real64) > 1.e-12_real64) &
             & error stop 'Unconfigured inertial flow bypassed donor acceptance'
         if (abs(model%hydraulics%current_water_volume(1)) > 1.e-12_real64) &
             & error stop 'Unconfigured inertial continuity lost water'
@@ -122,10 +130,10 @@ contains
             & model, &
             & 2)
         model%coefficients%routing_downstream_catchment(1) = 2
-        model%hydraulics%previous_water_volume = [10.0_real64,0.0_real64]
-        model%hydraulics%inertial_q = [10.0_real64,10.0_real64]
-        call accept_routing_transfers(model%settings,model%basin,model%coefficients,model%exchange, &
-            & model%hydraulics,model%boundaries,model%diagnostics%river,1.0_real64)
+        model%hydraulics%previous_water_volume = [10.0_real64, 0.0_real64]
+        model%hydraulics%inertial_q = [10.0_real64, 10.0_real64]
+        call accept_routing_transfers(model%settings, model%basin, model%coefficients, model%exchange, &
+            & model%hydraulics, model%boundaries, model%diagnostics%river, 1.0_real64)
         if (model%hydraulics%inertial_q(1) /= 10 .or. model%hydraulics%inertial_q(2) /= 0) &
             & error stop 'Same-substep incoming transfer credited a donor'
     end subroutine check_no_circular_credit
@@ -454,19 +462,8 @@ contains
         model%boundaries%prescribed%definitions(1)%constant_value = 4
         model%boundaries%prescribed%definitions(2)%condition = boundary_stage
         model%boundaries%prescribed%definitions(2)%constant_value = 1
-        model%options%wind_stress_enabled = 1
-        model%coefficients%wind%enabled = .true.
-        allocate (model%coefficients%wind%azimuth(2))
-        allocate (model%coefficients%wind%stress_coefficient(2))
-        allocate (model%coefficients%wind%direction_series_index(2))
-        allocate (model%coefficients%wind%direction_series(1))
-        allocate (model%coefficients%wind%direction_series(1)%time(2))
-        allocate (model%coefficients%wind%direction_series(1)%value(2))
-        model%coefficients%wind%azimuth = 0
-        model%coefficients%wind%stress_coefficient = [0._real64, 2.e-5_real64]
-        model%coefficients%wind%direction_series_index = [0, 1]
-        model%coefficients%wind%direction_series(1)%time = [0._real64, 12._real64]
-        model%coefficients%wind%direction_series(1)%value = 180
+        call prepare_sparse_wind( &
+            & model)
         no_wind = model
         no_wind%options%wind_stress_enabled = 0
         no_wind%coefficients%wind%enabled = .false.
@@ -484,6 +481,245 @@ contains
         if (model%hydraulics%inertial_q(2) == no_wind%hydraulics%inertial_q(2)) error stop 'Wind never reached solver'
         if (.not. all(ieee_is_finite(model%hydraulics%current_water_volume))) error stop 'Nonfinite combined state'
     end subroutine check_combined_conditions
+
+    subroutine prepare_sparse_wind( &
+        & model)
+        type(river_case), intent(inout) :: model
+        model%options%wind_stress_enabled = 1
+        model%coefficients%wind%enabled = .true.
+        allocate (model%coefficients%wind%azimuth(2))
+        allocate (model%coefficients%wind%stress_coefficient(2))
+        allocate (model%coefficients%wind%direction_series_index(2))
+        allocate (model%coefficients%wind%direction_series(1))
+        allocate (model%coefficients%wind%direction_series(1)%time(2))
+        allocate (model%coefficients%wind%direction_series(1)%value(2))
+        model%coefficients%wind%azimuth = 0
+        model%coefficients%wind%stress_coefficient = [0._real64, 2.e-5_real64]
+        model%coefficients%wind%direction_series_index = [0, 1]
+        model%coefficients%wind%direction_series(1)%time = [0._real64, 12._real64]
+        model%coefficients%wind%direction_series(1)%value = 180
+    end subroutine prepare_sparse_wind
+
+    subroutine check_combined_substep_budgets
+        type(river_case) :: model
+        type(river_case) :: reference
+        type(river_case) :: restarted
+        integer :: i_step
+        integer :: substeps
+        integer :: shortages(2)
+        real(real64) :: unmet(2)
+        integer :: input_unit
+
+        call prepare_case( &
+            & model, &
+            & 2)
+        call prepare_connections( &
+            & model, &
+            & [1, &
+            & 1], &
+            & [2, &
+            & 2])
+        call prepare_boundaries( &
+            & model)
+        call prepare_sparse_wind( &
+            & model)
+        model%settings%model_timestep = 4
+        model%coefficients%routing_downstream_catchment(1) = 2
+        model%coefficients%upstream_topology(2, 1:2) = [1, 1]
+        model%coefficients%connections%mode(2) = connection_overbank
+        model%coefficients%connections%width = [1000._real64, 500._real64]
+        model%hydraulics%previous_water_volume = [110._real64, 120._real64]
+        model%hydraulics%current_water_volume = model%hydraulics%previous_water_volume
+        model%hydraulics%water_depth = [1.1_real64, 1.2_real64]
+        model%hydraulics%water_surface_elevation = model%hydraulics%water_depth
+        model%hydraulics%connections%discharge = [-2000._real64, -1000._real64]
+        model%hydraulics%inertial_q(2) = 100
+        model%boundaries%prescribed%definitions(1)%mode = series_interval_mean
+        model%boundaries%prescribed%definitions(1)%series_index = 1
+        deallocate (model%boundaries%prescribed%series)
+        allocate (model%boundaries%prescribed%series(1))
+        model%boundaries%prescribed%series(1)%time = [0._real64, 2._real64, 12._real64]
+        model%boundaries%prescribed%series(1)%value = [4000._real64, -4000._real64, -4000._real64]
+        model%boundaries%prescribed%definitions(2)%condition = boundary_stage
+        model%boundaries%prescribed%definitions(2)%constant_value = 0.1_real64
+        reference = model
+        shortages = 0
+        do i_step = 1, 2
+            call check_combined_interval( &
+                & reference, &
+                & i_step, &
+                & substeps, &
+                & shortages)
+            call advance_case( &
+                & model, &
+                & i_step)
+            if (substeps < 2) error stop 'Combined budget case did not exercise multiple substeps'
+            if (any(abs(model%hydraulics%current_water_volume - reference%hydraulics%current_water_volume) > 1.e-10_real64)) &
+                & error stop 'Coordinator combined storage differs from checked substeps'
+            if (any(abs(model%diagnostics%river%requested_volume - reference%diagnostics%river%requested_volume) > 1.e-10_real64) &
+                & .or. any(abs(model%diagnostics%river%accepted_volume &
+                & - reference%diagnostics%river%accepted_volume) > 1.e-10_real64) &
+                & .or. any(abs(model%diagnostics%river%unmet_volume - reference%diagnostics%river%unmet_volume) > 1.e-10_real64)) &
+                & error stop 'Coordinator combined volume diagnostics differ from checked substeps'
+            if (i_step == 1) then
+                ! Opposite signed shortages must not cancel in the absolute deficit diagnostic.
+                unmet = model%diagnostics%river%unmet_volume
+                if (unmet(1) <= abs(model%diagnostics%river%requested_volume(1) &
+                    & - model%diagnostics%river%accepted_volume(1)) + 1._real64) &
+                    & error stop 'Combined reversing discharge did not accumulate absolute shortages'
+                if (unmet(2) <= 0) error stop 'Combined stage candidate did not encounter donor shortage'
+                call write_connection_state( &
+                    & './', &
+                    & 'combined_contract', &
+                    & model%coefficients%connections, &
+                    & model%hydraulics%connections)
+                restarted = model
+                restarted%hydraulics%connections%discharge = 0
+                call read_connection_state( &
+                    & './', &
+                    & 'combined_contract', &
+                    & restarted%coefficients%connections, &
+                    & restarted%hydraulics%connections)
+                model%boundaries%prescribed%definitions(2)%constant_value = 3
+                reference%boundaries%prescribed%definitions(2)%constant_value = 3
+                restarted%boundaries%prescribed%definitions(2)%constant_value = 3
+            else
+                call advance_case( &
+                    & restarted, &
+                    & i_step)
+                if (any(model%hydraulics%current_water_volume /= restarted%hydraulics%current_water_volume) &
+                    & .or. any(model%hydraulics%connections%discharge /= restarted%hydraulics%connections%discharge) &
+                    & .or. any(model%diagnostics%river%accepted_volume /= restarted%diagnostics%river%accepted_volume)) &
+                    & error stop 'Serialized combined connection restart changed continuation'
+                if (model%diagnostics%river%accepted_volume(2) >= 0) error stop 'Combined external stage did not reverse'
+            end if
+        end do
+        if (any(shortages == 0)) error stop 'Combined budget case missed a signed donor shortage'
+        open (newunit=input_unit, file='connection_state_combined_contract.txt', status='old')
+        close (input_unit, status='delete')
+    end subroutine check_combined_substep_budgets
+
+    subroutine check_combined_interval( &
+        & model, &
+        & i_step, &
+        & substeps, &
+        & shortages)
+        type(river_case), intent(inout) :: model
+        integer, intent(in) :: i_step
+        integer, intent(out) :: substeps
+        integer, intent(inout) :: shortages(2)
+        real(real64) :: elapsed
+        real(real64) :: duration
+        real(real64) :: start_time
+        real(real64) :: finish_time
+        real(real64) :: source(2)
+        real(real64) :: stored(2)
+        real(real64) :: expected(2)
+        real(real64) :: candidate(2)
+        real(real64) :: faces(2)
+        real(real64) :: withdrawal(2)
+        real(real64) :: fraction(2)
+        real(real64) :: accepted(2)
+        real(real64) :: accepted_faces(2)
+        real(real64) :: requested(2)
+        real(real64) :: total_requested(2)
+        real(real64) :: total_accepted(2)
+        real(real64) :: total_unmet(2)
+        integer :: i_face
+        integer :: donor
+
+        elapsed = 0
+        substeps = 0
+        total_requested = 0
+        total_accepted = 0
+        total_unmet = 0
+        model%diagnostics%river%requested_volume = 0
+        model%diagnostics%river%accepted_volume = 0
+        model%diagnostics%river%unmet_volume = 0
+        call prepare_routing_interval(model%coefficients, real(4*(i_step - 1), real64), source, [4._real32, 4._real32])
+        do while (elapsed < 4)
+            start_time = 4*(i_step - 1) + elapsed
+            call compute_hydraulic_timestep( &
+                & model%settings, &
+                & model%basin, &
+                & model%channels, &
+                & model%options, &
+                & model%hydraulics, &
+                & duration)
+            call constrain_routing_timestep(model%boundaries, model%channels, model%coefficients, model%hydraulics, &
+                & model%options%courant_alpha, start_time, duration)
+            duration = min(duration, 4 - elapsed)
+            finish_time = start_time + duration
+            call evaluate_boundary_conditions( &
+                & model%boundaries%prescribed, &
+                & start_time, &
+                & finish_time, &
+                & model%conditions, &
+                & model%diagnostics%river)
+            call propose_routing_transfers(model%settings, model%basin, model%channels, model%options, model%coefficients, &
+                & model%hydraulics, model%conditions, duration, source)
+            candidate = model%hydraulics%inertial_q
+            faces = model%hydraulics%connections%discharge
+            stored = model%hydraulics%previous_water_volume
+            ! Two channel faces (1 -> 2 and 2 -> outside), plus two parallel lateral faces.
+            withdrawal = [max(candidate(1), 0._real64), max(-candidate(1), 0._real64) + max(candidate(2), 0._real64)]
+            withdrawal(1) = withdrawal(1) + sum(max(faces, 0._real64))
+            withdrawal(2) = withdrawal(2) + sum(max(-faces, 0._real64))
+            fraction = 1
+            where (withdrawal > 0) fraction = min(1._real64, stored/(max(withdrawal, tiny(duration))*duration))
+            accepted = candidate
+            donor = 1
+            if (candidate(1) < 0) donor = 2
+            accepted(1) = candidate(1)*fraction(donor)
+            if (fraction(donor) < 1) then
+                if (candidate(1) > 0) shortages(1) = shortages(1) + 1
+                if (candidate(1) < 0) shortages(2) = shortages(2) + 1
+            end if
+            if (candidate(2) > 0) accepted(2) = candidate(2)*fraction(2)
+            do i_face = 1, 2
+                donor = 1
+                if (faces(i_face) < 0) donor = 2
+                accepted_faces(i_face) = faces(i_face)*fraction(donor)
+            end do
+            if (substeps == 0 .and. i_step == 1) then
+                if (any(faces >= 0) .or. any(fraction >= 1)) &
+                    & error stop 'Combined open/overbank reverse exchange did not compete for scarce donor water'
+            end if
+            requested(1) = 4000*(2*(min(finish_time, 2._real64) - min(start_time, 2._real64)) - duration)
+            requested(2) = candidate(2)*duration
+            total_requested = total_requested + requested
+            total_accepted = total_accepted + accepted*duration
+            total_unmet = total_unmet + abs(candidate - accepted)*duration
+            call accept_routing_transfers(model%settings, model%basin, model%coefficients, model%exchange, &
+                & model%hydraulics, model%boundaries, model%diagnostics%river, duration)
+            if (any(abs(model%hydraulics%inertial_q - accepted) > 1.e-10_real64) &
+                & .or. any(abs(model%hydraulics%connections%discharge - accepted_faces) > 1.e-10_real64)) &
+                & error stop 'Combined competing donor acceptance differs from volume budget'
+            expected = stored + duration*[-accepted(1) - sum(accepted_faces), accepted(1) + sum(accepted_faces) - accepted(2)]
+            elapsed = elapsed + duration
+            call advance_hydraulic_continuity( &
+                & model%settings, &
+                & model%basin, &
+                & model%channels, &
+                & model%options, &
+                & model%coefficients, &
+                & model%exchange, &
+                & model%hydraulics, &
+                & model%diagnostics, &
+                & duration, &
+                & elapsed, &
+                & 4._real64)
+            if (any(abs(model%hydraulics%current_water_volume - expected) > 1.e-10_real64)) &
+                & error stop 'Combined substep storage does not close accepted channel and lateral volumes'
+            if (abs(sum(model%hydraulics%current_water_volume) - sum(stored) + duration*accepted(2)) > 1.e-10_real64) &
+                & error stop 'Combined substep external-volume conservation'
+            substeps = substeps + 1
+        end do
+        if (any(abs(model%diagnostics%river%requested_volume - total_requested) > 1.e-10_real64) &
+            & .or. any(abs(model%diagnostics%river%accepted_volume - total_accepted) > 1.e-10_real64) &
+            & .or. any(abs(model%diagnostics%river%unmet_volume - total_unmet) > 1.e-10_real64)) &
+            & error stop 'Combined requested/accepted/absolute unmet m3 do not match substep volumes'
+    end subroutine check_combined_interval
 
     subroutine check_negative_outlet_geometry
         type(river_case) :: ordinary

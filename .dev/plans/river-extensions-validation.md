@@ -19,18 +19,27 @@ python3 -m unittest discover -s tests/architecture
 /tmp/mgb-readability-venv/bin/mkdocs build --strict
 ```
 
-Each compiler configuration has 39 CTests: 38 pass; only the old MC discharge
+Each compiler configuration has 53 CTests: 52 pass; only the old MC discharge
 comparison fails. Both complete full-basin simulations, including trapped GNU
-Debug. All 37 non-basin tests pass. The executable lifecycle exercises combined
-inertial features, ID-keyed connection restart, strict input failures, MC zero
+Debug. All 51 non-basin tests pass. The executable lifecycle exercises combined
+inertial features, versioned geometry-bound connection restart, strict input failures, MC zero
 release, unchanged land runoff and the required MC checkpoint companion.
 Architecture checks cover 43 source files and 42 Python tests. Formatting and
 strict MkDocs pass.
 
-Final post-format full-suite logs are `/tmp/river_gnu_handoff_tests.log`,
-`/tmp/river_ifx_handoff_tests.log` and `/tmp/river_debug_handoff_tests.log`.
-Retained MC runs are `/tmp/mgb-regression-lsz3o9pt` (GNU),
-`/tmp/mgb-regression-7fs34xcq` (ifx) and `/tmp/mgb-regression-ubz_tk_p` (GNU Debug).
+Final full-suite logs for the connection-contract follow-up are
+`/tmp/river_contract_gfortran_tests.log`, `/tmp/river_contract_ifx_tests.log` and
+`/tmp/river_contract_gfortran-issues_tests.log`. Retained MC runs are
+`/tmp/mgb-regression-g34c0l5k` (GNU), `/tmp/mgb-regression-qvlt4jo7` (ifx) and
+`/tmp/mgb-regression-o8qtzqq5` (GNU Debug). The corresponding build logs use
+`/tmp/river_contract_<build-directory>_build.log`.
+
+The follow-up changes connection serialization, focused tests and documentation;
+scientific formulas remain unchanged. Discharge, runoff and terrestrial TWS are
+byte-identical to the earlier corrected runs for each compiler configuration
+(`/tmp/mgb-regression-lsz3o9pt`, `/tmp/mgb-regression-7fs34xcq` and
+`/tmp/mgb-regression-ubz_tk_p`, respectively). The pinned fixtures and comparison
+tolerances remain unchanged.
 
 ## Budget evidence
 
@@ -52,6 +61,27 @@ clipping negative storage. Reverse donors and no circular incoming credit are
 checked. Inactive deficit budgets remain untouched. Vertical fluxes exhausting
 water are rejected explicitly. Zero wind uses the same algorithm and gives
 identical trajectories.
+
+The combined inertial case uses sparse wind, an internal prescribed discharge,
+an external stage boundary and simultaneous open/overbank exchange. It checks
+requested, accepted and absolute unmet m3 against independently accumulated
+substep volumes, compares donor fractions and every catchment's continuity to
+the accepted transfers within `1e-10 m3`, and requires multiple hydraulic substeps.
+The prescribed discharge changes from +4000 to -4000 m3/s at 2 s inside a 4 s
+outer interval. Both signs encounter donor shortages; the absolute deficit
+exceeds the absolute signed requested-minus-accepted volume. Initially reverse
+open and overbank flows compete with the stage outlet and prescribed transfer.
+A second interval reverses the external-stage flow and compares continuation
+after actual connection-companion write/read with uninterrupted routing.
+
+The connection companion has a required noncomment version marker and exact
+real64 ordered-geometry identity. Whole-record permutation and full-precision
+round-trip pass. Rejection cases cover IDs-only permutation, reversed orientation,
+a changed endpoint or mode, one-ULP changes to width/distance/roughness, changed
+sill, missing/duplicate/unknown IDs, old format, nonfinite geometry/Q, missing or
+extra fields, slash/repetition/comment shortcuts and overlong records with hidden
+trailing fields. The executable lifecycle verifies serialized geometry fields
+and rejects a changed input width before successfully loading the valid checkpoint.
 
 The GNU full MC basin transfers `4.4367551648937625e13 m3` cumulatively over all
 faces. Natural component reconciliation totals -0.009962685808 m3 signed and

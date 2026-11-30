@@ -33,8 +33,8 @@ Modes are constant, instantaneous and discharge-only interval_mean. Series have
 exactly `year month day hour value`, finite increasing timestamps and full closing
 coverage. Shared science exposes physical point samples and exact integrals.
 Wind remains sparse, uses existing speed and outer-start direction, and loads no
-direction for zero coefficients. Explicit open/overbank connection geometry and
-ID-keyed restart remain unchanged.
+direction for zero coefficients. Explicit open/overbank connection geometry retains its input columns. The
+versioned ID-keyed restart binds each accepted flow to its ordered geometry.
 
 Old reservoir/substitution science, I/O and land masks are removed. All retired
 reservoir namelist keys fail with migration guidance even at disabled values;
@@ -95,8 +95,11 @@ The versioned format verifies catchment order/count, topology, method, reach cou
 routing timestep, celerity, reference Q and channel geometry. Strict numeric records
 reject nonfinite, malformed, null, slash/repetition and trailing-field input.
 Missing or incompatible companions abort. Main binary layouts are preserved, and
-the exact companion replaces their rounded MC values. Connection history keeps its
-ID-keyed companion. Full land/ET restart equivalence remains deferred.
+the exact companion replaces their rounded MC values. Connection history uses the required `MGB_CONNECTION_STATE_V1`
+ID-keyed companion. Each record binds accepted Q to ordered endpoints, mode,
+width, distance, Manning roughness and sill elevation with exact real64 identity.
+Whole records may be reordered; changed geometry, unsupported versions, missing,
+duplicate or unknown IDs, malformed or overlong records and nonfinite values abort. Full land/ET restart equivalence remains deferred.
 
 ## Validation and outstanding scientific review
 

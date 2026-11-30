@@ -41,12 +41,12 @@ preserves the same always-on donor-acceptance result as disabled wind.
 
 Wind speed comes directly from the selected core `wind_speed` field, using
 either monthly climatology or `wind_speed.bin` under the existing forcing
-option. This supplied speed follows the core's 10 m convention. Wind stress
-uses that raw value; the evapotranspiration calculation retains its existing
-wind transformations and behavior. Active wind stress requires finite,
+option. This common input supplies raw 10 m wind speed in m/s. Wind stress
+uses that raw value. The same meteorology also affects land evapotranspiration,
+whose calculation retains its existing wind transformations and behavior. Active wind stress requires finite,
 nonnegative speed.
 
-The coordinator selects direction at the start of each outer model interval
+The coordinator selects speed and direction at the start of each outer model interval
 and holds the resulting source throughout that interval's routing substeps.
 Direction uses the latest sample at or before the interval start, with
 piecewise-constant values between sample times.

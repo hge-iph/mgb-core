@@ -70,9 +70,12 @@ connections than catchments. A fresh simulation initializes these discharges
 to zero. Hotstarts restore them from the authoritative
 `connection_state_DATE.txt` companion, keyed by connection ID. Enabled
 connections require this companion when loading a hotstart. Missing files,
-missing or unknown IDs, duplicate IDs, and nonfinite discharges stop
-initialization. Record order can differ from the connection table because the
-configured ID set determines the mapping.
+missing or unknown IDs, duplicate IDs, malformed records and nonfinite values stop
+initialization. The required `MGB_CONNECTION_STATE_V1` format binds each ID to its
+ordered endpoints, mode, width, distance, Manning roughness and sill elevation.
+Changes to those values, including reversed orientation, stop initialization.
+Whole connection records can be reordered because the configured IDs determine
+the mapping; geometry and discharge retain full real64 precision.
 
 The main hotstart payload retains its established layout. The
 [I/O reference](../architecture/io-reference.md) specifies the connection input,

@@ -81,9 +81,14 @@ accepted transfer when donor water is limited.
 model interval. Requested and accepted volumes are signed cubic metres.
 Unmet volume sums `abs(requested_discharge - accepted_discharge) * substep_duration`
 over the substeps, so flow reversals do not cancel shortages. For stage
-boundaries, requested volume denotes the hydraulic candidate before donor
+boundaries, requested volume accumulates the unconstrained momentum candidate before donor
 limiting; accepted volume denotes the resulting transfer. The diagnostic
 record layouts are listed in the [I/O reference](../architecture/io-reference.md).
+
+The discharge output depends on the routing method. MC reports Q at the final
+segment endpoint; inertial routing reports the accepted mean Q of the last
+hydraulic substep. Neither is the mean over the outer model interval. Boundary
+volume diagnostics integrate every segment or substep in that interval.
 
 ## Muskingum-Cunge transfer contract
 
