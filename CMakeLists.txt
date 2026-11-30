@@ -119,6 +119,11 @@ if(BUILD_TESTING)
             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_reject_${failure}")
     endforeach()
 
+    add_executable(river_extensions_contracts tests/science/river_extensions_contracts.f90)
+    target_link_libraries(river_extensions_contracts PRIVATE mgb_core)
+    mgb_configure_fortran_target(river_extensions_contracts)
+    add_test(NAME river_extensions_contracts COMMAND river_extensions_contracts)
+
     add_executable(process_contracts tests/science/process_contracts.f90)
     target_link_libraries(process_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(process_contracts)
@@ -212,5 +217,10 @@ if(BUILD_TESTING)
                 --case-dir ${CMAKE_SOURCE_DIR}/tests/regression/magdalena_muskingum
                 --exe $<TARGET_FILE:mgb_model>
                 ${mgb_fixture_arguments}
+    )
+    add_test(
+        NAME river_extensions_runtime
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/integration/test_river_extensions.py
+                $<TARGET_FILE:mgb_model> ${mgb_fixture_arguments}
     )
 endif()
