@@ -31,7 +31,7 @@ additionally initializes its hydraulic state.
 flowchart TD
     M["main: create owned instances<br/>open log and read configuration"] --> A["Allocate arrays using configured dimensions"]
     A --> P["prepare_simulation"]
-    P --> I["Read catchments, coefficients,<br/>substitution series and climatology"]
+    P --> I["Read catchments, coefficients,<br/>boundary series and climatology"]
     I --> G["Apply global routing mode<br/>Read floodplain geometry for inertial mode"]
     G --> T["Prepare catchment concentration times<br/>and routing parameters/tables"]
     T --> E["Read enabled boundaries, wind and connections"]
@@ -81,7 +81,7 @@ current precipitation as their exchange value.
 
 ```mermaid
 flowchart TD
-    C["Next catchment"] --> A{"Active subbasin and<br/>no substituted-flow skip?"}
+    C["Next catchment"] --> A{"Active subbasin?"}
     A -->|No| C
     A -->|Yes| H["Next HRU with fraction ≥ 0.0001%"]
     H --> R["Read current weather, coefficients,<br/>soil/canopy stores and flooded area"]
@@ -118,11 +118,11 @@ therefore change the current formulation.
 Muskingum-Cunge consumes current component discharges and shifts the previous
 lateral boundary before the coordinator performs its common lateral-flow sum.
 Moving that sum ahead of routing would destroy the boundary history. Reach
-substeps, upstream/downstream propagation, and substitution interpolation stay
+substeps, accepted boundary transfers and upstream/downstream propagation stay
 within the Muskingum implementation.
 
 For inertial routing, `river_step` first assembles current lateral flow and
-projects the current wind source once at the outer interval's start. Each
+asks the inertial preparation phase to project the current wind source once at the outer interval's start. Each
 substep follows this order:
 
 1. Calculate channel, external-stage and connection CFL bounds; truncate the
@@ -132,14 +132,12 @@ substep follows this order:
 3. Calculate channel momentum, including wind, then apply the existing Froude
    limiter and prescribed discharge overrides.
 4. Propose additional connection flows from their prior accepted discharges.
-5. Jointly limit donor withdrawals when extensions are active, record accepted
+5. Jointly limit all donor withdrawals, record accepted
    boundary volumes, and rebuild net lateral exchange.
 6. Advance continuity and interpolate stage and area with the accepted flows.
 
 Discharge and continuity keep separate OpenMP phases and their barriers.
-The existing nonnegative volume safeguard remains; the reservoir-specific
-bankfull cap is removed. The dormant legacy pseudo-2D path remains separate
-from the new explicit connection geometry and state.
+Material negative volume is a water-budget error; only scale-derived roundoff is zeroed. The explicit connection implementation owns all lateral proposals and accepted history.
 
 ### River coordinator and substeps
 
@@ -241,7 +239,7 @@ flowchart TD
     SI --> GEO["Geometry and coefficients"]
     MET["Climatology and meteorological streams"] --> MI["meteorological_io"]
     MI --> WEATHER["atmospheric_forcing"]
-    RES["Muskingum substitution file"] --> RI["reservoir_io"]
+    RES["Shared boundary definitions and series"] --> RI["boundary_io"]
     RI --> BND["river_boundaries"]
     EXT["Boundary, wind and connection files"] --> EI["boundary_io, wind_io, connection_io"]
     EI --> BND

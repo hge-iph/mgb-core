@@ -30,7 +30,7 @@ an inheritance hierarchy or a dynamically registered plugin system.
 | --- | --- |
 | Evapotranspiration | `evapotranspiration.f90` → `penman_monteith.f90`; `et_method = 1` |
 | Soil | `water_balance.f90` → `single_layer.f90`; `soil_method = 1` |
-| River routing | `channel_routing.f90` → `muskingum_cunge.f90` or `local_inertial.f90`; global `routing_mode` |
+| River routing | `channel_routing.f90` → `muskingum_cunge/routing.f90` or `inertial/routing.f90`; global `routing_mode` |
 
 The ET and soil selectors are optional keys in the `/model/`
 namelist and default to the existing formulation. Unsupported method IDs
@@ -159,7 +159,7 @@ flowchart LR
 and `river_extensions_contracts.f90` exercise the actual coordinator across
 hydraulic substeps, joint donor limits and connection restart continuation.
 The executable integration test covers all new input adapters and restart
-lifecycle. Complete land/ET restart equivalence and dormant legacy pseudo-2D
+lifecycle. Complete land/ET restart equivalence
 behavior remain separate requirements. The [testing guide](../development/testing.md)
 provides commands and the supported validation workflow.
 

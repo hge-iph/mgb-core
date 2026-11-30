@@ -35,8 +35,8 @@ The legacy file was `input/infomgb.sim`; the current file is
 | `N_HRUS` | `hru_count` | Number of HRUs |
 | `N_SUBASINS` | `subbasin_count` | Number of subbasins |
 | `N_CLI_REGIONS` | `climate_region_count` | Number of climate regions |
-| `OPT_RES_SUB` | `reservoir_substitution_enabled` | Retired; only disabled value 0 is accepted. General boundaries use `boundaries_enabled`. |
-| `N_RES_SUB` | `reservoir_count` | Retired; only 0 is accepted. |
+| `OPT_RES_SUB` | `reservoir_substitution_enabled` | Removed; delete the key and use `boundaries_enabled`. |
+| `N_RES_SUB` | `reservoir_count` | Removed; delete the key. |
 | `TS_TEMP` | `use_temperature_timeseries` | Read temperature time series |
 | `TS_RAD` | `use_radiation_timeseries` | Read radiation time series |
 | `TS_RH` | `use_humidity_timeseries` | Read humidity time series |
@@ -84,7 +84,7 @@ m/m. The current key names and complete key set are also listed in the
 | `mini.gtp` | `mini.gtp` | Name retained; catchment and network records |
 | `cota_area.flp` | `floodplain_stage_area.txt` | Text stage-area relations |
 | `face.con` | `floodplain_connections.txt` | Text face connections |
-| `qsubst.qsb` | `substitution_flows.txt` | Substitution discharge series |
+| `qsubst.qsb` | `boundaries.txt` and `boundary_series/<id>.txt` | Shared outgoing discharge definitions and explicit series modes |
 | `chuvabin.pbi` | `precipitation.bin` | Precipitation records |
 | `medias_cru.bin` | `monthly_climatology.bin` | Monthly climatology records |
 | `met_temp.pbi` | `air_temperature.bin` | Optional temperature records |

@@ -122,15 +122,14 @@ V_i'=V_i+\Delta t_rQ_{net}
 \frac{10^6A_f}{1000}.
 $$
 
-Volume is constrained to be nonnegative. The factor $10^6/1000$ converts a
+Joint donor acceptance preserves nonnegative volume. Material negative volume is a water-budget error. The factor $10^6/1000$ converts a
 millimetre over a square kilometre to cubic metres. The resulting volume is
 converted back to stage and flooded area before the next inertial substep.
 
 `Q_face` is the net accepted exchange through additional
 [lateral connections](lateral-connections.md) when
 `lateral_connections_enabled=1`. Each connection contributes equal and opposite
-flows at its endpoints. The older pseudo-two-dimensional path remains in the
-source with its configuration disabled; it is separate from these connections.
+flows at its endpoints. The explicit implementation replaces the dormant pseudo-two-dimensional solver.
 
 ## Stage-area-volume representation
 
@@ -207,8 +206,12 @@ start. These conditions replace reservoir-specific substitution without
 resetting internal stage, altering geometry or capping bankfull storage.
 
 [Wind stress](wind-stress.md) optionally adds a projected source to the
-main-channel momentum numerator. When boundaries, connections or nonzero wind
-are active, a shared donor limit accepts competing channel and connection
-withdrawals before continuity. Incoming routed water enters storage at the
+main-channel momentum numerator. Every substep uses the same joint donor limit for competing channel and connection withdrawals before continuity. Incoming routed water enters storage at the
 end of that explicit substep. Existing land/river vertical-flux accounting and
 initialization retain their core formulations.
+
+Material negative storage is a water-budget error. The only zeroing permitted is a
+roundoff residual bounded by `128*epsilon` times the substep storage/flux scale, with a
+1 m3 minimum scale. Local vertical fluxes that exhaust stored water and runoff are
+reported before transfer acceptance, even when outgoing candidates are zero. The model
+does not silently revise land/floodplain vertical fluxes to satisfy this check.

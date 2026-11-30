@@ -118,14 +118,14 @@ the internal timestep. The balance includes upstream discharge, local
 catchment lateral inflow, outgoing channel discharge, precipitation,
 floodplain infiltration, and open-water evaporation. It also contains a term
 for net accepted exchange through optional explicit lateral connections. The
-older pseudo-two-dimensional path remains disabled. The continuity update is
+explicit implementation replaces the dormant pseudo-two-dimensional path. The continuity update is
 repeated until the model timestep is consumed.
 
 Stage, depth, and flooded area are updated after the volume step. Optional
 [prescribed boundaries](river-boundaries.md), [wind stress](wind-stress.md),
 and [lateral connections](lateral-connections.md) enter the inertial phases
 before continuity. Shared donor acceptance reconciles competing withdrawals
-when these extensions are active; prescribed releases apply no storage cap.
+on every inertial substep; prescribed releases apply no storage cap.
 
 ## Stage-area extrapolation
 

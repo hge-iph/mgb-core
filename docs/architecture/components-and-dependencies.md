@@ -18,7 +18,6 @@ types, constants, and allocation procedures. Their public names end in
 | `common/types/meteorology.f90` | Meteorological options, current forcing, climatology, and previous temperature |
 | `common/types/land.f90` | Soil and vegetation coefficients, soil/canopy and catchment stores, ET memory, scalar process inputs and solutions |
 | `common/types/river.f90` | Prepared routing data, hydraulic state and history, river boundaries and land/river exchanges |
-| `common/types/river_extensions.f90` | General boundary definitions, time series, evaluated conditions, wind coefficients, connection geometry and accepted discharge history |
 | `common/types/diagnostics.f90` | Scientific diagnostics and ordered real32 accumulators |
 
 Soil parameter arrays retain `(subbasin, HRU)` dimensions and real32 values;
@@ -66,7 +65,7 @@ flowchart TD
 | `evapotranspiration_memory` | `land_step` commits the next resistance factor after each ET preparation |
 | `river_state` | Routing updates hydraulic arrays in place; advance records real32 outer-step discharge history |
 | `land_river_exchange` | Land produces component flows and sinks; river coordination manages the lateral-flow history |
-| `river_boundaries` | I/O loads prescribed definitions and series; the coordinator refreshes substep conditions and per-interval volume diagnostics |
+| `river_boundaries` | Read-only prescribed definitions and series; conditions are transient and volumes belong to river diagnostics |
 | `water_diagnostics` and its land, river and ET components | Coordinators and routing accumulate physical diagnostics |
 | `output_buffers` in `output_io` | The runner owns opaque records; output I/O packs and serializes their private fields |
 
@@ -74,7 +73,7 @@ Land, river and shared ET diagnostics retain their real32 accumulation kinds
 and update order. Scientific routines receive those diagnostic owners.
 `output_io` copies completed diagnostics into its private serialization fields.
 
-`advance_land` receives routing flags, substitution masks and flooded-area
+`advance_land` receives routing methods and flooded-area
 arrays as read-only inputs. The river state and parameter objects remain
 outside that interface. `river_step` calls the routing facade's network and
 hydraulic phase operations; the facade owns concrete method selection.
@@ -142,26 +141,31 @@ operations. Muskingum retains its internal reach and network schedule.
 
 `river_parameters%wind` owns the sparse coefficient/direction mapping and
 `river_parameters%connections` owns static connection geometry.
-`river_boundaries%prescribed` owns definitions, series and volume diagnostics;
-`river_boundaries%current` contains evaluated catchment conditions.
-`river_state%connections` owns accepted real64 discharge per connection. The
-legacy catchment-sized `face_q` remains separate for binary restart compatibility.
+`river_types` contains the boundary, series, wind and connection records alongside
+existing river definitions. `river_boundaries%prescribed` owns read-only definitions
+and series. Evaluated catchment conditions are transient step values;
+`river_diagnostics` owns requested, accepted and unmet real64 boundary volumes.
+`river_state%connections` owns accepted real64 discharge per connection. The old
+catchment-sized face-discharge slot exists only as reserved restart serialization.
 
-Discharge boundaries control outgoing connections. External stage supplies a
-downstream momentum condition. Neither changes topology, geometry or storage
-directly. Wind contributes to the main-channel momentum numerator. Additional
-connections propose transfers using their own geometry and accepted history.
+The shared `boundary_conditions.f90` evaluates physical point values and exact
+integrals. Both method adapters consume the same input definitions. MC accepts
+nonnegative discharge; inertial supports signed discharge and external outlet stage.
+Each adapter controls the specified outgoing contribution and preserves independent
+tributaries at confluences. Land calculations advance at prescribed catchments.
 
-Before continuity, `flow_acceptance` jointly limits channel and connection
-withdrawals to each donor's stored water plus local net sources. Competing
-withdrawals receive the same proportional reduction; incoming routed water
-enters storage at the end of the explicit substep. Accepted lateral flows are
-summed with equal and opposite signs at their endpoints. This acceptance runs
-when prescribed boundaries, connections or nonzero wind sources are active.
-The all-disabled path retains core routing, and an all-zero wind source is an
-exact no-op. The retired reservoir-specific cap and geometry edits are removed.
-Future reservoir operating rules require explicit state and accepted transfers
-through this boundary contract.
+The facade schedules named method phases. Inertial owns outer-start wind preparation,
+stage/connection CFL contributions, main and lateral proposals, joint donor acceptance
+and continuity. Every inertial substep uses the same algorithm. Donors provide stored
+water plus local net sources, reverse flows select their actual donor, and incoming
+transfers are credited after the explicit substep. Internal transfers enter the two
+balances with equal and opposite signs. A vertical flux deficit is diagnosed before
+routing; material negative storage aborts. Only scale-derived roundoff is zeroed.
+
+MC owns its left/right segment traces, exact prescribed transfer integrals, component
+water stores and endpoint/reach histories. Its conservative recurrence, admissible
+coefficients and distinct endpoint/mean semantics are documented in
+[Muskingum-Cunge routing](../model/muskingum-cunge-routing.md).
 
 ## I/O and simulation
 
@@ -178,12 +182,11 @@ objects. Scientific routines receive no paths or file-unit state.
 | `configuration_io` | Namelists, run dimensions/options and initial calendar |
 | `static_input_io` | Catchment, calibrated parameter and floodplain inputs |
 | `meteorological_io` | Climatology and forcing stream lifecycle |
-| `reservoir_io` | Existing Muskingum substitution series |
 | `boundary_io`, `wind_io` | Prescribed boundary and sparse wind adapters |
 | `connection_io` | Additional connection geometry and ID-keyed restart companion |
 | `series_io` | Shared strict text and calendar-series parsing |
 | `boundary_output_io` | Requested, accepted and unmet boundary volumes |
-| `hotstart_io` | Existing water-balance/hydraulic payloads and schedule input |
+| `hotstart_io` | Main binary payloads, exact MC-state companion and schedule input |
 | `output_io` | Configured output stream lifecycle and serialization |
 | `log_io`, `file_units` | Log lifecycle and fixed file-unit constants |
 
@@ -201,7 +204,7 @@ independent.
 The architecture checker records explicit facade, method and helper ownership
 in `PROCESS_MODULES`, independently of physical-domain directories. It checks visibility, explicit imports, dependency direction,
 circular imports, module-level mutable storage, and explicit saved state.
-Methods can use private helpers within their own process directory. Scientific
+The policy additionally rejects cross-method imports, concrete-method dependencies from shared river modules, and facade imports of inertial implementation helpers. Methods use helpers inside their own method directory. Scientific
 processes depend on types and common utilities; their interactions pass
 through coordinators. Type modules depend only on other type modules.
 

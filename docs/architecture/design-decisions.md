@@ -30,7 +30,7 @@ timestep selection, discharge advancement and continuity advancement. Concrete
 method procedures remain private to the facade's imports. The river coordinator
 evaluates general boundaries and accepts channel/connection transfers between
 those phases. The land coordinator receives read-only routing flags,
-substitution masks and flooded areas;
+routing methods and flooded areas;
 hydraulic work arrays remain with river routing. The physical outer step
 receives geometry and atmospheric forcing with `intent(in)`.
 
@@ -117,7 +117,7 @@ soil/canopy balances, ET memory isolation, general boundaries, wind projection,
 lateral connections, donor sharing and connection restart continuation. An
 executable integration case exercises the new files and restart companion.
 Paired executable comparisons distinguish default-path changes from existing
-cross-compiler differences. Dormant legacy pseudo-2D behavior and complete
+cross-compiler differences. Complete
 land/ET restart equivalence remain outside this coverage.
 
 ### Performance boundaries

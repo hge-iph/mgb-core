@@ -310,48 +310,50 @@ ordinary tests consume the pinned data.
 
 ## Scientific process contracts
 
-`process_contracts` checks soil balance and bounds for wet, dry, saturated and
-subdaily inputs, interception balance and energy sharing, and independent ET
-resistance memory. `boundary_contracts` checks exact series integration,
-substep means, stage evaluation and disabled behavior. `wind_contracts` checks
-projection, signs and zero stress. `connection_contracts` checks local-inertial
-exchange, donor activation, CFL limits and ID-keyed state serialization.
-Dedicated input tests check malformed records and coverage failures.
+The corrected river suite has 39 CTests. `process_contracts` covers soil, canopy,
+ET energy sharing and resistance memory. Dedicated boundary, wind and connection
+contracts cover strict inputs, exact series integrals, signed projections, activation,
+CFL contributions and ID-keyed connection restart.
 
-`river_coupling_contracts` exercises the coordinator over multiple CFL
-intervals with defined history, lateral flow and prescribed discharge. Its
-storage check verifies removal of the old bankfull cap.
-`river_extensions_contracts` checks proportional sharing among a channel and
-multiple connections, reverse-flow donor selection, exact zero-wind identity,
-closed-domain conservation, connection restart continuation, and combined
-boundary/stage/wind/connection routing. These executables link the same
-scientific objects as `mgb_model`.
+`river_extensions_contracts` checks the single inertial algorithm with no optional
+inputs, low donor storage, zero wind, reversed donors, competing channel/lateral
+withdrawals, no same-substep incoming credit, inactive domains and closed exchange.
+The vertical-deficit rejection test diagnoses exhausted water before routing.
+Negative-outlet and dry-velocity cases retain coverage of issues #19 and #20.
 
-The extension contracts also exercise the former `-2` outlet index with both
-fixed-level and positive-slope boundaries, verifying that it uses the current
-reach geometry. A dry outlet reaches exactly zero flow depth with ordinary
-and prescribed discharge and checks finite zero velocity. These cases cover
-issues #19 and #20 and run with bounds checking and floating-point traps in
-the additional GNU Debug validation.
+`muskingum_boundary_contracts` checks constant, instantaneous and interval-mean
+conditions, a knot inside an MC segment, additive confluences, zero and near-dry flow,
+shortage diagnostics, oversized cold-start requests, split outer intervals and exact
+requested/accepted volumes. Lower/upper admissible K bounds, X=0.5 and pulse/ramp
+inputs retain nonnegative discharge and conservative component budgets. Natural
+storage agrees with `sum(K*(X*Qin+(1-X)*Qout))`; two outer steps with evaporation
+verify the stored loss-adjusted upstream endpoint.
 
-`output_independence_contracts` advances two identical cases with two active
-HRUs over three outer steps and multiple hydraulic substeps. One case packs
-records twice per step. Finite physical trajectories, ET memory and diagnostic
-accumulation remain identical to the case that performs no output packing.
+Actual MC checkpoint write/read continuation preserves real64 component stores and
+reach history for a zero-release donor and a natural receiving reach. Separate failure
+cases cover missing companions, topology/reach/timestep mismatch, nonfinite fields,
+list-directed slash/repetition/null shortcuts and trailing numeric fields.
 
-`river_extensions_runtime` stages a short Magdalena run with all extensions,
-shared sparse direction data and prescribed boundaries. It checks finite
-binary outputs, requested boundary volumes, companion generation, successful
-restart, missing-companion failure and rejection of extra series columns.
-Routing-only continuation checks preserve new connection history. The full
-model restart test verifies lifecycle wiring; existing main payload omissions
-of ET memory and previous outer discharge still preclude a claim of complete
-land/ET uninterrupted/restarted equivalence.
+`output_independence_contracts` advances two HRUs with a prescribed boundary and
+checks identical physical/ET trajectories with repeated output packing. Prescribed
+catchments continue land calculations. `river_extensions_runtime` exercises the actual
+executable's combined inertial inputs and restart lifecycle, then MC zero release and
+its required exact-state companion. Its MC runoff comparison verifies that a prescribed
+outgoing connection leaves land calculations active.
 
 ```bash
-ctest --test-dir build/ifx --output-on-failure -R "contracts|river_extensions_runtime"
+ctest --test-dir build/gfortran --output-on-failure
+ctest --test-dir build/ifx --output-on-failure
+ctest --test-dir build/gfortran-issues --output-on-failure
 ```
 
-The Magdalena reference cases keep extensions and hotstarts disabled.
-Paired same-compiler runs compare every produced binary stream against the
-original modular refactor to verify default compatibility.
+GNU Release, Intel Release and GNU Debug with bounds checking and invalid/zero/overflow
+traps complete both Magdalena simulations. The inertial regression passes. The corrected
+MC discharge comparison against the pinned old numerical reference fails intentionally:
+maximum absolute change is 56.685546875 m3/s and p99 is 16.053603515625 m3/s; 146444 values
+exceed the unchanged strict absolute-or-relative tolerance. Runoff and terrestrial total
+water storage remain exact. Reference data and tolerances remain unchanged; a replacement
+reference requires explicit scientific review. There is no selectable old solver path.
+
+Full land/ET interrupted-run equivalence remains outside these routing checks because
+existing main restart omissions include ET memory and previous outer discharge.

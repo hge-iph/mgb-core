@@ -10,21 +10,23 @@ src/
   common/
     date_time.f90
   common/types/
-    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, river.f90, river_extensions.f90
+    configuration.f90, diagnostics.f90, geometry.f90, land.f90, meteorology.f90, river.f90
   hydrology/canopy/
     interception.f90, storage_capacity.f90
   hydrology/catchment/
     linear_stores.f90, runoff_routing.f90
   hydrology/river/
-    channel_routing.f90, local_inertial.f90, muskingum_cunge.f90
-    prescribed_boundary.f90, wind_stress.f90, lateral_connections.f90, flow_acceptance.f90, series.f90
+    channel_routing.f90, boundary_conditions.f90, series.f90
+    muskingum_cunge/routing.f90
+    inertial/routing.f90, inertial/wind_stress.f90
+    inertial/lateral_connections.f90, inertial/flow_acceptance.f90
   hydrology/soil/
     single_layer.f90, water_balance.f90
   hydrology/surface_energy/
     evapotranspiration.f90, penman_monteith.f90, radiation.f90, surface_radiation_balance.f90
   io/
     configuration_io.f90, file_units.f90, hotstart_io.f90, log_io.f90, meteorological_io.f90, output_io.f90
-    reservoir_io.f90, static_input_io.f90, boundary_io.f90, boundary_output_io.f90, wind_io.f90, connection_io.f90, series_io.f90
+    static_input_io.f90, boundary_io.f90, boundary_output_io.f90, wind_io.f90, connection_io.f90, series_io.f90
   simulation/
     initialization.f90, main.f90, runner.f90
   simulation/steps/

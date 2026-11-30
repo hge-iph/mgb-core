@@ -7,7 +7,6 @@ and GNU compilers retain the established physical record layouts.
 
 Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `static_input_io` owns static parameter, catchment, and floodplain inputs,
-`reservoir_io` retains Muskingum substitution-flow input,
 `boundary_io`, `wind_io`, and `connection_io` own the optional river extensions,
 `meteorological_io` owns climatology and forcing streams,
 `hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
@@ -39,13 +38,10 @@ groups.
 | model_timestep | Meteorological timestep in seconds |
 | et_method | ET method; optional, default 1 for MGB Penman–Monteith |
 | soil_method | Soil method; optional, default 1 for the combined MGB soil balance |
-| reservoir_method | Retired selector; only its compatibility default 1 is accepted |
 | hotstart_read_mode, hotstart_write_mode | Hotstart mode flags |
 | first_subbasin, last_subbasin | Inclusive simulated subbasin bounds |
 | catchment_count, hru_count, subbasin_count | Entity counts |
 | climate_region_count | Number of climate regions |
-| reservoir_substitution_enabled | Retired switch; only 0 is accepted |
-| reservoir_count | Retired count; only 0 is accepted |
 | initial_soil_water_fraction | Initial soil storage / WM; default 0.15, finite [0,1]. Hotstart soil storage takes precedence. |
 | unrestricted_et_soil_water_fraction | Soil storage / WM for unrestricted ET; default 0.80, finite (0.1,1]. The wilting threshold remains 0.1 WM. |
 | subsurface_drainage_timescale | Minimum subsurface drainage timescale in days; default 10.0, finite and positive. The daily rate is limited by current soil storage / timescale before timestep conversion. |
@@ -77,10 +73,11 @@ groups.
 | wind_stress_enabled | 0 default, 1 enables directional wind momentum |
 | lateral_connections_enabled | 0 default, 1 enables additional open or overbank connections |
 
-Each new switch accepts only 0 or 1 and requires `routing_mode=1` when enabled.
-Disabled features require no additional files. Existing configurations may
-retain the three retired `/model/` keys at their compatibility defaults;
-active reservoir substitution is migrated to `boundaries.txt`.
+Each switch accepts 0 or 1. Wind and additional connections require `routing_mode=1`;
+boundaries support both routing methods. Disabled inputs require no files.
+The retired `/model/` keys `reservoir_method`, `reservoir_substitution_enabled` and
+`reservoir_count` produce a migration error even at their old disabled values.
+Remove those keys and migrate outgoing releases to `boundaries.txt`.
 
 ### output
 
@@ -111,7 +108,6 @@ write_flooded_area are the complete output key set.
 | boundaries.txt | General outgoing discharge and external downstream stage definitions; layout below. |
 | wind_parameters.txt | Sparse catchment wind coefficients and direction references; layout below. |
 | floodplain_connections.txt | Explicit additional connection geometry; layout below. |
-| substitution_flows.txt | Existing Muskingum substitution input: fixed header labels, then year, month, day and one flow per substitution. |
 | observed_discharge.dat | Observed discharge fixture used by regression and performance tooling; the Fortran model reader does not open it. |
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
 
@@ -149,7 +145,7 @@ All boundary and wind-direction series contain exactly five columns:
 
 Dates must be valid, hours range from 0 to 23, and timestamps increase strictly.
 There are no minute or validity columns. Missing-data preparation occurs
-externally; finite negative discharge and zero remain physical values.
+externally. Inertial discharge may be negative; MC discharge must be nonnegative. Zero is valid for both.
 Every referenced series has at least two samples, starts at or before
 simulation start, and closes coverage through
 `timestep_count * model_timestep` seconds after that start. The core advances
@@ -170,15 +166,14 @@ outlet_level 120 stage instantaneous outlet_level
 | Field | Meaning |
 | --- | --- |
 | boundary_id | Unique diagnostic identifier |
-| catchment | Active inertial catchment whose outgoing connection is controlled |
+| catchment | Active catchment whose outgoing connection is controlled |
 | condition | `discharge` in m3/s or `stage` in metres |
 | mode | `constant`, `instantaneous`, or discharge-only `interval_mean` |
 | value_or_series | Numeric constant or ID of `boundary_series/<id>.txt` |
 
 Only one condition can target an outgoing connection. Internal discharge
 requires an active downstream catchment. Positive discharge follows the
-network; negative discharge reverses the transfer. At an outlet a negative
-value supplies external inflow. Stage applies only to external outlets and
+network. Inertial negative discharge reverses the transfer and supplies external inflow at an outlet. MC rejects negative discharge and stage during initialization. Stage applies only to external outlets and
 uses the geometry elevation datum; it supplies the downstream level to
 momentum without resetting the catchment's own stage or storage.
 
@@ -251,8 +246,7 @@ spill_a 42 51 overbank 120.0 500.0 0.060 103.0
 Positive discharge follows `from` to `to`. The donor must be above the sill;
 `overbank` also requires donor depth above bankfull. Enabled connections require
 at least one record. Their number can exceed the catchment count. This table
-belongs to the new connection implementation; the old dormant pseudo-2D
-switch retains its existing disabled configuration. See the
+belongs to the explicit connection implementation; the dormant pseudo-2D solver and switch have been removed. See the
 [connection formulation](../model/lateral-connections.md).
 
 ### Binary forcing inputs
@@ -289,7 +283,7 @@ other water-balance values. The inertial file stores nine successive
 double-precision arrays, each containing `catchment_count` values in catchment
 index order. The field order is inertial discharge, water depth, water-surface
 elevation, previous volume, current volume, flooded area, stage table index,
-face discharge, and neighbor discharge.
+reserved zero face-discharge slot, and neighbor discharge.
 
 `hotstart_schedule.txt` is loaded for write mode 2; the current writer does
 not consult that schedule. Modes 2 and 3 call the writer at each timestep
@@ -312,8 +306,19 @@ This companion stores the authoritative accepted real64 discharge per
 connection. Restart requires an exact match to the configured ID set; record
 order may differ. Missing companions, missing or unknown IDs, duplicates and
 nonfinite discharges stop initialization. New runs start these flows at zero.
-The original binary payload remains unchanged and its catchment-sized face
-field remains separate from the new connection history.
+The main binary layout retains its catchment-sized face slot as serialization-only zeros. Additional connections have one authoritative accepted history in the ID-keyed companion.
+
+MC checkpoints also require `hotstart/muskingum_state_DATE.txt`. The first line is
+`MGB_MC_STATE_V1`; the second is the catchment count. Four records follow for each
+catchment in order: catchment/downstream/reach-count/method; seven routing and geometry
+configuration values; three component water stores plus current incoming/outgoing/local
+Q; and the complete `reach_count+1` discharge profile. Numeric records have exact field
+counts, finite values and 17-digit real64 serialization. Configuration values are
+Muskingum timestep, wave celerity, reference Q, river length, width, slope and roughness.
+The reader verifies ordering, topology, method, reach count and configuration. Missing,
+malformed, nonfinite or incompatible companions stop initialization. These exact stores
+and histories replace the rounded MC values in the unchanged main binary payload.
+Land/ET restart equivalence remains a separate issue.
 
 ## Output files
 

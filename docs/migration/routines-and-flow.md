@@ -14,37 +14,37 @@ private helper or a procedure-local section.
 | `CELULA` | *Routines:*<br>`advance_land`<br><br>*Modules:*<br>`simulation/steps/land_step.f90` | HRU water balance and catchment aggregation<br><br>Consolidated |
 | `CondInic` | *Routines:*<br>`initialize_catchment`<br><br>*Modules:*<br>`simulation/steps/land_step.f90` | Initialize soil and terrestrial storages<br><br>Renamed and consolidated |
 | `EVAPO` | *Routines:*<br>`prepare_evapotranspiration`<br>`compute_net_radiation`<br><br>*Modules:*<br>`hydrology/surface_energy/evapotranspiration.f90`<br>`hydrology/surface_energy/surface_radiation_balance.f90`<br>`hydrology/canopy/storage_capacity.f90` | Energy balance and evapotranspiration<br><br>Separated ET and radiation processes |
-| `FINT` | *Routines:*<br>`linear_interpolate`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Linear interpolation<br><br>Renamed |
-| `flood_continuity` | *Routines:*<br>`update_inertial_continuity`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Update inertial water continuity<br><br>Renamed |
-| `flood_discharge` | *Routines:*<br>`calculate_inertial_discharge`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Calculate inertial discharge<br><br>Renamed |
+| `FINT` | *Routines:*<br>`linear_interpolate`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Linear interpolation<br><br>Renamed |
+| `flood_continuity` | *Routines:*<br>`update_inertial_continuity`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Update inertial water continuity<br><br>Renamed |
+| `flood_discharge` | *Routines:*<br>`calculate_inertial_discharge`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Calculate inertial discharge<br><br>Renamed |
 | `flood_inercial` | *Routines:*<br>`advance_river_system`<br><br>*Modules:*<br>`simulation/steps/river_step.f90` | Coordinate a local-inertial routing step<br><br>Renamed and consolidated |
-| `flood_ini` | *Routines:*<br>`initialize_inertial_routing`<br>`prepare_inertial_routing`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Initialize inertial state and prepare routing inputs<br><br>Split by lifecycle phase |
+| `flood_ini` | *Routines:*<br>`initialize_inertial_routing`<br>`prepare_inertial_routing`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Initialize inertial state and prepare routing inputs<br><br>Split by lifecycle phase |
 | `flood_readFP` | *Routines:*<br>`read_floodplain_binary_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read binary floodplain tables<br><br>Renamed and moved |
 | `flood_READHOT` | *Routines:*<br>`read_hotstart`<br><br>*Modules:*<br>`io/hotstart_io.f90` | Restore model state<br><br>Renamed and moved |
-| `flood_TAB` | *Routines:*<br>`build_floodplain_tables`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Build stage, area, and volume lookup tables<br><br>Renamed |
-| `flood_timestep` | *Routines:*<br>`calculate_inertial_timestep`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Select inertial substeps<br><br>Renamed |
-| `flood_TOPO` | *Routines:*<br>`build_flood_topology`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Build upstream connectivity<br><br>Renamed |
+| `flood_TAB` | *Routines:*<br>`build_floodplain_tables`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Build stage, area, and volume lookup tables<br><br>Renamed |
+| `flood_timestep` | *Routines:*<br>`calculate_inertial_timestep`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Select inertial substeps<br><br>Renamed |
+| `flood_TOPO` | *Routines:*<br>`build_flood_topology`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Build upstream connectivity<br><br>Renamed |
 | `flood_WRITEHOT` | *Routines:*<br>`write_hotstart`<br><br>*Modules:*<br>`io/hotstart_io.f90` | Serialize model state<br><br>Renamed and moved |
 | `LE_RESERV` | Removed; `read_boundary_data` in `io/boundary_io.f90` loads the replacement contract | Reservoir-specific geometry and release initialization retired |
 | `LECELL` | *Routines:*<br>`read_catchment_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read catchment network and HRU fractions<br><br>Renamed and moved |
 | `LEFLOODPLN` | *Routines:*<br>`read_floodplain_text_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read text floodplain geometry and face connections<br><br>Renamed and moved |
-| `LESUBST` | *Routines:*<br>`read_substitution_flows`<br><br>*Modules:*<br>`io/reservoir_io.f90` | Read substituted discharge series<br><br>Renamed and moved |
+| `LESUBST` | `io/boundary_io.f90` | Retired substitution input is replaced by shared boundary definitions and series |
 | `LEUSO` | *Routines:*<br>`read_calibrated_parameters`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read soil and routing parameters<br><br>Renamed and moved |
 | `LEVAR` | *Routines:*<br>`read_fixed_parameters`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read vegetation parameters and climate-region assignments<br><br>Renamed and moved |
 | `MET_INPUT_FILES` | *Routines:*<br>`open_meteorological_inputs`<br>`close_meteorological_inputs`<br>`manage_meteorological_input_files`<br><br>*Modules:*<br>`io/meteorological_io.f90` | Manage meteorological file streams<br><br>Split into focused procedures |
 | `MODELO` | *Routines:*<br>`run_timestep_loop`<br><br>*Modules:*<br>`simulation/runner.f90` | Execute timestep operations<br><br>Renamed and reorganized |
-| `MUSK` | *Routines:*<br>`route_muskingum_cunge`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge.f90` | Route discharge through one reach<br><br>Renamed |
-| `PARCEL` | *Routines:*<br>`calculate_catchment_time_of_concentration`<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/catchment/linear_stores.f90`<br>`hydrology/river/muskingum_cunge.f90` | Prepare catchment and routing parameters<br><br>Split by responsibility |
-| `PARCUNGE` | *Routines:*<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge.f90` | Prepare Muskingum-Cunge coefficients<br><br>Renamed |
+| `MUSK` | *Routines:*<br>`route_muskingum_cunge`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge/routing.f90` | Route discharge through one reach<br><br>Renamed |
+| `PARCEL` | *Routines:*<br>`calculate_catchment_time_of_concentration`<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/catchment/linear_stores.f90`<br>`hydrology/river/muskingum_cunge/routing.f90` | Prepare catchment and routing parameters<br><br>Split by responsibility |
+| `PARCUNGE` | *Routines:*<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge/routing.f90` | Prepare Muskingum-Cunge coefficients<br><br>Renamed |
 | `RADIACAO` | *Routines:*<br>`compute_net_radiation`<br><br>*Modules:*<br>`hydrology/surface_energy/surface_radiation_balance.f90` | Calculate net radiation<br><br>Pure radiation calculation |
 | `READ_CLIM_AVG` | *Routines:*<br>`read_climatology`<br><br>*Modules:*<br>`io/meteorological_io.f90` | Read monthly climatology records<br><br>Renamed and moved |
 | `READ_INFOMGB` | *Routines:*<br>`read_model_configuration`<br><br>*Modules:*<br>`io/configuration_io.f90` | Read simulation namelists<br><br>Renamed and moved |
 | `READ_MET` | *Routines:*<br>`read_meteorological_forcing`<br><br>*Modules:*<br>`io/meteorological_io.f90` | Read a timestep of forcing<br><br>Renamed and moved |
-| `REDE` | *Routines:*<br>`route_muskingum_cunge_network`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge.f90` | Route the catchment network<br><br>Renamed and consolidated |
+| `REDE` | *Routines:*<br>`route_muskingum_cunge_network`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge/routing.f90` | Route the catchment network<br><br>Renamed and consolidated |
 | `SEMENTE` | Removed | The seed helper had no application caller. |
 | `SIMULA` | *Routines:*<br>`prepare_simulation`<br>`run_simulation`<br><br>*Modules:*<br>`simulation/initialization.f90` and `simulation/runner.f90` | Prepare and run the simulation<br><br>Split by lifecycle phase |
 | `SOLO` | *Routines:*<br>`solve_soil`<br><br>*Modules:*<br>`hydrology/soil/water_balance.f90`<br>`hydrology/soil/single_layer.f90` | Update soil storage and fluxes<br><br>Combined MGB soil method |
-| `STAGEAREA` | *Routines:*<br>`interpolate_stage_area`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Interpolate a stage-area relation<br><br>Renamed and moved |
+| `STAGEAREA` | *Routines:*<br>`interpolate_stage_area`<br><br>*Modules:*<br>`hydrology/river/inertial/routing.f90` | Interpolate a stage-area relation<br><br>Renamed and moved |
 | `TEMPO` | *Routines:*<br>`system_clock` elapsed-time reporting<br><br>*Modules:*<br>`simulation/main.f90` | Report elapsed runtime<br><br>Replaced; old start/stop actions have no separate entry point |
 | `date_string` | *Routines:*<br>`format_date_string`<br><br>*Modules:*<br>`io/hotstart_io.f90` | Format a model date<br><br>Renamed |
 | `date_parser` | *Routines:*<br>`parse_date_string`<br><br>*Modules:*<br>`io/configuration_io.f90` | Parse a model date<br><br>Renamed |

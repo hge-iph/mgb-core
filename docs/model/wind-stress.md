@@ -30,12 +30,12 @@ $$
 The solver applies its existing friction denominator and Froude limiter to
 this numerator. A prescribed discharge boundary sets the outgoing discharge
 at its catchment after the momentum calculation. Available donor water limits
-accepted transfers when wind stress is active.
+accepted transfers on every substep, including zero wind.
 
 $C$ is entered as its actual dimensionless value: `2e-5` represents
 $2\times10^{-5}$. A zero coefficient contributes exactly zero momentum and
 requires no direction series. An entirely zero-coefficient wind configuration
-preserves the existing routing calculation exactly.
+preserves the same always-on donor-acceptance result as disabled wind.
 
 ## Forcing and timing
 

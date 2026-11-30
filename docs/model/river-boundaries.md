@@ -1,11 +1,11 @@
 # Prescribed river boundaries
 
-Prescribed boundaries control an outgoing river connection in local-inertial
-routing. The `boundaries_enabled=1` routing option enables them and requires
-`routing_mode=1`. The default is disabled. Each target belongs to an active
-inertial catchment, and each outgoing connection accepts one boundary
-condition. Input layouts, configuration keys, and output records are defined
-in the [I/O reference](../architecture/io-reference.md).
+Prescribed boundaries control one outgoing river connection in either routing
+method. `boundaries_enabled=1` enables their shared input format. Each target
+belongs to the active domain and accepts one condition. Inertial supports signed
+discharge and external stage; MC supports nonnegative discharge. Initialization
+rejects MC stage and negative-discharge definitions or series. Input layouts and
+output records are defined in the [I/O reference](../architecture/io-reference.md).
 
 ## Discharge and external stage
 
@@ -14,7 +14,7 @@ outgoing connection, in cubic metres per second. Positive flow follows the
 network downstream. Negative flow reverses that transfer; at an external
 outlet it represents inflow from outside the modeled domain. Zero is a valid
 prescribed discharge. An internal connection requires both catchments to
-belong to the active inertial domain.
+belong to the same active routing method.
 
 A stage boundary supplies the external downstream water-surface elevation,
 in metres in the river geometry's elevation datum. It applies only at an
@@ -51,7 +51,7 @@ Each referenced series has its own file under `input/boundary_series/`.
 Every data record contains exactly five columns: `year month day hour value`.
 Timestamps use whole hours, increase strictly, and carry finite values.
 Minute columns, validity columns, and missing-value sentinels are unsupported.
-Zero and negative discharge values retain their physical meanings.
+Zero is valid in both methods. Negative discharge retains its reverse-flow meaning in inertial routing.
 
 Coverage begins at or before simulation start and includes a closing sample
 through all intervals actually advanced: `timestep_count * model_timestep`
@@ -84,3 +84,25 @@ over the substeps, so flow reversals do not cancel shortages. For stage
 boundaries, requested volume denotes the hydraulic candidate before donor
 limiting; accepted volume denotes the resulting transfer. The diagnostic
 record layouts are listed in the [I/O reference](../architecture/io-reference.md).
+
+## Muskingum-Cunge transfer contract
+
+MC integrates requested discharge exactly over each routing segment, including knots
+inside the segment. A prescribed contribution enters both downstream segment traces as
+its accepted volume divided by segment duration. Independent tributaries remain additive.
+The receiving recurrence uses these traces to preserve assigned inflow volume at jumps.
+
+MC component routing stores own donor water. Each segment adds its assigned upstream and
+local component volumes after actual bounded upstream evaporation, accepts at most the
+available stock, and debits the accepted transfer proportionally. Requested, accepted and
+unmet diagnostics use these volumes. A zero release retains water in the donor store.
+Cold start uses the natural network state; a large request does not create initial water.
+
+Reported outgoing Q and the outgoing-face endpoint history use the prescribed point
+sample at segment end multiplied by the segment acceptance fraction. They describe an
+endpoint and can differ from the accepted segment mean. For a zero-volume segment the
+fraction is one; a knot at its endpoint can change the point sample without transferring
+water in the preceding interval. Interior reach history advances through the natural
+recurrence, with the controlled last-face endpoint replaced once. Component stores are
+debited only by accepted volume; interior discharge/routing history has no second water debit.
+The [MC formulation](muskingum-cunge-routing.md) defines storage and restart handling.
