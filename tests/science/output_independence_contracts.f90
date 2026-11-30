@@ -25,17 +25,12 @@ program output_independence_contracts
         & river_boundaries, &
         & land_river_exchange, &
         & river_state
-    use reservoir_types, only: &
-        & reservoir_data
     use diagnostics_types, only: &
         & water_diagnostics
     use initialization, only: &
         & allocate_domains
     use land_step, only: &
         & initialize_catchment
-    use reservoir_operation, only: &
-        & initialize_reservoir_mapping, &
-        & prepare_reservoir_coupling
     use advance, only: &
         & advance_one_step
     use output_io, only: &
@@ -62,7 +57,6 @@ program output_independence_contracts
         type(river_boundaries) :: boundaries
         type(land_river_exchange) :: exchange
         type(river_state) :: hydraulics
-        type(reservoir_data) :: reservoirs
         type(water_diagnostics) :: diagnostics
         type(evapotranspiration_memory) :: memory
     end type simulation_case
@@ -201,7 +195,6 @@ contains
             & model%boundaries, &
             & model%exchange, &
             & model%hydraulics, &
-            & model%reservoirs, &
             & model%diagnostics, &
             & model%options)
         model%basin%catchment_subbasin = 1
@@ -273,14 +266,8 @@ contains
         model%hydraulics%current_flooded_area = 0.01_real64
         model%hydraulics%stage_table_index = 1
         model%boundaries%substitution_enabled = 0
-        call initialize_reservoir_mapping( &
-            & model%reservoirs)
-        call prepare_reservoir_coupling( &
-            & model%reservoirs, &
-            & model%basin%catchment_subbasin, &
-            & 1, &
-            & 1, &
-            & model%boundaries%reservoirs)
+
+
     end subroutine prepare_case
 
     subroutine advance_case( &
@@ -306,7 +293,6 @@ contains
             & model%boundaries, &
             & model%exchange, &
             & model%hydraulics, &
-            & model%reservoirs, &
             & model%diagnostics, &
             & model%memory, &
             & i_step)

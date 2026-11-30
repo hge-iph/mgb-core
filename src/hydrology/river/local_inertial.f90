@@ -302,8 +302,9 @@ contains
         & routing_settings, &
         & river_coefficients, &
         & hydraulics, &
-        & reservoirs, &
-        & dt_route)
+        & conditions, &
+        & dt_route, &
+        & wind_source)
 
         use omp_lib
 
@@ -317,8 +318,8 @@ contains
             & routing_options, &
             & river_parameters, &
             & river_state
-        use river_types, only: &
-            & reservoir_boundary
+        use river_extension_types, only: &
+            & river_boundary_conditions
 
         implicit none
 
@@ -328,9 +329,10 @@ contains
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(in) :: river_coefficients
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
+        type(river_boundary_conditions), intent(in) :: conditions
 
         real(real64), intent(in) :: dt_route
+        real(real64), intent(in), optional :: wind_source(:)
 
         ! z_up          upstream bed elevation [m]
         ! z_down        downstream bed elevation [m]
@@ -395,8 +397,8 @@ contains
             & face_up => channels%face_catchment_1, &
             & face_down => channels%face_catchment_2, &
             & dx_face => channels%face_distance, &    ! face distance [m]
-            & use_release => reservoirs%release_active, &
-            & q_release => reservoirs%requested_release)    ! requested release [m3/s]
+            & use_prescribed_q => conditions%discharge_active, &
+            & q_prescribed => conditions%discharge)    ! requested release [m3/s]
 
             b_face = b_overland
             n_face = n_overland
@@ -418,20 +420,11 @@ contains
 
                 ! Bottom level and water level of downstream i_catch catchment:
                 i_down = route_downstream(i_catch)
-                ! SIN_RESERV
 
-                ! Negative indices mark a basin outlet (-1) or reservoir dam (-2).
+                ! Negative downstream indices identify external outlets.
                 if (i_down < 0) then
-                    ! SIN_RESERV
 
-                    ! Reservoir-dam boundaries use a fixed 0.1 m/km fall.
-                    if (i_down == -2) then
-                        ! SIN_RESERV
-                        z_down = z_up - 0.0001*real(l_chan(i_catch)*1000., real64)
-                        ! SIN_RESERV (0.1 m/km)
-                        y_down = y_up - 0.0001*real(l_chan(i_catch)*1000., real64)
-                        ! SIN_RESERV (0.1 m/km)
-                    elseif (s_outlet <= 0.000000000001) then
+                    if (s_outlet <= 0.000000000001) then
                         ! If slope = 0.00, water is reaching Oceans/Endorreic Lakes -> Fixed level
                         ! condition !
                         z_down = z_up
@@ -448,11 +441,13 @@ contains
                     y_down = h_river(i_down) + z_down
                 end if
 
+                if (conditions%stage_active(i_catch)) y_down = conditions%stage(i_catch)
+
                 ! Calculates the h_flow variable:
                 h_flow = max(y_down, y_up) - max(z_down, z_up)
                 h_flow = max(h_flow, 0.0)
 
-                if (i_down /= -1) then
+                if (i_down > 0) then
                     dx = real(l_chan(i_catch)*1000., real64) + real(l_chan(i_down)*1000., real64)
                     dx = dx/2.
                     !River width
@@ -478,6 +473,9 @@ contains
                 ! Calculates flow from Inertial equation (m2/s) for each i_catch:
                 if (h_flow > 0.0) then
                     q_numerator = q_width_prev - gravity*dt_route*h_flow*s_flow
+                    if (present(wind_source)) then
+                        if (wind_source(i_catch) /= 0) q_numerator = q_numerator + dt_route*wind_source(i_catch)
+                    end if
                     q_denominator = 1.+gravity*dt_route*h_flow*n_flow*n_flow*abs(q_width_prev)/(h_flow**(10.0/3.0))
                     q = q_numerator/q_denominator
                     q = q*b_flow
@@ -497,14 +495,18 @@ contains
                     q = 0.0
                 end if
 
-                if (use_release(i_catch)) q = q_release(i_catch)
+                if (use_prescribed_q(i_catch)) q = q_prescribed(i_catch)
 
                 ! Updates variable flow inertial:
                 q_river(i_catch) = q
                 ! in m3/s
                 q_out(i_catch) = q_river(i_catch)
                 ! in m3/s
-                u_river(i_catch) = real(q/(b_flow*h_flow), real32)
+                if (h_flow > 0) then
+                    u_river(i_catch) = real(q/(b_flow*h_flow), real32)
+                else
+                    u_river(i_catch) = 0
+                end if
                 !Flow velocity
             end do
             !$omp end do
@@ -589,7 +591,6 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics, &
-        & reservoirs, &
         & diagnostics, &
         & dt_route, &
         & dt_elapsed, &
@@ -607,8 +608,6 @@ contains
             & river_parameters, &
             & land_river_exchange, &
             & river_state
-        use river_types, only: &
-            & reservoir_boundary
         use diagnostics_types, only: &
             & water_diagnostics
 
@@ -621,7 +620,6 @@ contains
         type(river_parameters), intent(in) :: river_coefficients
         type(land_river_exchange), intent(in) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
         type(water_diagnostics), intent(inout) :: diagnostics
 
         real(real64), intent(in) :: dt_route
@@ -676,8 +674,6 @@ contains
             & v_table => river_coefficients%volume_table, &    ! volume table [m3]
             & z_table => river_coefficients%stage_table, &     ! stage table [m]
             & a_table => river_coefficients%area_table, &      ! area table [km2]
-            & use_v_limit => reservoirs%storage_limit_active, &
-            & v_max => reservoirs%maximum_storage, &
             & n_flood => channels%floodplain_point_count)    ! floodplain point count [1]
 
             w_river_mean = 0.0
@@ -719,9 +715,6 @@ contains
                 v = max(v, 0.0)
                 v_river(i_catch) = v
 
-                if (use_v_limit(i_catch)) then
-                    v_river(i_catch) = min(v_river(i_catch), v_max(i_catch))
-                end if
 
                 !!Added to include evaporation of open waters from floodplain dynamics
                 d_et_output = ((d_et*dt_route*a_flood*1000000.0/(dt_model*1000.))/(a_catch*1000))

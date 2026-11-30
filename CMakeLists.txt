@@ -37,7 +37,6 @@ set(MGB_TYPE_SOURCES
     src/common/types/geometry.f90
     src/common/types/land.f90
     src/common/types/meteorology.f90
-    src/common/types/reservoir.f90
     src/common/types/river_extensions.f90
     src/common/types/river.f90
 )
@@ -53,6 +52,7 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/soil/water_balance.f90
     src/hydrology/soil/single_layer.f90
     src/hydrology/catchment/linear_stores.f90
+    src/hydrology/river/flow_acceptance.f90
     src/hydrology/river/series.f90
     src/hydrology/river/prescribed_boundary.f90
     src/hydrology/river/channel_routing.f90
@@ -60,11 +60,10 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/river/local_inertial.f90
     src/hydrology/river/wind_stress.f90
     src/hydrology/river/lateral_connections.f90
-    src/hydrology/reservoir/operation.f90
-    src/hydrology/reservoir/prescribed_release.f90
 )
 
 set(MGB_IO_SOURCES
+    src/io/boundary_output_io.f90
     src/io/series_io.f90
     src/io/boundary_io.f90
     src/io/wind_io.f90
@@ -124,11 +123,6 @@ if(BUILD_TESTING)
     target_link_libraries(process_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(process_contracts)
     add_test(NAME process_contracts COMMAND process_contracts)
-
-    add_executable(reservoir_contracts tests/science/reservoir_contracts.f90)
-    target_link_libraries(reservoir_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(reservoir_contracts)
-    add_test(NAME reservoir_contracts COMMAND reservoir_contracts)
 
     add_executable(boundary_contracts tests/science/boundary_contracts.f90)
     target_link_libraries(boundary_contracts PRIVATE mgb_core)

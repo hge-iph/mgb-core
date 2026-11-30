@@ -13,7 +13,6 @@ module river_types
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
-    public :: reservoir_boundary
     public :: routing_options
     public :: river_parameters
     public :: river_boundaries
@@ -56,17 +55,9 @@ module river_types
         integer(int32), allocatable :: routing_downstream_catchment(:)
     end type river_parameters
 
-    type :: reservoir_boundary
-        logical, allocatable :: release_active(:)
-        real(real64), allocatable :: requested_release(:)  ! m3/s at this substep boundary
-        logical, allocatable :: storage_limit_active(:)
-        real(real64), allocatable :: maximum_storage(:)    ! m3, current prescribed method
-    end type reservoir_boundary
-
     type :: river_boundaries
         type(boundary_data) :: prescribed
         type(river_boundary_conditions) :: current
-        type(reservoir_boundary) :: reservoirs
         integer(int32) :: substitution_count = 0
         integer(int32), allocatable :: substitution_enabled(:)
         integer(int32), allocatable :: substitution_catchment(:)
@@ -160,12 +151,6 @@ contains
         call allocate_boundary_conditions( &
             & data%current, &
             & catchment_count)
-        allocate (data%reservoirs%release_active(catchment_count))
-        allocate (data%reservoirs%requested_release(catchment_count))
-        allocate (data%reservoirs%storage_limit_active(catchment_count))
-        allocate (data%reservoirs%maximum_storage(catchment_count))
-        data%reservoirs%release_active = .false.
-        data%reservoirs%storage_limit_active = .false.
         allocate (data%substituted_q(substitution_count, timestep_count))
         allocate (data%substitution_catchment(max_subbasin_count))
         allocate (data%substitution_enabled(catchment_count))

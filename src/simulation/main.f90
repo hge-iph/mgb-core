@@ -52,9 +52,6 @@ program mgb_model
         & allocate_river_boundaries, &
         & allocate_land_river_exchange, &
         & allocate_river_state
-    use reservoir_types, only: &
-        & reservoir_data, &
-        & allocate_reservoir_data
     use diagnostics_types, only: &
         & water_diagnostics
     use file_units, only: &
@@ -79,7 +76,6 @@ program mgb_model
     type(river_boundaries) :: boundaries
     type(land_river_exchange) :: exchange
     type(river_state) :: hydraulics
-    type(reservoir_data) :: reservoir_inputs
     type(water_diagnostics) :: diagnostics
     type(evapotranspiration_memory) :: et_memory
 
@@ -123,8 +119,7 @@ program mgb_model
         & io, &
         & basin, &
         & weather_options, &
-        & routing_settings, &
-        & reservoir_inputs)
+        & routing_settings)
 
     write (*, *) 'Allocating variables...'
     write (io_unit_log, *) 'Allocating variables...'
@@ -144,11 +139,11 @@ program mgb_model
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & routing_settings)
     call prepare_simulation( &
         & settings, &
+        & clock, &
         & io, &
         & basin, &
         & channels, &
@@ -159,7 +154,8 @@ program mgb_model
         & catchment_coefficients, &
         & routing_settings, &
         & river_coefficients, &
-        & boundaries)
+        & boundaries, &
+        & hydraulics)
 
     !  Ask for verification
     !  Informs the model general setup
@@ -178,7 +174,6 @@ program mgb_model
     write (io_unit_log, *) ''
     write (io_unit_log, *), 'monthly_radiation_option (0=sun.hours; 1=sun.perc; 2=radiation):'
     write (io_unit_log, '(A30,I8)') 'monthly_radiation_option:', weather_options%monthly_radiation_option
-    write (io_unit_log, '(A40,I8)') 'reservoir_substitution_enabled (0=no; 1=yes):', reservoir_inputs%reservoir_substitution_enabled
     write (io_unit_log, '(A40,I8)') 'routing_mode (0=Muskingum; 1=inertial):', routing_settings%routing_mode
     write (io_unit_log, '(A40,I8)') 'thread_count:', routing_settings%thread_count
     write (io_unit_log, '(A40,I8)') 'Pseudo 2D routing Flag (0=no; 1=yes):', routing_settings%pseudo_2d_enabled
@@ -207,7 +202,6 @@ program mgb_model
     write (*, *), 'monthly radiation option (0=sun.hours; 1=sun.perc; 2=radiation):'
     write (*, '(A30,I8)') 'monthly radiation option:', weather_options%monthly_radiation_option
     write (*, *)
-    write (*, '(A40,I8)') 'reservoir substitution_enabled (0=no; 1=yes):', reservoir_inputs%reservoir_substitution_enabled
     write (*, '(A40,I8)') 'routing mode (0=Muskingum; 1=inertial):', routing_settings%routing_mode
     write (*, '(A40,I8)') 'thread count:', routing_settings%thread_count
     write (*, '(A40,I8)') 'hotstart read mode (0=no; 1=yes):', io%hotstart_read_mode
@@ -248,7 +242,6 @@ program mgb_model
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & et_memory)
 

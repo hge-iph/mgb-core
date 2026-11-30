@@ -26,7 +26,6 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & et_memory)
         use initialization, only: &
@@ -66,8 +65,6 @@ contains
             & river_boundaries, &
             & land_river_exchange, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics
         use file_units, only: &
@@ -93,7 +90,6 @@ contains
         type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(inout) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
         type(output_buffers) :: outputs
         type(evapotranspiration_memory), intent(inout) :: et_memory
@@ -128,7 +124,6 @@ contains
                 & boundaries, &
                 & exchange, &
                 & hydraulics, &
-                & reservoir_inputs, &
                 & diagnostics)
 
             ! Checks if there are multiple time steps to write initial conditions. Useful for
@@ -160,7 +155,6 @@ contains
                 & boundaries, &
                 & exchange, &
                 & hydraulics, &
-                & reservoir_inputs, &
                 & diagnostics, &
                 & outputs, &
                 & et_memory, &
@@ -214,11 +208,12 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & outputs, &
         & et_memory, &
         & i_step)
+        use boundary_output_io, only: &
+            & write_boundary_fluxes
         use date_time, only: &
             & calculate_integer_julian_day, &
             & calculate_julian_day, &
@@ -258,8 +253,6 @@ contains
             & river_boundaries, &
             & land_river_exchange, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics
 
@@ -283,7 +276,6 @@ contains
         type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(in) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
         type(output_buffers), intent(inout) :: outputs
         type(evapotranspiration_memory), intent(inout) :: et_memory
@@ -382,9 +374,13 @@ contains
                     & boundaries, &
                     & exchange, &
                     & hydraulics, &
-                    & reservoir_inputs, &
                     & diagnostics, &
                     & et_memory, &
+                    & i_step)
+
+                call write_boundary_fluxes( &
+                    & io, &
+                    & boundaries%prescribed, &
                     & i_step)
 
                 ! Store single-precision output records for this timestep.

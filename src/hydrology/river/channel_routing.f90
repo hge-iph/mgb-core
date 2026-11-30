@@ -11,8 +11,24 @@ module river_channel_routing
         & calculate_inertial_timestep, &
         & calculate_inertial_discharge, &
         & update_inertial_continuity
+    use river_prescribed_boundary, only: &
+        & evaluate_boundary_conditions
+    use river_wind_stress, only: &
+        & compute_wind_source
+    use river_lateral_connections, only: &
+        & compute_connection_discharge, &
+        & compute_connection_timestep
+    use river_flow_acceptance, only: &
+        & accept_river_transfers, &
+        & constrain_boundary_timestep
     implicit none
     private
+    public :: evaluate_boundary_conditions
+    public :: compute_wind_source
+    public :: compute_connection_discharge
+    public :: compute_connection_timestep
+    public :: accept_river_transfers
+    public :: constrain_boundary_timestep
     public :: prepare_routing
     public :: initialize_routing
     public :: uses_hydraulic_substeps
@@ -215,8 +231,9 @@ contains
         & routing_settings, &
         & river_coefficients, &
         & hydraulics, &
-        & reservoirs, &
-        & dt_route)
+        & conditions, &
+        & dt_route, &
+        & wind_source)
         use configuration_types, only: &
             & run_settings
         use geometry_types, only: &
@@ -225,8 +242,9 @@ contains
         use river_types, only: &
             & routing_options, &
             & river_parameters, &
-            & river_state, &
-            & reservoir_boundary
+            & river_state
+        use river_extension_types, only: &
+            & river_boundary_conditions
 
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
@@ -234,8 +252,9 @@ contains
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(in) :: river_coefficients
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
+        type(river_boundary_conditions), intent(in) :: conditions
         real(real64), intent(in) :: dt_route
+        real(real64), intent(in), optional :: wind_source(:)
 
         call calculate_inertial_discharge( &
             & settings, &
@@ -244,8 +263,9 @@ contains
             & routing_settings, &
             & river_coefficients, &
             & hydraulics, &
-            & reservoirs, &
-            & dt_route)
+            & conditions, &
+            & dt_route, &
+            & wind_source)
     end subroutine advance_hydraulic_discharge
 
     subroutine advance_hydraulic_continuity( &
@@ -256,7 +276,6 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics, &
-        & reservoirs, &
         & diagnostics, &
         & dt_route, &
         & dt_elapsed, &
@@ -270,8 +289,7 @@ contains
             & routing_options, &
             & river_parameters, &
             & land_river_exchange, &
-            & river_state, &
-            & reservoir_boundary
+            & river_state
         use diagnostics_types, only: &
             & water_diagnostics
 
@@ -282,7 +300,6 @@ contains
         type(river_parameters), intent(in) :: river_coefficients
         type(land_river_exchange), intent(in) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
         type(water_diagnostics), intent(inout) :: diagnostics
         real(real64), intent(in) :: dt_route
         real(real64), intent(in) :: dt_elapsed
@@ -296,7 +313,6 @@ contains
             & river_coefficients, &
             & exchange, &
             & hydraulics, &
-            & reservoirs, &
             & diagnostics, &
             & dt_route, &
             & dt_elapsed, &

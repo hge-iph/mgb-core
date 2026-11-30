@@ -1,6 +1,9 @@
 module hotstart_io
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use connection_io, only: &
+        & read_connection_state, &
+        & write_connection_state
     implicit none
     private
     public :: read_hotstart, read_hotstart_schedule, write_hotstart
@@ -284,6 +287,11 @@ contains
             deallocate (inertial_state_vector)
             close (io_unit_inertial_hotstart)
         end associate
+        call read_connection_state( &
+            & io%hotstart_input_directory, &
+            & hotstart_filename, &
+            & river_coefficients%connections, &
+            & hydraulics%connections)
     end subroutine read_hotstart
 
     subroutine write_hotstart( &
@@ -550,6 +558,11 @@ contains
             deallocate (inertial_state_vector)
             close (io_unit_inertial_hotstart)
         end associate
+        call write_connection_state( &
+            & io%hotstart_input_directory, &
+            & hotstart_filename, &
+            & river_coefficients%connections, &
+            & hydraulics%connections)
     end subroutine write_hotstart
 
     function format_date_string( &

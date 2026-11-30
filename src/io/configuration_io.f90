@@ -14,8 +14,7 @@ contains
         & io, &
         & basin, &
         & weather_options, &
-        & routing_settings, &
-        & reservoir_inputs)
+        & routing_settings)
         use date_time, only: &
             & calculate_julian_day, &
             & calculate_timestep_count
@@ -30,8 +29,6 @@ contains
             & meteorological_options
         use river_types, only: &
             & routing_options
-        use reservoir_types, only: &
-            & reservoir_data
         use file_units, only: &
             & io_unit_config
 
@@ -43,7 +40,6 @@ contains
         type(catchment_geometry), intent(inout) :: basin
         type(meteorological_options), intent(inout) :: weather_options
         type(routing_options), intent(inout) :: routing_settings
-        type(reservoir_data), intent(inout) :: reservoir_inputs
 
         real(real32) :: initial_soil_water_fraction
         real(real32) :: unrestricted_et_soil_water_fraction
@@ -144,9 +140,6 @@ contains
 
         ! Local adapters preserve the published namelist keys and configured defaults.
         associate ( &
-            & method => reservoir_inputs%method, &
-            & use_res => reservoir_inputs%reservoir_substitution_enabled, &
-            & n_res => reservoir_inputs%reservoir_count, &    ! reservoir count [1]
             & et_model => settings%et_method, &
             & soil_model => settings%soil_method, &
             & dt_model => settings%model_timestep, &    ! model timestep [s]
@@ -202,7 +195,7 @@ contains
             & minute => clock%minute, &
             & jday => clock%julian_day)
 
-            reservoir_method = method
+            reservoir_method = 1
             et_method = et_model
             soil_method = soil_model
             model_timestep = dt_model
@@ -214,8 +207,8 @@ contains
             hru_count = n_hru
             subbasin_count = n_sub
             climate_region_count = n_climate
-            reservoir_substitution_enabled = use_res
-            reservoir_count = n_res
+            reservoir_substitution_enabled = 0
+            reservoir_count = 0
             use_temperature_timeseries = use_t_series
             use_radiation_timeseries = use_rad_series
             use_humidity_timeseries = use_rh_series
@@ -278,9 +271,11 @@ contains
             settings%unrestricted_et_soil_water_fraction = unrestricted_et_soil_water_fraction
             settings%canopy_storage_per_lai = canopy_storage_per_lai
             settings%subsurface_drainage_timescale = subsurface_drainage_timescale
-            method = reservoir_method
             et_model = et_method
             soil_model = soil_method
+            if (reservoir_substitution_enabled /= 0 .or. reservoir_count /= 0) &
+                & error stop 'Reservoir substitution is replaced: use boundaries.txt and boundary_series/ID.txt'
+            if (reservoir_method /= 1) error stop 'Legacy reservoir_method is retired'
             dt_model = model_timestep
             hot_read = hotstart_read_mode
             hot_write = hotstart_write_mode
@@ -290,8 +285,6 @@ contains
             n_hru = hru_count
             n_sub = subbasin_count
             n_climate = climate_region_count
-            use_res = reservoir_substitution_enabled
-            n_res = reservoir_count
 
             ! Parse start and end simulation dates from strings
             call parse_date_string( &

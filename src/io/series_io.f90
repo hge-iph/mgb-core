@@ -115,6 +115,7 @@ contains
                 & line, &
                 & found)
             if (count_tokens(line) /= 5) error stop 'Series records require year month day hour value'
+            if (scan(line, ',/*'//achar(34)//achar(39)) /= 0) error stop 'Invalid time series token'
             read (line, *, iostat=status) year, month, day, hour, value
             if (status /= 0) error stop 'Invalid time series record'
             if (month < 1 .or. month > 12 .or. day < 1 .or. day > 31 .or. hour < 0 .or. hour > 23) &

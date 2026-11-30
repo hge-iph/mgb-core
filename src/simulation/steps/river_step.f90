@@ -1,6 +1,9 @@
 module river_step
 
-    use, intrinsic :: iso_fortran_env, only: int32, real64
+    use, intrinsic :: iso_fortran_env, only: &
+        & int32, &
+        & real32, &
+        & real64
     implicit none
     private
     public :: advance_river_system
@@ -16,9 +19,9 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
-        & i_step)
+        & i_step, &
+        & wind_speed)
         use configuration_types, only: &
             & run_settings
         use geometry_types, only: &
@@ -30,8 +33,6 @@ contains
             & river_boundaries, &
             & land_river_exchange, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics
         use river_channel_routing, only: &
@@ -39,10 +40,13 @@ contains
             & advance_network_routing, &
             & compute_hydraulic_timestep, &
             & advance_hydraulic_discharge, &
-            & advance_hydraulic_continuity
-        use reservoir_operation, only: &
-            & prepare_reservoir_constraints, &
-            & compute_reservoir_releases
+            & advance_hydraulic_continuity, &
+            & evaluate_boundary_conditions, &
+            & compute_wind_source, &
+            & compute_connection_discharge, &
+            & compute_connection_timestep, &
+            & constrain_boundary_timestep, &
+            & accept_river_transfers
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -51,91 +55,123 @@ contains
         type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(in) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
         integer(int32), intent(in) :: i_step
+        real(real32), intent(in), optional :: wind_speed(:)
         integer(int32) :: i_catch
         real(real64) :: dt_route
         real(real64) :: dt_elapsed
         real(real64) :: dt_remaining
+        real(real64) :: outer_start
+        real(real64) :: start_time
+        real(real64) :: wind_source(basin%catchment_count)
+        logical :: use_extensions
 
-        associate ( &
-            & river => diagnostics%river, &
-            & n_catch => basin%catchment_count, &    ! catchment count [1]
-            & q_lat => exchange%catchment_q_current, &    ! catchment discharge current [m3/s]
-            & q_bas => exchange%groundwater_q, &          ! groundwater discharge [m3/s]
-            & q_int => exchange%subsurface_q, &           ! subsurface discharge [m3/s]
-            & q_sup => exchange%surface_q, &              ! surface discharge [m3/s]
-            & v_table => river_coefficients%volume_table, &    ! volume table [m3]
-            & res_bc => boundaries%reservoirs, &
-            & dt_model => settings%model_timestep, &    ! model timestep [s]
-            & q_outer_prev => hydraulics%previous_outer_discharge)    ! previous outer discharge [m3/s]
-
-            call advance_network_routing( &
+        call advance_network_routing( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & river_coefficients, &
+            & boundaries, &
+            & exchange, &
+            & hydraulics, &
+            & diagnostics%river, &
+            & i_step)
+        do i_catch = 1, basin%catchment_count
+            exchange%catchment_q_current(i_catch) = exchange%groundwater_q(i_catch) &
+                & + exchange%subsurface_q(i_catch) + exchange%surface_q(i_catch)
+        end do
+        if (.not. uses_hydraulic_substeps(river_coefficients)) return
+        outer_start = real(i_step - 1, real64)*real(settings%model_timestep, real64)
+        wind_source = 0
+        if (routing_settings%wind_stress_enabled == 1) then
+            if (.not. present(wind_speed)) error stop 'Wind stress requires current wind speed'
+            call compute_wind_source( &
+                & river_coefficients%wind, &
+                & wind_speed, &
+                & outer_start, &
+                & wind_source)
+        end if
+        if (boundaries%prescribed%enabled) then
+            boundaries%prescribed%requested_volume = 0
+            boundaries%prescribed%accepted_volume = 0
+            boundaries%prescribed%unmet_volume = 0
+        end if
+        use_extensions = river_coefficients%connections%count > 0 .or. any(wind_source /= 0)
+        if (boundaries%prescribed%enabled) use_extensions = use_extensions .or. size(boundaries%prescribed%definitions) > 0
+        dt_elapsed = 0
+        dt_remaining = real(settings%model_timestep, real64)
+        do while (dt_elapsed < dt_remaining)
+            start_time = outer_start + dt_elapsed
+            call compute_hydraulic_timestep( &
                 & settings, &
                 & basin, &
                 & channels, &
-                & river_coefficients, &
-                & boundaries, &
-                & exchange, &
+                & routing_settings, &
                 & hydraulics, &
-                & river, &
-                & i_step, &
-                & routing_settings)
-
-            do i_catch = 1, n_catch
-                q_lat(i_catch) = q_bas(i_catch) + q_int(i_catch) + q_sup(i_catch)
-            end do
-
-            if (.not. uses_hydraulic_substeps(river_coefficients)) return
-            call prepare_reservoir_constraints( &
-                & reservoir_inputs, &
-                & v_table, &
-                & i_step, &
-                & res_bc)
-            dt_elapsed = 0.0
-            dt_remaining = real(dt_model, real64)
-            do while (dt_elapsed < dt_remaining)
-                call compute_hydraulic_timestep( &
+                & dt_route)
+            call constrain_boundary_timestep( &
+                & boundaries%prescribed, &
+                & channels, &
+                & river_coefficients, &
+                & hydraulics, &
+                & routing_settings%courant_alpha, &
+                & start_time, &
+                & dt_route)
+            call compute_connection_timestep( &
+                & river_coefficients%connections, &
+                & hydraulics%water_surface_elevation, &
+                & routing_settings%courant_alpha, &
+                & dt_route)
+            dt_route = min(dt_route, dt_remaining - dt_elapsed)
+            if (dt_route <= 0) error stop 'Nonpositive routing timestep'
+            call evaluate_boundary_conditions( &
+                & boundaries%prescribed, &
+                & start_time, &
+                & start_time + dt_route, &
+                & boundaries%current)
+            call advance_hydraulic_discharge( &
+                & settings, &
+                & basin, &
+                & channels, &
+                & routing_settings, &
+                & river_coefficients, &
+                & hydraulics, &
+                & boundaries%current, &
+                & dt_route, &
+                & wind_source)
+            call compute_connection_discharge( &
+                & river_coefficients%connections, &
+                & channels%bankfull_depth, &
+                & hydraulics%water_depth, &
+                & hydraulics%water_surface_elevation, &
+                & dt_route, &
+                & hydraulics%connections)
+            if (use_extensions) then
+                call accept_river_transfers( &
                     & settings, &
                     & basin, &
-                    & channels, &
-                    & routing_settings, &
-                    & hydraulics, &
-                    & dt_route)
-                dt_route = min(dt_route, dt_remaining - dt_elapsed)
-                dt_elapsed = dt_elapsed + dt_route
-                call compute_reservoir_releases( &
-                    & reservoir_inputs, &
-                    & q_outer_prev, &
-                    & i_step, &
-                    & dt_elapsed, &
-                    & dt_remaining, &
-                    & res_bc)
-                call advance_hydraulic_discharge( &
-                    & settings, &
-                    & basin, &
-                    & channels, &
-                    & routing_settings, &
-                    & river_coefficients, &
-                    & hydraulics, &
-                    & res_bc, &
-                    & dt_route)
-                call advance_hydraulic_continuity( &
-                    & settings, &
-                    & basin, &
-                    & channels, &
-                    & routing_settings, &
                     & river_coefficients, &
                     & exchange, &
                     & hydraulics, &
-                    & res_bc, &
-                    & diagnostics, &
-                    & dt_route, &
-                    & dt_elapsed, &
-                    & dt_remaining)
-            end do
-        end associate
+                    & boundaries%prescribed, &
+                    & dt_route)
+            end if
+            if (.not. use_extensions .and. routing_settings%pseudo_2d_enabled == 0) hydraulics%neighbor_q = 0
+            dt_elapsed = dt_elapsed + dt_route
+            call advance_hydraulic_continuity( &
+                & settings, &
+                & basin, &
+                & channels, &
+                & routing_settings, &
+                & river_coefficients, &
+                & exchange, &
+                & hydraulics, &
+                & diagnostics, &
+                & dt_route, &
+                & dt_elapsed, &
+                & dt_remaining)
+        end do
     end subroutine advance_river_system
 
 end module river_step

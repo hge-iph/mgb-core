@@ -22,7 +22,6 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & et_memory, &
         & i_step)
@@ -49,8 +48,6 @@ contains
             & river_boundaries, &
             & land_river_exchange, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics
         use land_step, only: &
@@ -75,7 +72,6 @@ contains
         type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(in) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
         type(evapotranspiration_memory), intent(inout) :: et_memory
         integer(int32), intent(in) :: i_step
@@ -115,9 +111,9 @@ contains
                 & boundaries, &
                 & exchange, &
                 & hydraulics, &
-                & reservoir_inputs, &
                 & diagnostics, &
-                & i_step)
+                & i_step, &
+                & weather%wind_speed)
 
             q_outer_prev = real(q_river, real32)
         end associate

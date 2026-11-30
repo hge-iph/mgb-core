@@ -48,7 +48,6 @@ PROCESS_MODULES = {
     "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial", "river_series",
                               "river_wind_stress", "river_prescribed_boundary",
                               "river_lateral_connections", "river_flow_acceptance"),
-    "reservoir_operation": ("reservoir_prescribed_release",),
 }
 
 PUBLIC_PROCESSES = frozenset(PROCESS_MODULES)
@@ -140,7 +139,7 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
             and dependency not in public_processes
         )
     if category == "io":
-        return dependency_category in {"types", "common"} or dependency in {"file_units", "series_io"}
+        return dependency_category in {"types", "common"} or dependency in {"file_units", "series_io"} or (consumer == "hotstart_io" and dependency == "connection_io")
     if category in {"steps", "runner"} and dependency_category == "hydrology":
         return dependency in public_processes
     if category == "steps":
