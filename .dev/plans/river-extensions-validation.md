@@ -195,7 +195,15 @@ scope are in [the local implementation plan](river-flux-rs-regression.md).
 checkpoints, native real64 products and channel/lateral/boundary maps beside each
 report. `scratch/rs-routing-compiler-comparison.json` contains compiler drift.
 These pre-commit bundles record the base revision plus source snapshots/diff;
-a fresh bundle after the implementation commit supplies final revision provenance.
+the final `scratch/rs-routing-55ea40d-6h/` bundle records clean implementation
+revision `55ea40d777451658caf95f37f65129a0516d731d`. Its GNU run passes all seven
+feature cases; the explicit replay matches their expected products exactly.
+Both runs pass nine restart checks and nine intended checkpoint rejections. Reports are under
+`scratch/rs-routing-55ea40d-6h-{gnu,replay}/report.{json,html}`.
+
+The [fixture release assessment](../pr/fixture-release-assessment.md) recommends a
+six-hour full-network RS sample and a minimal Magdalena v2 candidate. Both remain
+local; published assets and tracked fixture pins are unchanged.
 
 ## Local sample storage and timing
 

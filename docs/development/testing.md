@@ -377,7 +377,7 @@ clock origin and with reloaded series at a resumed origin. This covers routing
 with prescribed exchange; land/ET and whole-model restart equivalence remain open.
 
 The local conversion, run, expected-output and report commands are recorded in
-[the implementation plan](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/plans/river-flux-rs-regression.md). Inputs,
+[the implementation plan](https://github.com/hge-iph/mgb-core/blob/55ea40d777451658caf95f37f65129a0516d731d/.dev/plans/river-flux-rs-regression.md). Inputs,
 results and expectations remain in ignored scratch/build paths. The suite has no
 published fixture URL, pin change or scheduled regional CI job. Small synthetic
 contracts remain in normal CTest coverage.
