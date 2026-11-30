@@ -39,6 +39,7 @@ contains
         real(real64) :: denominator
         real(real64) :: q ! Proposed signed discharge [m3/s].
 
+        if (geometry%count == 0) return
         associate ( &
             & n_faces => geometry%count, &
             & face_from => geometry%from_catchment, &
@@ -88,6 +89,7 @@ contains
         real(real64) :: h_flow ! m
         real(real64) :: dt_cfl ! s
 
+        if (geometry%count == 0) return
         associate ( &
             & n_faces => geometry%count, &
             & face_from => geometry%from_catchment, &

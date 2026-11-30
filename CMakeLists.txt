@@ -110,8 +110,8 @@ if(BUILD_TESTING)
     add_test(NAME connection_contracts COMMAND connection_contracts)
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_contracts/input")
     set_tests_properties(connection_contracts PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_contracts")
-    foreach(failure missing mismatch duplicate missing_id nonfinite_state malformed_state
-            invalid_geometry invalid_endpoint invalid_mode invalid_finite invalid_duplicate invalid_inactive)
+    foreach(failure missing mismatch duplicate missing_id nonfinite_state malformed_state repeated_state
+            invalid_geometry invalid_endpoint invalid_mode invalid_finite invalid_duplicate invalid_inactive invalid_repetition)
         add_test(NAME connection_reject_${failure} COMMAND connection_contracts ${failure})
         file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_reject_${failure}/input")
         set_tests_properties(connection_reject_${failure} PROPERTIES

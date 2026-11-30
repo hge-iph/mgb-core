@@ -89,7 +89,7 @@ contains
             if (trim(line) == table_header .and. i_face == 0) cycle
             i_face = i_face + 1
             if (count_tokens(line) /= 8) error stop 'Connection records require eight columns'
-            if (scan(line, ',/''"') > 0) error stop 'Connection columns use unquoted whitespace-separated tokens'
+            if (scan(line, ',/*''"') > 0) error stop 'Connection columns use unquoted whitespace-separated tokens'
             read (line, *, iostat=status) id_text, geometry%from_catchment(i_face), geometry%to_catchment(i_face), &
                 & mode_text, geometry%width(i_face), geometry%distance(i_face), geometry%manning_n(i_face), &
                 & geometry%sill_elevation(i_face)
@@ -163,7 +163,7 @@ contains
             if (.not. found) exit
             if (trim(line) == state_header .and. record_count == 0) cycle
             if (count_tokens(line) /= 2) error stop 'Connection restart records require ID and discharge'
-            if (scan(line, ',/''"') > 0) error stop 'Connection restart columns use unquoted whitespace-separated tokens'
+            if (scan(line, ',/*''"') > 0) error stop 'Connection restart columns use unquoted whitespace-separated tokens'
             read (line, *, iostat=status) id_text, q
             if (status /= 0) error stop 'Invalid connection restart record'
             if (.not. ieee_is_finite(q)) error stop 'Nonfinite connection restart discharge'

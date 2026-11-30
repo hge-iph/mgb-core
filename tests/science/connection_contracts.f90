@@ -47,6 +47,22 @@ program connection_contracts
     if (failure == 'invalid_inactive') basin%catchment_subbasin(2) = 2
     allocate (channels%bankfull_depth(2))
     channels%bankfull_depth = 1
+    depth = 0
+    surface = 0
+    dt = 100
+    call compute_connection_discharge( &
+        & geometry, &
+        & channels%bankfull_depth, &
+        & depth, &
+        & surface, &
+        & dt, &
+        & state)
+    call compute_connection_timestep( &
+        & geometry, &
+        & surface, &
+        & 0.5_real64, &
+        & dt)
+    if (dt /= 100 .or. allocated(state%discharge)) error stop 'Disabled connections changed routing state'
 
     open (newunit=input_unit, file='input/floodplain_connections.txt', status='replace')
     write (input_unit, '(a)') '# connection_id from to mode width_m distance_m manning_n sill_elevation_m'
@@ -62,6 +78,8 @@ program connection_contracts
     case ('invalid_duplicate')
         write (input_unit, '(a)') 'first 1 2 open 10 100 0.03 0'
         write (input_unit, '(a)') 'first 2 1 open 10 100 0.03 0'
+    case ('invalid_repetition')
+        write (input_unit, '(a)') 'first 1 2 open 10 100 2*0.03 0'
     case default
         write (input_unit, '(a)') 'first 1 2 open 10 100 0.03 0'
         write (input_unit, '(a)') 'second 1 2 open 20 50 0.06 0.1'
@@ -96,6 +114,9 @@ program connection_contracts
                 write (input_unit, '(a)') 'second NaN'
             case ('malformed_state')
                 write (input_unit, '(a)') 'second /'
+            case ('repeated_state')
+                write (input_unit, '(a)') 'second 2*5'
+                write (input_unit, '(a)') 'overbank 0'
             end select
             close (input_unit)
         end if
