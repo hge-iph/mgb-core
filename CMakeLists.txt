@@ -38,6 +38,7 @@ set(MGB_TYPE_SOURCES
     src/common/types/land.f90
     src/common/types/meteorology.f90
     src/common/types/reservoir.f90
+    src/common/types/river_extensions.f90
     src/common/types/river.f90
 )
 
@@ -52,6 +53,7 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/soil/water_balance.f90
     src/hydrology/soil/single_layer.f90
     src/hydrology/catchment/linear_stores.f90
+    src/hydrology/river/series.f90
     src/hydrology/river/channel_routing.f90
     src/hydrology/river/muskingum_cunge.f90
     src/hydrology/river/local_inertial.f90
@@ -60,6 +62,7 @@ set(MGB_HYDROLOGY_SOURCES
 )
 
 set(MGB_IO_SOURCES
+    src/io/series_io.f90
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90

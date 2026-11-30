@@ -45,7 +45,9 @@ PROCESS_MODULES = {
     "canopy_interception": ("canopy_storage_capacity",),
     "soil_water_balance": ("soil_single_layer",),
     "catchment_runoff_routing": ("catchment_linear_stores",),
-    "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial"),
+    "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial", "river_series",
+                              "river_wind_stress", "river_prescribed_boundary",
+                              "river_lateral_connections", "river_flow_acceptance"),
     "reservoir_operation": ("reservoir_prescribed_release",),
 }
 
@@ -138,7 +140,7 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
             and dependency not in public_processes
         )
     if category == "io":
-        return dependency_category in {"types", "common"} or dependency == "file_units"
+        return dependency_category in {"types", "common"} or dependency in {"file_units", "series_io"}
     if category in {"steps", "runner"} and dependency_category == "hydrology":
         return dependency in public_processes
     if category == "steps":

@@ -3,6 +3,13 @@ module river_types
     use configuration_types, only: &
         & max_subbasin_count, &
         & max_muskingum_reach_count
+    use river_extension_types, only: &
+        & boundary_data, &
+        & river_boundary_conditions, &
+        & wind_data, &
+        & connection_geometry, &
+        & connection_state, &
+        & allocate_boundary_conditions
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -21,6 +28,9 @@ module river_types
         real(real32) :: reference_discharge_coefficient = 0.333
         real(real32) :: reference_discharge_exponent = 0.7
         integer(int32) :: muskingum_substep_count = 24
+        integer(int32) :: boundaries_enabled = 0
+        integer(int32) :: wind_stress_enabled = 0
+        integer(int32) :: lateral_connections_enabled = 0
         integer(int32) :: routing_mode = 0
         integer(int32) :: pseudo_2d_enabled = 0
         integer(int32) :: thread_count = 0
@@ -31,6 +41,8 @@ module river_types
     end type routing_options
 
     type :: river_parameters
+        type(wind_data) :: wind
+        type(connection_geometry) :: connections
         integer(int32) :: inertial_catchment_count = 0
         integer(int32), allocatable :: routing_method(:)
         integer(int32), allocatable :: muskingum_reach_count(:)
@@ -52,6 +64,8 @@ module river_types
     end type reservoir_boundary
 
     type :: river_boundaries
+        type(boundary_data) :: prescribed
+        type(river_boundary_conditions) :: current
         type(reservoir_boundary) :: reservoirs
         integer(int32) :: substitution_count = 0
         integer(int32), allocatable :: substitution_enabled(:)
@@ -74,6 +88,7 @@ module river_types
     end type land_river_exchange
 
     type :: river_state
+        type(connection_state) :: connections
         real(real64), allocatable :: incoming_q_previous(:)
         real(real64), allocatable :: outgoing_q_previous(:)
         real(real64), allocatable :: incoming_q_current(:)
@@ -142,6 +157,9 @@ contains
         integer(int32), intent(in) :: substitution_count
         integer(int32), intent(in) :: timestep_count
 
+        call allocate_boundary_conditions( &
+            & data%current, &
+            & catchment_count)
         allocate (data%reservoirs%release_active(catchment_count))
         allocate (data%reservoirs%requested_release(catchment_count))
         allocate (data%reservoirs%storage_limit_active(catchment_count))

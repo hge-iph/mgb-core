@@ -74,6 +74,9 @@ contains
         integer(int32) :: use_pressure_timeseries
         integer(int32) :: monthly_radiation_option
         integer(int32) :: routing_mode
+        integer(int32) :: boundaries_enabled
+        integer(int32) :: wind_stress_enabled
+        integer(int32) :: lateral_connections_enabled
         integer(int32) :: thread_count
         real(real64) :: courant_alpha
         integer(int32) :: write_discharge
@@ -127,7 +130,8 @@ contains
             & monthly_radiation_option
 
         namelist /routing/ routing_mode, thread_count, downstream_boundary_slope, courant_alpha, &
-            & reference_discharge_coefficient, reference_discharge_exponent, muskingum_substep_count
+            & reference_discharge_coefficient, reference_discharge_exponent, muskingum_substep_count, &
+            & boundaries_enabled, wind_stress_enabled, lateral_connections_enabled
 
         namelist /output/ write_discharge, write_water_surface_elevation, write_flooded_level, &
             & write_runoff, write_soil_water, write_soil_saturation, write_total_water_storage, &
@@ -219,6 +223,9 @@ contains
             use_pressure_timeseries = use_p_series
             monthly_radiation_option = rad_option
             routing_mode = route_mode
+            boundaries_enabled = routing_settings%boundaries_enabled
+            wind_stress_enabled = routing_settings%wind_stress_enabled
+            lateral_connections_enabled = routing_settings%lateral_connections_enabled
             thread_count = n_threads
             courant_alpha = alpha_cfl
             write_discharge = save_q
@@ -337,6 +344,15 @@ contains
             routing_settings%reference_discharge_coefficient = reference_discharge_coefficient
             routing_settings%reference_discharge_exponent = reference_discharge_exponent
             route_mode = routing_mode
+            routing_settings%boundaries_enabled = boundaries_enabled
+            routing_settings%wind_stress_enabled = wind_stress_enabled
+            routing_settings%lateral_connections_enabled = lateral_connections_enabled
+            if (boundaries_enabled < 0 .or. boundaries_enabled > 1 .or. &
+                & wind_stress_enabled < 0 .or. wind_stress_enabled > 1 .or. &
+                & lateral_connections_enabled < 0 .or. lateral_connections_enabled > 1) &
+                & error stop 'River extension flags must be zero or one'
+            if (max(boundaries_enabled, wind_stress_enabled, lateral_connections_enabled) > 0 .and. route_mode /= 1) &
+                & error stop 'River extensions require local-inertial routing_mode=1'
             n_threads = thread_count
             alpha_cfl = courant_alpha
 
