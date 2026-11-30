@@ -102,7 +102,6 @@ contains
                 if (status /= 0) error stop 'Invalid boundary catchment'
                 if (verify(trim(fields(2)), '0123456789') /= 0) error stop 'Invalid boundary catchment'
                 if (i_catch < 1 .or. i_catch > n_catch) error stop 'Boundary catchment is outside the basin'
-                if (methods(i_catch) /= 0 .and. methods(i_catch) /= 1) error stop 'Unsupported boundary routing method'
                 if (subbasins(i_catch) < settings%first_subbasin .or. subbasins(i_catch) > settings%last_subbasin) &
                     & error stop 'Boundary catchment is outside the active subbasins'
                 data%definitions(boundary_index)%catchment = i_catch
@@ -158,17 +157,6 @@ contains
                 case default
                     error stop 'Unknown boundary mode; expected constant, instantaneous or interval_mean'
                 end select
-                if (methods(i_catch) == 0) then
-                    if (data%definitions(boundary_index)%condition /= boundary_discharge) &
-                        & error stop 'Muskingum-Cunge supports discharge boundaries only'
-                    if (data%definitions(boundary_index)%mode == series_constant) then
-                        if (data%definitions(boundary_index)%constant_value < 0) &
-                            & error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
-                    else
-                        if (any(data%series(series_count)%value < 0)) &
-                            & error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
-                    end if
-                end if
             end do
             close (input_unit)
         end associate

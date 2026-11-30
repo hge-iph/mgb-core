@@ -32,7 +32,7 @@ CLASSIFICATION = {
     "catchment_routing": "hydrology", "river_muskingum": "hydrology",
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
-    "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
+    "meteorological_io": "io", "hotstart_io": "io", "output_io": "io",
     "file_units": "io", "runner": "runner", "advance": "steps", "land_step": "steps",
     "river_step": "steps", "routing": "hydrology",
     "prescribed_release": "hydrology", "water_balance": "hydrology",

@@ -110,6 +110,10 @@ class BoundaryInputContracts(unittest.TestCase):
             self.run_reader(f"mc 4 discharge {mode} flow\n", VALID_SERIES.replace("0 1\n", "0 -1\n"),
                             expected_error="must be nonnegative")
 
+    def test_unsupported_method_rejected_by_routing_initialization(self):
+        self.run_reader("a 4 discharge constant 1\n", option="unsupported_method",
+                        expected_error="Unsupported boundary routing method")
+
     def test_series_file_required(self):
         self.run_reader("a 1 discharge instantaneous flow\n", expected_error="Cannot open time series")
 

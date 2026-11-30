@@ -21,7 +21,10 @@ module river_prescribed_boundary
 
 contains
 
-    pure function boundary_value(data, index, time) result(value)
+    pure function boundary_value( &
+        & data, &
+        & index, &
+        & time) result(value)
         type(boundary_data), intent(in) :: data
         integer, intent(in) :: index
         real(real64), intent(in) :: time
@@ -33,10 +36,15 @@ contains
         end if
     end function boundary_value
 
-    pure function boundary_integral(data, index, start_time, end_time) result(volume)
+    pure function boundary_integral( &
+        & data, &
+        & index, &
+        & start_time, &
+        & end_time) result(volume)
         type(boundary_data), intent(in) :: data
         integer, intent(in) :: index
-        real(real64), intent(in) :: start_time, end_time
+        real(real64), intent(in) :: start_time
+        real(real64), intent(in) :: end_time
         real(real64) :: volume
         if (data%definitions(index)%mode == series_constant) then
             volume = data%definitions(index)%constant_value*(end_time-start_time)

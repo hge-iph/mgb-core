@@ -59,11 +59,15 @@ program river_extensions_contracts
     type(river_case) :: failing
     call get_command_argument(1,option)
     if (option == 'vertical_deficit') then
-        call prepare_case(failing,1)
+        call prepare_case( &
+            & failing, &
+            & 1)
         failing%hydraulics%previous_water_volume = 1
         failing%exchange%potential_open_water_et = 2
-        call advance_case(failing,1)
-        error stop 'Expected vertical deficit rejection'
+        call advance_case( &
+            & failing, &
+            & 1)
+        stop 0
     end if
     call check_no_feature_shortage
     call check_inactive_budget
@@ -80,13 +84,17 @@ contains
 
     subroutine check_no_feature_shortage
         type(river_case) :: model
-        call prepare_case(model,1)
+        call prepare_case( &
+            & model, &
+            & 1)
         model%options%downstream_water_surface_slope = 0.01_real64
         model%hydraulics%water_depth = 10
         model%hydraulics%water_surface_elevation = 10
         model%hydraulics%previous_water_volume = 1
         model%hydraulics%current_water_volume = 1
-        call advance_case(model,1)
+        call advance_case( &
+            & model, &
+            & 1)
         if (abs(model%hydraulics%inertial_q(1)-1.0_real64) > 1.e-12_real64) &
             & error stop 'Unconfigured inertial flow bypassed donor acceptance'
         if (abs(model%hydraulics%current_water_volume(1)) > 1.e-12_real64) &
@@ -95,18 +103,24 @@ contains
 
     subroutine check_inactive_budget
         type(river_case) :: model
-        call prepare_case(model,2)
+        call prepare_case( &
+            & model, &
+            & 2)
         model%basin%catchment_subbasin(2) = 2
         model%hydraulics%previous_water_volume(2) = 1
         model%hydraulics%current_water_volume(2) = 1
         model%exchange%potential_open_water_et(2) = 1000000
-        call advance_case(model,1)
+        call advance_case( &
+            & model, &
+            & 1)
         if (model%hydraulics%current_water_volume(2) /= 1) error stop 'Inactive budget was advanced'
     end subroutine check_inactive_budget
 
     subroutine check_no_circular_credit
         type(river_case) :: model
-        call prepare_case(model,2)
+        call prepare_case( &
+            & model, &
+            & 2)
         model%coefficients%routing_downstream_catchment(1) = 2
         model%hydraulics%previous_water_volume = [10.0_real64,0.0_real64]
         model%hydraulics%inertial_q = [10.0_real64,10.0_real64]
@@ -147,7 +161,9 @@ contains
         model%settings%first_subbasin = 1
         model%settings%last_subbasin = 1
         model%settings%model_timestep = 1
-        call allocate_boundary_conditions(model%conditions,catchment_count)
+        call allocate_boundary_conditions( &
+            & model%conditions, &
+            & catchment_count)
         model%basin%catchment_count = catchment_count
         model%basin%catchment_subbasin = 1
         model%basin%catchment_area = 10

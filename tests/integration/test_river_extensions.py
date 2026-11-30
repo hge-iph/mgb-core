@@ -123,6 +123,39 @@ def main():
             run_model(exe, work, "Series records require year month day hour value")
             (inputs / "boundary_series/release.txt").write_text(valid_series.replace("1979 1 1 0 1.0", "1979 1 1 0 1.0/"))
             run_model(exe, work, "Invalid time series token")
+            # The same boundary contract is evaluated by MC, including a required exact-state restart.
+            (inputs / "boundary_series/release.txt").write_text(valid_series)
+            config = set_key(config, "routing_mode", "0")
+            config = set_key(config, "wind_stress_enabled", "0")
+            config = set_key(config, "lateral_connections_enabled", "0")
+            config = set_key(config, "simulation_start", '"1979-01-01 00:00"')
+            config = set_key(config, "simulation_end", '"1979-01-01 00:00"')
+            config = set_key(config, "hotstart_read_mode", "0")
+            config = set_key(config, "hotstart_write_mode", "1")
+            (inputs / "boundaries.txt").write_text(f"release {upstream} discharge constant 0\n")
+            config = set_key(config, "write_runoff", "1")
+            baseline_config = set_key(config, "boundaries_enabled", "0")
+            (inputs / "config.nml").write_text(baseline_config)
+            run_model(exe, work)
+            natural_runoff = (work / "output/runoff.bin").read_bytes()
+            (inputs / "config.nml").write_text(config)
+            run_model(exe, work)
+            assert (work / "output/runoff.bin").read_bytes() == natural_runoff, "MC boundary skipped land calculations"
+            mc_companion = work / "hotstart/muskingum_state_1979010200.txt"
+            assert mc_companion.read_text().startswith("MGB_MC_STATE_V1\n")
+            config = set_key(config, "simulation_start", '"1979-01-02 00:00"')
+            config = set_key(config, "simulation_end", '"1979-01-02 00:00"')
+            config = set_key(config, "hotstart_read_mode", "1")
+            config = set_key(config, "hotstart_write_mode", "0")
+            (inputs / "config.nml").write_text(config)
+            backup = mc_companion.with_suffix(".saved")
+            mc_companion.rename(backup)
+            run_model(exe, work, "Missing required Muskingum-Cunge restart companion")
+            backup.rename(mc_companion)
+            run_model(exe, work)
+            records = [line.split() for line in (work / "output/boundary_fluxes.txt").read_text().splitlines()
+                       if line and not line.startswith("#")]
+            assert len(records) == 1 and all(float(value) == 0 for value in records[0][2:]), records
     print("River runtime inputs, boundary volumes, companion restart and strict series schema passed")
 
 

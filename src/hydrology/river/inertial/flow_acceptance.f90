@@ -1,30 +1,24 @@
 module river_flow_acceptance
 
     use, intrinsic :: iso_fortran_env, only: &
-        & int32, &
         & real64
     use configuration_types, only: &
-        & run_settings, &
-        & gravity
+        & run_settings
     use geometry_types, only: &
-        & catchment_geometry, &
-        & river_geometry
+        & catchment_geometry
     use river_types, only: &
         & river_parameters, &
         & river_state, &
         & land_river_exchange
     use river_types, only: &
         & boundary_data, &
-        & boundary_stage, &
-        & series_constant
+        & boundary_stage
     use diagnostics_types, only: river_diagnostics
     implicit none
     private
     public :: accept_river_transfers
 
 contains
-
-
 
     subroutine accept_river_transfers( &
         & settings, &

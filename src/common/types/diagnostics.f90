@@ -32,6 +32,7 @@ module diagnostics_types
     end type land_diagnostics
 
     type :: river_diagnostics
+        real(real64) :: routing_transferred_volume = 0     ! Cumulative MC face transfers [m3].
         real(real64) :: routing_roundoff_volume = 0       ! Signed component reconciliation [m3].
         real(real64) :: routing_absolute_roundoff_volume = 0
         real(real64) :: maximum_routing_roundoff_volume = 0

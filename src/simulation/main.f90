@@ -248,10 +248,11 @@ program mgb_model
     ! Inform the user that the model run is over and informations about total processing time
 
     if (routing_settings%routing_mode == 0) then
+        write(io_unit_log,*) 'MC cumulative transferred m3:',diagnostics%river%routing_transferred_volume
         write(io_unit_log,*) 'MC component roundoff signed/absolute/max m3:', diagnostics%river%routing_roundoff_volume, &
             & diagnostics%river%routing_absolute_roundoff_volume, diagnostics%river%maximum_routing_roundoff_volume
     end if
-    write (*, *) 'MGB MODEL ENDED SUCCESSFULLY' 
+    write (*, *) 'MGB MODEL ENDED SUCCESSFULLY'
     write (io_unit_log, *) 'MGB MODEL ENDED SUCCESSFULLY'
     print *, char(7)
     call system_clock(count=clock_end)

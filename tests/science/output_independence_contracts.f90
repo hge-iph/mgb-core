@@ -20,7 +20,8 @@ program output_independence_contracts
         & catchment_state, &
         & evapotranspiration_memory
     use river_types, only: &
-        & boundary_discharge, series_constant, &
+        & boundary_discharge, &
+        & series_constant, &
         & routing_options, &
         & river_parameters, &
         & river_boundaries, &
@@ -174,7 +175,8 @@ contains
         type(simulation_case), intent(inout) :: model
         ! A prescribed outgoing transfer still advances the full land and ET trajectory.
         model%boundaries%prescribed%enabled = .true.
-        allocate(model%boundaries%prescribed%definitions(1), model%boundaries%prescribed%series(0))
+        allocate (model%boundaries%prescribed%definitions(1))
+        allocate (model%boundaries%prescribed%series(0))
         model%boundaries%prescribed%definitions(1)%id = 'controlled'
         model%boundaries%prescribed%definitions(1)%catchment = 1
         model%boundaries%prescribed%definitions(1)%condition = boundary_discharge

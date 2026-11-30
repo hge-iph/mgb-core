@@ -133,6 +133,15 @@ if(BUILD_TESTING)
     target_link_libraries(muskingum_boundary_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(muskingum_boundary_contracts)
     add_test(NAME muskingum_boundary_contracts COMMAND muskingum_boundary_contracts)
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_boundary_contracts/hotstart")
+    set_tests_properties(muskingum_boundary_contracts PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_boundary_contracts")
+    foreach(failure missing configuration topology reaches malformed nonfinite trailing repetition null)
+        add_test(NAME muskingum_reject_restart_${failure} COMMAND muskingum_boundary_contracts restart_${failure})
+        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_reject_restart_${failure}/hotstart")
+        set_tests_properties(muskingum_reject_restart_${failure} PROPERTIES WILL_FAIL TRUE
+            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_reject_restart_${failure}")
+    endforeach()
 
     add_executable(boundary_contracts tests/science/boundary_contracts.f90)
     target_link_libraries(boundary_contracts PRIVATE mgb_core)

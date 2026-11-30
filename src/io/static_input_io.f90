@@ -70,8 +70,8 @@ contains
             & soil_coefficients, &
             & routing_settings, &
             & river_coefficients)
-        write (*, *) 'Reading observed discharge, substitution flows, and climate data...'
-        write (io_unit_log, *) 'Reading observed discharge, substitution flows, and climate data...'
+        write (*, *) 'Reading catchment parameters and climate data...'
+        write (io_unit_log, *) 'Reading catchment parameters and climate data...'
     end subroutine read_catchment_inputs
 
     subroutine read_floodplain_inputs( &
@@ -502,7 +502,6 @@ contains
         use river_types, only: &
             & routing_options
         use file_units, only: &
-            & io_unit_face_connection, &
             & io_unit_flood_area, &
             & io_unit_flood_stage
 
@@ -591,7 +590,6 @@ contains
         use geometry_types, only: &
             & river_geometry
         use file_units, only: &
-            & io_unit_face_connection, &
             & io_unit_stage_area
 
         implicit none
@@ -599,7 +597,6 @@ contains
         type(io_settings), intent(in) :: io
         type(river_geometry), intent(inout) :: channels
 
-        integer(int32) :: connection_index
         integer(int32) :: i_catch
         integer(int32) :: io_status
 

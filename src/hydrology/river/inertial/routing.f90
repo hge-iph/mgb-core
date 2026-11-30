@@ -2,15 +2,27 @@ module river_local_inertial
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use configuration_types, only: run_settings
-    use geometry_types, only: catchment_geometry, river_geometry
-    use river_types, only: routing_options, river_parameters, river_state, river_boundaries, &
-        & river_boundary_conditions, land_river_exchange
+    use geometry_types, only: &
+        & catchment_geometry, &
+        & river_geometry
+    use river_types, only: &
+        & routing_options, &
+        & river_parameters, &
+        & river_state, &
+        & river_boundaries, &
+        & river_boundary_conditions, &
+        & land_river_exchange
     use diagnostics_types, only: river_diagnostics
     use configuration_types, only: gravity
-    use river_types, only: boundary_data, boundary_stage, series_constant
+    use river_types, only: &
+        & boundary_data, &
+        & boundary_stage, &
+        & series_constant
     use river_series, only: series_value
     use river_wind_stress, only: compute_wind_source
-    use river_lateral_connections, only: compute_connection_discharge, compute_connection_timestep
+    use river_lateral_connections, only: &
+        & compute_connection_discharge, &
+        & compute_connection_timestep
     use river_flow_acceptance, only: accept_river_transfers
     implicit none
     private
@@ -56,7 +68,11 @@ contains
         end do
     end subroutine constrain_boundary_timestep
 
-    subroutine prepare_inertial_interval(coefficients, time, source, wind_speed)
+    subroutine prepare_inertial_interval( &
+        & coefficients, &
+        & time, &
+        & source, &
+        & wind_speed)
         type(river_parameters), intent(in) :: coefficients
         real(real64), intent(in) :: time
         real(real64), intent(out) :: source(:)
@@ -64,21 +80,53 @@ contains
         source = 0
         if (.not. coefficients%wind%enabled) return
         if (.not. present(wind_speed)) error stop 'Wind stress requires current wind speed'
-        call compute_wind_source(coefficients%wind, wind_speed, time, source)
+        call compute_wind_source( &
+            & coefficients%wind, &
+            & wind_speed, &
+            & time, &
+            & source)
     end subroutine prepare_inertial_interval
 
-    subroutine constrain_inertial_timestep(boundaries, channels, coefficients, hydraulics, alpha, time, duration)
+    subroutine constrain_inertial_timestep( &
+        & boundaries, &
+        & channels, &
+        & coefficients, &
+        & hydraulics, &
+        & alpha, &
+        & time, &
+        & duration)
         type(river_boundaries), intent(in) :: boundaries
         type(river_geometry), intent(in) :: channels
         type(river_parameters), intent(in) :: coefficients
         type(river_state), intent(in) :: hydraulics
-        real(real64), intent(in) :: alpha, time
+        real(real64), intent(in) :: alpha
+        real(real64), intent(in) :: time
         real(real64), intent(inout) :: duration
-        call constrain_boundary_timestep(boundaries%prescribed, channels, coefficients, hydraulics, alpha, time, duration)
-        call compute_connection_timestep(coefficients%connections, hydraulics%water_surface_elevation, alpha, duration)
+        call constrain_boundary_timestep( &
+            & boundaries%prescribed, &
+            & channels, &
+            & coefficients, &
+            & hydraulics, &
+            & alpha, &
+            & time, &
+            & duration)
+        call compute_connection_timestep( &
+            & coefficients%connections, &
+            & hydraulics%water_surface_elevation, &
+            & alpha, &
+            & duration)
     end subroutine constrain_inertial_timestep
 
-    subroutine propose_inertial_transfers(settings, basin, channels, options, coefficients, hydraulics, conditions, duration, source)
+    subroutine propose_inertial_transfers( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & options, &
+        & coefficients, &
+        & hydraulics, &
+        & conditions, &
+        & duration, &
+        & source)
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -86,13 +134,36 @@ contains
         type(river_parameters), intent(in) :: coefficients
         type(river_state), intent(inout) :: hydraulics
         type(river_boundary_conditions), intent(in) :: conditions
-        real(real64), intent(in) :: duration, source(:)
-        call calculate_inertial_discharge(settings, basin, channels, options, coefficients, hydraulics, conditions, duration, source)
-        call compute_connection_discharge(coefficients%connections, channels%bankfull_depth, hydraulics%water_depth, &
-            & hydraulics%water_surface_elevation, duration, hydraulics%connections)
+        real(real64), intent(in) :: duration
+        real(real64), intent(in) :: source(:)
+        call calculate_inertial_discharge( &
+            & settings, &
+            & basin, &
+            & channels, &
+            & options, &
+            & coefficients, &
+            & hydraulics, &
+            & conditions, &
+            & duration, &
+            & source)
+        call compute_connection_discharge( &
+            & coefficients%connections, &
+            & channels%bankfull_depth, &
+            & hydraulics%water_depth, &
+            & hydraulics%water_surface_elevation, &
+            & duration, &
+            & hydraulics%connections)
     end subroutine propose_inertial_transfers
 
-    subroutine accept_inertial_transfers(settings, basin, coefficients, exchange, hydraulics, boundaries, diagnostics, duration)
+    subroutine accept_inertial_transfers( &
+        & settings, &
+        & basin, &
+        & coefficients, &
+        & exchange, &
+        & hydraulics, &
+        & boundaries, &
+        & diagnostics, &
+        & duration)
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_parameters), intent(in) :: coefficients
@@ -101,7 +172,15 @@ contains
         type(river_boundaries), intent(in) :: boundaries
         type(river_diagnostics), intent(inout) :: diagnostics
         real(real64), intent(in) :: duration
-        call accept_river_transfers(settings, basin, coefficients, exchange, hydraulics, boundaries%prescribed, diagnostics, duration)
+        call accept_river_transfers( &
+            & settings, &
+            & basin, &
+            & coefficients, &
+            & exchange, &
+            & hydraulics, &
+            & boundaries%prescribed, &
+            & diagnostics, &
+            & duration)
     end subroutine accept_inertial_transfers
 
     subroutine prepare_inertial_routing( &
@@ -439,17 +518,12 @@ contains
         ! q_width_prev   previous discharge per unit width [m2/s]
         ! s_flow         water-surface slope [1]
         ! q              updated discharge [m3/s]
-        ! b_face        lateral-face width [m]
-        ! n_face        lateral-face Manning roughness [s/m^(1/3)]
         ! q_numerator   inertial-equation momentum numerator [m2/s]
         ! q_denominator inertial-equation friction denominator [1]
 
         integer(int32) :: i_catch        ! catchment index [1]
         integer(int32) :: i_sub          ! subbasin index [1]
         integer(int32) :: i_down         ! downstream-catchment index [1]
-        integer(int32) :: i_face         ! lateral-face index [1]
-        integer(int32) :: i_face_up      ! first face-catchment index [1]
-        integer(int32) :: i_face_down    ! second face-catchment index [1]
         real(real64) :: z_up
         real(real64) :: z_down
         real(real64) :: y_up
@@ -461,8 +535,6 @@ contains
         real(real64) :: q_width_prev
         real(real64) :: s_flow
         real(real64) :: q
-        real(real64) :: b_face
-        real(real64) :: n_face
         real(real64) :: q_numerator
         real(real64) :: q_denominator
 
@@ -478,7 +550,6 @@ contains
             & q_river => hydraulics%inertial_q, &          ! inertial discharge [m3/s]
             & q_out => hydraulics%outgoing_q_current, &    ! outgoing discharge current [m3/s]
             & u_river => hydraulics%flow_velocity, &       ! flow velocity [m/s]
-            & q_neighbor => hydraulics%neighbor_q, &       ! neighbor discharge [m3/s]
             & l_chan => channels%river_length, &      ! river length [km]
             & h_bank => channels%bankfull_depth, &    ! bankfull depth [m]
             & b_chan => channels%river_width, &       ! river width [m]

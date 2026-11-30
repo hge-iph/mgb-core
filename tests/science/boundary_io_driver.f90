@@ -15,6 +15,7 @@ program boundary_io_driver
         & allocate_river_parameters
     use river_types, only: &
         & boundary_data
+    use river_channel_routing, only: validate_routing_boundaries
     use boundary_io, only: &
         & read_boundary_data
     implicit none
@@ -57,6 +58,7 @@ program boundary_io_driver
     basin%catchment_subbasin = [1, 1, 2, 1]
     coefficients%routing_method = [1, 1, 1, 0]
     coefficients%routing_downstream_catchment = [2, -1, -1, -1]
+    if (option == 'unsupported_method') coefficients%routing_method(4) = 2
     if (option == 'mixed_downstream') coefficients%routing_downstream_catchment(1) = 4
     if (option == 'inactive_downstream') coefficients%routing_downstream_catchment(1) = 3
     coefficients%area_table = 19
@@ -69,6 +71,9 @@ program boundary_io_driver
         & clock, &
         & basin, &
         & channels, &
+        & coefficients, &
+        & data)
+    call validate_routing_boundaries( &
         & coefficients, &
         & data)
     if (any(coefficients%area_table /= 19) .or. any(coefficients%stage_table /= 23) &

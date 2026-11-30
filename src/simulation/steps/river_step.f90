@@ -45,7 +45,9 @@ contains
             & constrain_routing_timestep, &
             & propose_routing_transfers, &
             & accept_routing_transfers
-        use river_types, only: river_boundary_conditions, allocate_boundary_conditions
+        use river_types, only: &
+            & river_boundary_conditions, &
+            & allocate_boundary_conditions
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -71,12 +73,15 @@ contains
         if (boundaries%prescribed%enabled) boundary_count = size(boundaries%prescribed%definitions)
         if (allocated(diagnostics%river%requested_volume)) then
             if (size(diagnostics%river%requested_volume) /= boundary_count) then
-                deallocate(diagnostics%river%requested_volume, diagnostics%river%accepted_volume, diagnostics%river%unmet_volume)
+                deallocate (diagnostics%river%requested_volume)
+                deallocate (diagnostics%river%accepted_volume)
+                deallocate (diagnostics%river%unmet_volume)
             end if
         end if
         if (.not. allocated(diagnostics%river%requested_volume)) then
-            allocate(diagnostics%river%requested_volume(boundary_count), diagnostics%river%accepted_volume(boundary_count), &
-                & diagnostics%river%unmet_volume(boundary_count))
+            allocate (diagnostics%river%requested_volume(boundary_count))
+            allocate (diagnostics%river%accepted_volume(boundary_count))
+            allocate (diagnostics%river%unmet_volume(boundary_count))
         end if
         diagnostics%river%requested_volume = 0
         diagnostics%river%accepted_volume = 0
@@ -98,7 +103,9 @@ contains
         end do
         if (.not. uses_hydraulic_substeps(river_coefficients)) return
         outer_start = real(i_step - 1, real64)*real(settings%model_timestep, real64)
-        call allocate_boundary_conditions(conditions, basin%catchment_count)
+        call allocate_boundary_conditions( &
+            & conditions, &
+            & basin%catchment_count)
         call prepare_routing_interval(river_coefficients, outer_start, wind_source, wind_speed)
         dt_elapsed = 0
         dt_remaining = real(settings%model_timestep, real64)

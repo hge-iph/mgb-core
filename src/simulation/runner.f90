@@ -168,6 +168,7 @@ contains
                     & clock, &
                     & io, &
                     & basin, &
+                    & channels, &
                     & weather, &
                     & soil_storage, &
                     & canopy, &
@@ -315,6 +316,7 @@ contains
                         & clock, &
                         & io, &
                         & basin, &
+                        & channels, &
                         & weather, &
                         & soil_storage, &
                         & canopy, &

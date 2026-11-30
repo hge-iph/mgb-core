@@ -27,7 +27,8 @@ contains
             & open_meteorological_inputs, &
             & read_climatology
         use river_channel_routing, only: &
-            & prepare_routing
+            & prepare_routing, &
+            & validate_routing_boundaries
         use static_input_io, only: &
             & read_catchment_inputs, &
             & read_floodplain_inputs
@@ -145,6 +146,9 @@ contains
                     & clock, &
                     & basin, &
                     & channels, &
+                    & river_coefficients, &
+                    & boundaries%prescribed)
+                call validate_routing_boundaries( &
                     & river_coefficients, &
                     & boundaries%prescribed)
             end if
@@ -282,6 +286,7 @@ contains
                     & clock, &
                     & io, &
                     & basin, &
+                    & channels, &
                     & weather, &
                     & soil_storage, &
                     & canopy, &

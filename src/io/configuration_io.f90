@@ -50,7 +50,9 @@ contains
         ! A real adapter rejects fractional tokens even when a compiler coerces integers.
         real(real64) :: muskingum_substep_count
         character(4096) :: config_line
-        integer :: config_status, config_index, config_code
+        integer :: config_status
+        integer :: config_index
+        integer :: config_code
         integer(int32) :: et_method
         integer(int32) :: soil_method
         real(real32) :: model_timestep

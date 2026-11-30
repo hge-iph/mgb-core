@@ -14,7 +14,6 @@ module file_units
     public :: io_unit_inertial_hotstart
     public :: io_unit_log
     public :: io_unit_stage_area
-    public :: io_unit_face_connection
     public :: io_unit_hotstart_list
     public :: io_unit_precipitation
     public :: io_unit_temperature
@@ -56,7 +55,6 @@ module file_units
     integer(int32), parameter :: io_unit_inertial_hotstart = 18
     integer(int32), parameter :: io_unit_log = 26
     integer(int32), parameter :: io_unit_stage_area = 41
-    integer(int32), parameter :: io_unit_face_connection = 42
     integer(int32), parameter :: io_unit_hotstart_list = 46
     integer(int32), parameter :: io_unit_precipitation = 50
     integer(int32), parameter :: io_unit_temperature = 51

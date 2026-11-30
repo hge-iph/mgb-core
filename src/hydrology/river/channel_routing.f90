@@ -3,6 +3,7 @@ module river_channel_routing
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use river_muskingum_cunge, only: &
         & calculate_muskingum_cunge_parameters, &
+        & validate_muskingum_boundaries, &
         & initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
     use river_local_inertial, only: &
@@ -23,6 +24,7 @@ module river_channel_routing
     public :: evaluate_boundary_conditions
     public :: prepare_routing_interval, constrain_routing_timestep, propose_routing_transfers, accept_routing_transfers
     public :: prepare_routing
+    public :: validate_routing_boundaries
     public :: initialize_routing
     public :: uses_hydraulic_substeps
     public :: advance_network_routing
@@ -52,6 +54,8 @@ contains
         type(river_geometry), intent(in) :: channels
         type(river_parameters), intent(inout) :: river_coefficients
 
+        river_coefficients%routing_downstream_catchment = basin%downstream_catchment
+
         ! Reference discharge from Muskingum preparation also initializes the inertial method.
         associate ( &
             & river_method => river_coefficients%routing_method)
@@ -70,6 +74,26 @@ contains
             end if
         end associate
     end subroutine prepare_routing
+
+    subroutine validate_routing_boundaries( &
+        & coefficients, &
+        & data)
+        use river_types, only: &
+            & river_parameters, &
+            & boundary_data
+        type(river_parameters), intent(in) :: coefficients
+        type(boundary_data), intent(in) :: data
+        integer :: index
+        integer :: method
+        if (.not. data%enabled) return
+        do index = 1,size(data%definitions)
+            method = coefficients%routing_method(data%definitions(index)%catchment)
+            if (method /= 0 .and. method /= 1) error stop 'Unsupported boundary routing method'
+        end do
+        call validate_muskingum_boundaries( &
+            & coefficients, &
+            & data)
+    end subroutine validate_routing_boundaries
 
     subroutine initialize_routing( &
         & basin, &
@@ -100,6 +124,9 @@ contains
         associate ( &
             & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
 
+            call validate_routing_boundaries( &
+                & river_coefficients, &
+                & boundaries%prescribed)
             call initialize_muskingum_cunge_routing( &
                 & basin, &
                 & channels, &

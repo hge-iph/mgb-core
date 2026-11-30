@@ -2,12 +2,18 @@ module river_muskingum_cunge
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use river_prescribed_boundary, only: boundary_value, boundary_integral
-    use river_types, only: boundary_discharge, series_constant, routing_options
+    use river_prescribed_boundary, only: &
+        & boundary_value, &
+        & boundary_integral
+    use river_types, only: &
+        & boundary_discharge, &
+        & series_constant, &
+        & routing_options
     implicit none
     private
     public :: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
+    public :: validate_muskingum_boundaries
 
 contains
 
@@ -20,7 +26,8 @@ contains
         & hydraulics)
 
         use geometry_types, only: &
-            & catchment_geometry, river_geometry
+            & catchment_geometry, &
+            & river_geometry
         use river_types, only: &
             & river_parameters, &
             & river_boundaries, &
@@ -39,8 +46,14 @@ contains
         integer(int32) :: i_catch    ! catchment index [1]
         integer(int32) :: i_down     ! downstream-catchment index [1]
         integer :: index
-        real(real64) :: storage, k, c1, c2, c3, total
+        real(real64) :: storage
+        real(real64) :: k
+        real(real64) :: c1
+        real(real64) :: c2
+        real(real64) :: c3
+        real(real64) :: total
         real(real64) :: fractions(3)
+        real(real64) :: initial_components(3,basin%catchment_count)
         real(real64) :: r            ! catchment runoff entering the river [m3/s]
         real(real64) :: q            ! routed river discharge [m3/s]
 
@@ -65,6 +78,7 @@ contains
             & n_musk => river_coefficients%muskingum_reach_count)    ! muskingum reach count [1]
 
 
+            initial_components = 0
             q_in = 0.0
             f_bas_in = 0.0
             f_int_in = 0.0
@@ -82,35 +96,41 @@ contains
                 r = q_bas(i_catch) + q_int(i_catch) + q_sup(i_catch)
                 q_lat(i_catch) = r
                 q_lat_prev(i_catch) = r
-                if (n_musk(i_catch) .gt. 0) then
-                    q = q_in(i_catch) + r
-                    q_in(i_catch) = q
-                    q_out(i_catch) = q
-                    i_down = downstream(i_catch)
-                    if (i_down > 0) q_in(i_down) = q_in(i_down) + q
-                else
-                    q = r
-                    q_out(i_catch) = q
-                    q_in(i_catch) = q
-                    i_down = downstream(i_catch)
-                    if (i_down > 0) q_in(i_down) = q_in(i_down) + q
+                initial_components(:,i_catch) = initial_components(:,i_catch) +[q_bas(i_catch),q_int(i_catch),q_sup(i_catch)]
+                q = q_in(i_catch)+r
+                q_in(i_catch) = q
+                q_out(i_catch) = q
+                i_down = downstream(i_catch)
+                if (i_down > 0) then
+                    q_in(i_down) = q_in(i_down)+q
+                    initial_components(:,i_down) = initial_components(:,i_down)+initial_components(:,i_catch)
                 end if
-                if (boundaries%prescribed%enabled .and. river_coefficients%routing_method(i_catch) == 0) then
-                    do index = 1, size(boundaries%prescribed%definitions)
-                        if (boundaries%prescribed%definitions(index)%catchment /= i_catch) cycle
-                        call validate_mc_boundary(boundaries, index)
-                    end do
-                end if
+                fractions = [1.0_real64,0.0_real64,0.0_real64]
+                if (q > 0) fractions = initial_components(:,i_catch)/q
+                f_bas_in(i_catch) = fractions(1)
+                f_int_in(i_catch) = fractions(2)
+                f_sup_in(i_catch) = fractions(3)
+                hydraulics%outgoing_groundwater_fraction_current(i_catch) = fractions(1)
+                hydraulics%outgoing_subsurface_fraction_current(i_catch) = fractions(2)
+                hydraulics%outgoing_surface_fraction_current(i_catch) = fractions(3)
+
             end do
             hydraulics%groundwater_routing_volume = 0
             hydraulics%subsurface_routing_volume = 0
             hydraulics%surface_routing_volume = 0
             do i_catch = 1, n_catch
                 if (river_coefficients%routing_method(i_catch) /= 0 .or. n_musk(i_catch) == 0) cycle
-                call mc_coefficients(channels, river_coefficients, i_catch, k, c1, c2, c3)
-                total = q_bas(i_catch) + q_int(i_catch) + q_sup(i_catch)
+                call mc_coefficients( &
+                    & channels, &
+                    & river_coefficients, &
+                    & i_catch, &
+                    & k, &
+                    & c1, &
+                    & c2, &
+                    & c3)
+                total = sum(initial_components(:,i_catch))
                 fractions = [1.0_real64, 0.0_real64, 0.0_real64]
-                if (total > 0) fractions = [q_bas(i_catch), q_int(i_catch), q_sup(i_catch)]/total
+                if (total > 0) fractions = initial_components(:,i_catch)/total
                 storage = k*n_musk(i_catch)*q_in(i_catch)
                 hydraulics%groundwater_routing_volume(i_catch) = storage*fractions(1)
                 hydraulics%subsurface_routing_volume(i_catch) = storage*fractions(2)
@@ -215,30 +235,69 @@ contains
         end associate
     end subroutine calculate_muskingum_cunge_parameters
 
-    subroutine validate_mc_boundary(boundaries, index)
-        use river_types, only: river_boundaries
-        type(river_boundaries), intent(in) :: boundaries
+    subroutine validate_muskingum_boundaries( &
+        & coefficients, &
+        & data)
+        use river_types, only: &
+            & river_parameters, &
+            & boundary_data
+        type(river_parameters), intent(in) :: coefficients
+        type(boundary_data), intent(in) :: data
+        integer :: index
+        if (.not. data%enabled) return
+        do index = 1,size(data%definitions)
+            if (coefficients%routing_method(data%definitions(index)%catchment) /= 0) cycle
+            call validate_mc_boundary( &
+                & data, &
+                & index)
+        end do
+    end subroutine validate_muskingum_boundaries
+
+    subroutine validate_mc_boundary( &
+        & data, &
+        & index)
+        use river_types, only: boundary_data
+        type(boundary_data), intent(in) :: data
         integer, intent(in) :: index
-        associate(definition => boundaries%prescribed%definitions(index))
+        associate ( &
+            & definition => data%definitions(index))
             if (definition%condition /= boundary_discharge) error stop 'Muskingum-Cunge supports discharge boundaries only'
             if (definition%mode == series_constant) then
                 if (definition%constant_value < 0) error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
             else
-                if (any(boundaries%prescribed%series(definition%series_index)%value < 0)) &
+                if (any(data%series(definition%series_index)%value < 0)) &
                     & error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
             end if
         end associate
     end subroutine validate_mc_boundary
 
-    subroutine mc_coefficients(channels, coefficients, catchment, k, c1, c2, c3, storage_weight)
+    subroutine mc_coefficients( &
+        & channels, &
+        & coefficients, &
+        & catchment, &
+        & k, &
+        & c1, &
+        & c2, &
+        & c3, &
+        & storage_weight)
         use geometry_types, only: river_geometry
         use river_types, only: river_parameters
         type(river_geometry), intent(in) :: channels
         type(river_parameters), intent(in) :: coefficients
         integer, intent(in) :: catchment
-        real(real64), intent(out) :: k, c1, c2, c3
+        real(real64), intent(out) :: k
+        real(real64), intent(out) :: c1
+        real(real64), intent(out) :: c2
+        real(real64), intent(out) :: c3
         real(real64), intent(out), optional :: storage_weight
-        real(real64) :: dx, x, dt, denominator, reference, width, slope, celerity
+        real(real64) :: dx
+        real(real64) :: x
+        real(real64) :: dt
+        real(real64) :: denominator
+        real(real64) :: reference
+        real(real64) :: width
+        real(real64) :: slope
+        real(real64) :: celerity
         dx = channels%river_length(catchment)*1000.0/coefficients%muskingum_reach_count(catchment)
         dt = coefficients%muskingum_timestep(catchment)
         k = dx/coefficients%wave_celerity(catchment)
@@ -269,12 +328,26 @@ contains
         if (present(storage_weight)) storage_weight = x
     end subroutine mc_coefficients
 
-    subroutine route_muskingum_cunge_network(settings, basin, channels, river_coefficients, boundaries, &
-        & exchange, hydraulics, flow_diagnostics, i_model_step, &
+    subroutine route_muskingum_cunge_network( &
+        & settings, &
+        & basin, &
+        & channels, &
+        & river_coefficients, &
+        & boundaries, &
+        & exchange, &
+        & hydraulics, &
+        & flow_diagnostics, &
+        & i_model_step, &
         & routing_settings)
         use configuration_types, only: run_settings
-        use geometry_types, only: catchment_geometry, river_geometry
-        use river_types, only: river_parameters, river_boundaries, land_river_exchange, river_state
+        use geometry_types, only: &
+            & catchment_geometry, &
+            & river_geometry
+        use river_types, only: &
+            & river_parameters, &
+            & river_boundaries, &
+            & land_river_exchange, &
+            & river_state
         use diagnostics_types, only: river_diagnostics
         type(routing_options), intent(in) :: routing_settings
         type(run_settings), intent(in) :: settings
@@ -286,26 +359,64 @@ contains
         type(river_state), intent(inout) :: hydraulics
         type(river_diagnostics), intent(inout) :: flow_diagnostics
         integer(int32), intent(in) :: i_model_step
-        integer :: catchment, downstream, step, count, boundary, index, reaches
+        integer :: catchment
+        integer :: downstream
+        integer :: step
+        integer :: count
+        integer :: boundary
+        integer :: index
+        integer :: reaches
         integer :: boundary_index(basin%catchment_count)
-        real(real64) :: duration, dt, start, finish, q, previous, k, c1, c2, c3, x, roundoff
-        real(real64) :: local(3), fractions(3), stores(3), input_components(3), output_components(3)
-        real(real64) :: available, requested, accepted, factor, loss, inflow, outflow, h, h_next, tolerance
-        real(real64), allocatable :: left(:,:), right(:,:), component_in(:,:,:), output_volume(:), output_fractions(:,:), method_storage(:)
+        real(real64) :: duration
+        real(real64) :: dt
+        real(real64) :: start
+        real(real64) :: finish
+        real(real64) :: q
+        real(real64) :: previous
+        real(real64) :: k
+        real(real64) :: c1
+        real(real64) :: c2
+        real(real64) :: c3
+        real(real64) :: x
+        real(real64) :: roundoff
+        real(real64) :: local(3)
+        real(real64) :: fractions(3)
+        real(real64) :: stores(3)
+        real(real64) :: input_components(3)
+        real(real64) :: output_components(3)
+        real(real64) :: available
+        real(real64) :: requested
+        real(real64) :: accepted
+        real(real64) :: factor
+        real(real64) :: loss
+        real(real64) :: inflow
+        real(real64) :: outflow
+        real(real64) :: h
+        real(real64) :: h_next
+        real(real64) :: tolerance
+        real(real64), allocatable :: left(:,:)
+        real(real64), allocatable :: right(:,:)
+        real(real64), allocatable :: component_in(:,:,:)
+        real(real64), allocatable :: output_volume(:)
+        real(real64), allocatable :: output_fractions(:,:)
+        real(real64), allocatable :: method_storage(:)
 
         duration = settings%model_timestep
         count = routing_settings%muskingum_substep_count
         if (count < 1) error stop 'Invalid Muskingum-Cunge routing timestep'
         dt = duration/count
-        allocate(left(basin%catchment_count,count), right(basin%catchment_count,count), &
-            & component_in(3,basin%catchment_count,count), output_volume(count), output_fractions(3,count), method_storage(count))
+        allocate (left(count,basin%catchment_count))
+        allocate (right(count,basin%catchment_count))
+        allocate (component_in(3,count,basin%catchment_count))
+        allocate (output_volume(count))
+        allocate (output_fractions(3,count))
+        allocate (method_storage(count))
         left = 0
         right = 0
         component_in = 0
         boundary_index = 0
         if (boundaries%prescribed%enabled) then
             do index = 1, size(boundaries%prescribed%definitions)
-                call validate_mc_boundary(boundaries, index)
                 boundary_index(boundaries%prescribed%definitions(index)%catchment) = index
             end do
         end if
@@ -326,38 +437,60 @@ contains
             fractions = [1.0_real64, 0.0_real64, 0.0_real64]
             if (sum(local) > 0) fractions = local/sum(local)
             do step = 1, count
-                left(catchment,step) = left(catchment,step)+previous+(step-1)*(sum(local)-previous)/count
-                right(catchment,step) = right(catchment,step)+previous+step*(sum(local)-previous)/count
-                component_in(:,catchment,step) = component_in(:,catchment,step) &
+                left(step,catchment) = left(step,catchment)+previous+(step-1)*(sum(local)-previous)/count
+                right(step,catchment) = right(step,catchment)+previous+step*(sum(local)-previous)/count
+                component_in(:,step,catchment) = component_in(:,step,catchment) &
                     & + fractions*dt*(previous+(step-0.5_real64)*(sum(local)-previous)/count)
             end do
-            hydraulics%incoming_q_current(catchment) = right(catchment,count)
+            hydraulics%incoming_q_current(catchment) = right(count,catchment)
             do step = 1, count
-                hydraulics%incoming_q_boundary(catchment,step) = left(catchment,step)
+                hydraulics%incoming_q_boundary(catchment,step) = left(step,catchment)
             end do
-            hydraulics%incoming_q_boundary(catchment,count+1) = right(catchment,count)
+            hydraulics%incoming_q_boundary(catchment,count+1) = right(count,catchment)
             stores = [hydraulics%groundwater_routing_volume(catchment), &
                 & hydraulics%subsurface_routing_volume(catchment), hydraulics%surface_routing_volume(catchment)]
             boundary = boundary_index(catchment)
             reaches = river_coefficients%muskingum_reach_count(catchment)
             if (reaches > 0) then
-                call mc_coefficients(channels, river_coefficients, catchment, k, c1, c2, c3, x)
-                call route_muskingum_cunge(exchange, hydraulics, catchment, hydraulics%outgoing_q_previous(catchment), &
-                    & q, reaches, count, c1, c2, c3, left(catchment,:), right(catchment,:), k, x, method_storage)
+                call mc_coefficients( &
+                    & channels, &
+                    & river_coefficients, &
+                    & catchment, &
+                    & k, &
+                    & c1, &
+                    & c2, &
+                    & c3, &
+                    & x)
+                call route_muskingum_cunge( &
+                    & exchange, &
+                    & hydraulics, &
+                    & catchment, &
+                    & hydraulics%outgoing_q_previous(catchment), &
+                    & q, &
+                    & reaches, &
+                    & count, &
+                    & c1, &
+                    & c2, &
+                    & c3, &
+                    & left(:,catchment), &
+                    & right(:,catchment), &
+                    & k, &
+                    & x, &
+                    & method_storage)
             else
                 hydraulics%outgoing_q_boundary(catchment,1) = hydraulics%outgoing_q_previous(catchment)
                 do step = 1, count
-                    hydraulics%outgoing_q_boundary(catchment,step+1) = right(catchment,step)
+                    hydraulics%outgoing_q_boundary(catchment,step+1) = right(step,catchment)
                 end do
             end if
             do step = 1, count
                 ! The kernel bounds evaporation separately at each input trace.
-                inflow = 0.5_real64*dt*(left(catchment,step)+right(catchment,step))
+                inflow = 0.5_real64*dt*(left(step,catchment)+right(step,catchment))
                 loss = 0
-                if (reaches > 0) loss = 0.5_real64*dt*(min(left(catchment,step), &
-                    & exchange%open_water_evaporation_q(catchment))+min(right(catchment,step), &
+                if (reaches > 0) loss = 0.5_real64*dt*(min(left(step,catchment), &
+                    & exchange%open_water_evaporation_q(catchment))+min(right(step,catchment), &
                     & exchange%open_water_evaporation_q(catchment)))
-                input_components = component_in(:,catchment,step)
+                input_components = component_in(:,step,catchment)
                 if (inflow > 0) input_components = input_components*(inflow-loss)/inflow
                 stores = stores+input_components
                 available = sum(stores)
@@ -405,14 +538,15 @@ contains
                 if (any(stores < -tolerance)) then
                     write(*,*) 'MC water-budget error: catchment, segment, available m3, outgoing m3', &
                         & catchment,step,available,output_volume(step)
-                    write(*,*) 'MC coefficients K,c1,c2,c3:',k,c1,c2,c3
+                    if (reaches > 0) write(*,*) 'MC coefficients K,c1,c2,c3:',k,c1,c2,c3
                     error stop 'Material negative Muskingum-Cunge routing storage'
                 end if
                 stores = max(stores,0.0_real64)
             end do
+            flow_diagnostics%routing_transferred_volume = flow_diagnostics%routing_transferred_volume+sum(output_volume)
             q = hydraulics%outgoing_q_boundary(catchment,count+1)
             if (boundary > 0) then
-                ! Interior reach momentum/history remains the natural recurrence; only the
+                ! Interior discharge/routing history remains the natural recurrence; only the
                 ! controlled outgoing face endpoint is replaced. Component stores own water.
                 hydraulics%initial_river_q(catchment,max(1,reaches+1)) = q
             end if
@@ -428,14 +562,13 @@ contains
             if (downstream > 0) then
                 do step = 1, count
                     if (boundary > 0) then
-                        left(downstream,step) = left(downstream,step)+output_volume(step)/dt
-                        right(downstream,step) = right(downstream,step)+output_volume(step)/dt
+                        left(step,downstream) = left(step,downstream)+output_volume(step)/dt
+                        right(step,downstream) = right(step,downstream)+output_volume(step)/dt
                     else
-                        left(downstream,step) = left(downstream,step)+hydraulics%outgoing_q_boundary(catchment,step)
-                        right(downstream,step) = right(downstream,step)+hydraulics%outgoing_q_boundary(catchment,step+1)
+                        left(step,downstream) = left(step,downstream)+hydraulics%outgoing_q_boundary(catchment,step)
+                        right(step,downstream) = right(step,downstream)+hydraulics%outgoing_q_boundary(catchment,step+1)
                     end if
-                    component_in(:,downstream,step) = component_in(:,downstream,step) &
-                        & +output_fractions(:,step)*output_volume(step)
+                    component_in(:,step,downstream) = component_in(:,step,downstream) +output_fractions(:,step)*output_volume(step)
                 end do
             end if
             flow_diagnostics%incremental_q(catchment) = sum(local)
@@ -444,12 +577,15 @@ contains
             if (q > 0) then
                 h = 3
                 do
-                    h_next = (q*channels%n_manning(catchment)/sqrt(channels%river_slope(catchment)))**0.6 &
-                        & *(channels%river_width(catchment)+2*h)**0.4/channels%river_width(catchment)
+                    ! Log-space inversion preserves positive depth when q*n underflows near dry flow.
+                    h_next = exp(0.6_real64*(log(q)+log(real(channels%n_manning(catchment),real64)) &
+                        & -0.5_real64*log(real(channels%river_slope(catchment),real64))) &
+                        & +0.4_real64*log(real(channels%river_width(catchment),real64)+2*h) &
+                        & -log(real(channels%river_width(catchment),real64)))
                     if (abs(h_next-h) < 0.005) exit
                     h = h_next
                 end do
-                hydraulics%flow_velocity(catchment) = q/(h_next*channels%river_width(catchment))
+                if (h_next > 0) hydraulics%flow_velocity(catchment) = q/(h_next*real(channels%river_width(catchment),real64))
             end if
         end do
     end subroutine route_muskingum_cunge_network
@@ -490,8 +626,10 @@ contains
         real(real64), intent(in) :: c_up_curr      ! current upstream-flow coefficient [1]
         real(real64), intent(in) :: c_down_prev    ! previous downstream-flow coefficient [1]
         real(real64), intent(out) :: q_out         ! downstream routed river discharge [m3/s]
-        real(real64), intent(in) :: input_left(n_step), input_right(n_step)
-        real(real64), intent(in) :: travel_time, storage_weight
+        real(real64), intent(in) :: input_left(n_step)
+        real(real64), intent(in) :: input_right(n_step)
+        real(real64), intent(in) :: travel_time
+        real(real64), intent(in) :: storage_weight
         real(real64), intent(out) :: storage_profile(n_step)
         integer(int32) :: i_step
         integer(int32) :: i_reach
@@ -528,8 +666,7 @@ contains
                             & +0.5_real64*(c_up_prev-c_up_curr)*(q(1,i_step) &
                             & -max(input_left(i_step)-q_evap(i_catch),0.0_real64))
                     else
-                        q_next = c_up_prev*q(i_reach,i_step)+c_up_curr*q(i_reach,i_step+1) &
-                            & +c_down_prev*q(i_reach+1,i_step)
+                        q_next = c_up_prev*q(i_reach,i_step)+c_up_curr*q(i_reach,i_step+1) +c_down_prev*q(i_reach+1,i_step)
                     end if
                     q(i_reach + 1, i_step + 1) = q_next
                     tolerance = 128*epsilon(q_next)*max(1.0_real64,maxval(abs(q(:,i_step))), &

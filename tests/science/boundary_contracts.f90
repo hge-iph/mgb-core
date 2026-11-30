@@ -91,7 +91,7 @@ program boundary_contracts
             & partition(i_step), &
             & partition(i_step + 1), &
             & conditions, &
-        & diagnostics)
+            & diagnostics)
         volume = volume + conditions%discharge(3)*(partition(i_step + 1) - partition(i_step))
     end do
     if (abs(volume - 9000) > 1.e-10_real64) error stop 'Instantaneous volume depends on CFL partition'
@@ -108,7 +108,7 @@ program boundary_contracts
             & partition(i_step), &
             & partition(i_step + 1), &
             & conditions, &
-        & diagnostics)
+            & diagnostics)
         volume = volume + conditions%discharge(3)*(partition(i_step + 1) - partition(i_step))
     end do
     if (abs(volume - 12000) > 1.e-10_real64) error stop 'Interval means lost volume at knots'
