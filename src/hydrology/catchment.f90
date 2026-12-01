@@ -910,8 +910,7 @@ contains
 
         use config, only: &
             & routing_method, &
-            & subsurface_drainage_timescale, &
-            & inverse_subsurface_drainage_timescale
+            & subsurface_drainage_timescale
         use state, only: current_flooded_area
 
         implicit none
@@ -1025,13 +1024,7 @@ contains
         end if
 
         ! Limits drainage to avoid negative storage
-        ! The old constant division used a real64 reciprocal with Intel and division with GNU.
-        ! Preserve those compiler arithmetic paths for the configured state limiter.
-#if defined(__INTEL_LLVM_COMPILER) || defined(__INTEL_COMPILER)
-        d_int = min(d_int, w*inverse_subsurface_drainage_timescale)
-#else
         d_int = min(d_int, w/subsurface_drainage_timescale)
-#endif
         ! this assumptions are ok cause
         d_int = max(d_int, 0.0)
         ! hydr. conductivy can drop fast

@@ -7,26 +7,10 @@ follow older code notes, papers, local patches, and model datasets.
 ## Absolute parameter inputs
 
 The model consumes supplied vegetation resistance, WC, and Kinf directly.
-Prepared inputs therefore carry the effective parameter values previously
-created inside the model. The explicit one-time migration preserves an
-existing dataset's parameterization by applying:
-
-- vegetation resistance ×1.5;
-- WC = min(WC, 0.1); and
-- Kinf = min(Kint, 20 mm/day).
-
-```bash
-python3 scripts/migrate_parameter_inputs.py --source-dir input --output-dir prepared-input
-```
-
-The source stays unchanged. Use the new directory as the runtime `input/`
-directory. `parameter_migration.json` records the transformations and source/
-prepared fingerprints; the helper rejects an existing output or migration
-record to prevent repeat application. It preserves labels, headers, line
-endings, and fixed field widths, and requires each field to reproduce the
-exact target float32 value. An unrepresentable value fails visibly instead
-of being rounded to fit. Explicit decimal points can preserve more digits
-within the existing readers, such as `.015` in a five-character field.
+The former resistance multiplier of 1.5, WC ceiling of 0.1, and replacement
+of Kinf with `min(Kint,20)` have been removed. Input values now express the
+intended physical parameters. Existing parameter files and regression
+references require review and updates for this input contract.
 
 Optional model settings retain the former scientific coefficients and
 state-dependent controls, including canopy storage's timestep factor. The

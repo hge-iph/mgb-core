@@ -22,14 +22,14 @@ configuration values, restart precedence, canopy timestep scaling, configurable
 subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
 and compiled production routines with bounds checking.
 
-The Magdalena manifests explicitly declare `effective-parameters-v1` input
-preparation. After archive/file verification and configuration overrides, the
-harness uses the shared offline migration helper on the staged copy:
-resistance ×1.5, WC=min(WC,0.1), Kinf=min(Kint,20). The source archive, expected
-outputs, and tolerances retain their pinned values. The staged
-`parameter_migration.json` records source/prepared fingerprints. This step
-preserves the fixture's effective parameters while the executable consumes
-absolute values directly.
+The Magdalena v1 parameter files and reference outputs reflect the former
+runtime resistance multiplier of 1.5, WC ceiling of 0.1, and Kinf replacement
+with `min(Kint,20)`. The model now consumes those parameters directly.
+Both official Magdalena comparisons currently fail and require updated
+parameter files and reference outputs for the absolute-parameter contract.
+The tests stage the released inputs unchanged apart from their existing
+configuration overrides. Release digests, reference outputs, tolerances, and
+failure reporting retain their existing values.
 
 ## Release downloads and offline fixtures
 

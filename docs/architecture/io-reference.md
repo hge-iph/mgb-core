@@ -109,8 +109,8 @@ threshold denominators defined. Kinf is the finite, nonnegative floodplain
 infiltration rate in mm/day; zero disables infiltration. Flooded-area and soil
 saturation factors and timestep conversion are applied to that supplied rate.
 
-Existing datasets can preserve their former effective parameterization using
-the explicit [one-time input migration](../migration/overview.md#absolute-parameter-inputs).
+Existing parameter files require review against this
+[absolute-parameter input contract](../migration/overview.md#absolute-parameter-inputs).
 
 Numeric text fields and row ordering are preserved. The descriptive HRU labels
 blc_01 through blc_09 replace the old labels without changing any numeric row

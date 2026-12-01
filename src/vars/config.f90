@@ -35,7 +35,6 @@ module config
     real(real32) :: unrestricted_et_soil_water_fraction = 0.80
     ! Minimum subsurface drainage timescale [days], applied to current soil storage.
     real(real32) :: subsurface_drainage_timescale = 10.0
-    real(real64) :: inverse_subsurface_drainage_timescale = 0.1_real64
     ! Coefficient in the existing timestep-scaled canopy storage expression.
     real(real32) :: canopy_storage_per_lai = 0.4
     ! Qref [m3/s] = coefficient * upstream drainage area [km2] ** exponent.

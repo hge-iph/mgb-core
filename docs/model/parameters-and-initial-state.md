@@ -67,9 +67,10 @@ runoff more responsive to smaller rainfall events. Increasing $K_{int}$ or
 $K_{bas}$ increases the corresponding soil drainage rate, subject to storage
 and timestep limits.
 
-The executable uses supplied `Wc` and `Kinf` directly. The
-[one-time migration](../migration/overview.md#absolute-parameter-inputs) preserves
-the effective values of older parameter sets. `CAP=0` disables capillary return. The precise flux equations and their limiting order are documented in
+The executable uses supplied `Wc` and `Kinf` directly. Existing parameter
+files require review against the
+[absolute-parameter input contract](../migration/overview.md#absolute-parameter-inputs).
+`CAP=0` disables capillary return. The precise flux equations and their limiting order are documented in
 [Soil and catchment processes](soil-and-catchment-processes.md).
 
 ## Catchment delay and initial-baseflow parameters

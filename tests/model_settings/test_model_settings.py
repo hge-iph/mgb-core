@@ -6,10 +6,6 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from migrate_parameter_inputs import float32, prepare_effective_parameters
 import unittest
 
 PARSER = argparse.ArgumentParser()
@@ -20,7 +16,7 @@ DRIVER = ARGS.driver.resolve()
 
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
-                  wm=100, fraction=100, dt=86400, restart=False, success=True, resistance=60, prepare=False):
+                  wm=100, fraction=100, dt=86400, restart=False, success=True):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
@@ -41,7 +37,7 @@ class ModelSettings(unittest.TestCase):
                       f'{"land":10}' + f'{0.2:5.2f}'*12,
                       'LAI', 'months', f'{"land":10}' + f'{3:5.2f}'*12,
                       'height', 'months', f'{"land":10}' + f'{1:5.2f}'*12,
-                      'resistance', 'months', f'{"land":10}' + f'{resistance:5.2f}'*12]
+                      'resistance', 'months', f'{"land":10}' + f'{60:5.2f}'*12]
             (inputs / 'vegetation.par').write_text('\n'.join(blocks)+'\n')
             (inputs / 'climate.reg').write_text('region\n     1     1\n')
             row = f'{"land":10}' + ''.join(f'{x:8.3f}' for x in (wm, .3, 1, kint, .2, 0, wc, kinf))
@@ -50,8 +46,6 @@ class ModelSettings(unittest.TestCase):
                 f'{"QB":10}{.01:8.6f}\n')
             (inputs / 'mini.gtp').write_text('catchment\n'+
                 f'1 1 0 0 1 1 100 100 1 1 1 -1 2 0 10 1 0.03 {fraction}\n')
-            if prepare:
-                prepare_effective_parameters(inputs)
             if restart:
                 (root / 'hotstart').mkdir()
                 # One catchment and HRU: WM state + six stores/flows + canopy +
@@ -82,12 +76,6 @@ class ModelSettings(unittest.TestCase):
         self.assertEqual(resistance, 60)
         q, _ = self.run_model('static', routing='reference_discharge_coefficient=2, reference_discharge_exponent=0.5')
         self.assertEqual(q, 20)
-
-    def test_migrated_fractional_fields_through_compiled_readers(self):
-        values = self.run_model('static_bits', resistance=.01, wc=.3, kint=30, prepare=True)
-        expected = [float32(float32(.01)*float32(1.5)), float32(.1), float32(20)]
-        self.assertEqual([int(value) for value in values],
-                         [struct.unpack('<i', struct.pack('<f', value))[0] for value in expected])
 
     def test_cold_start_fraction_and_restart_precedence(self):
         for fraction in (0, .35, 1):

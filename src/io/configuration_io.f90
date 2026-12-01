@@ -23,7 +23,6 @@ contains
             & year
         use config, only: &
             & subsurface_drainage_timescale, &
-            & inverse_subsurface_drainage_timescale, &
             & initial_soil_water_fraction, &
             & unrestricted_et_soil_water_fraction, &
             & canopy_storage_per_lai, &
@@ -140,7 +139,6 @@ contains
 
         if (.not. ieee_is_finite(subsurface_drainage_timescale) .or. subsurface_drainage_timescale <= 0.0) &
             & error stop 'subsurface_drainage_timescale must be finite and positive [days]'
-        inverse_subsurface_drainage_timescale = 1.0_real64/real(subsurface_drainage_timescale, real64)
 
         ! Parse start and end simulation dates from strings
         call parse_date_string( &

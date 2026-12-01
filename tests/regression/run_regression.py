@@ -9,9 +9,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from migrate_parameter_inputs import PREPARATION, prepare_effective_parameters
-
 from compare_regression import RegressionFailure, case_shape, compare_manifest, load_manifest
 from report_regression import ReportFailure, validate_thresholds, write_report
 from resolve_fixtures import FixtureFailure, load_metadata, resolve_fixtures
@@ -44,12 +41,6 @@ def stage_case(case_dir: Path, manifest: dict, results_dir: Path,
     for relative_path in manifest.get("input_overrides", []):
         source = case_dir / relative_path
         shutil.copy2(source, results_dir / "input" / source.name)
-    preparation = manifest.get("input_preparation")
-    if preparation is not None:
-        if preparation != PREPARATION:
-            raise ValueError(f"Unknown declared input preparation: {preparation}")
-        print(f"Preparing staged {preparation}: resistance ×1.5; WC=min(WC,0.1); Kinf=min(Kint,20)")
-        prepare_effective_parameters(results_dir / "input")
     output_dir.mkdir(parents=True, exist_ok=True)
     return output_dir
 

@@ -38,6 +38,5 @@
     "metadata": "../fixtures.json",
     "input_dir": "magdalena_inertial/input",
     "expected_dir": "magdalena_muskingum/expected"
-  },
-  "input_preparation": "effective-parameters-v1"
+  }
 }
