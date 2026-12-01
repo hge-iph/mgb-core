@@ -208,7 +208,7 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `ALB(:,:,:)` | `albedo(:,:,:)` | Albedo; `(HRU, month, climate region)`, dimensionless |
 | `RIAF(:,:,:)` | `leaf_area_index(:,:,:)` | Leaf-area index; `(HRU, month, climate region)`, dimensionless |
 | `Z(:,:,:)` | `vegetation_height(:,:,:)` | Vegetation height; `(HRU, month, climate region)`, m |
-| `RS(:,:,:)` | `surface_resistance(:,:,:)` | Minimum surface resistance; `(HRU, month, climate region)`, s/m; current reader retains the legacy ×1.5 adjustment |
+| `RS(:,:,:)` | `surface_resistance(:,:,:)` | Minimum surface resistance; `(HRU, month, climate region)`, s/m; reader uses the supplied absolute values |
 | `WM(:,:)` | `max_soil_water_storage(:,:)` | Maximum soil-water storage; `(subbasin, HRU)`, mm |
 | `B(:,:)` | `b_arno(:,:)` | ARNO shape parameter; `(subbasin, HRU)`, dimensionless |
 | `KBAS(:,:)` | `groundwater_conductivity(:,:)` | Groundwater conductivity; `(subbasin, HRU)`, mm/day |

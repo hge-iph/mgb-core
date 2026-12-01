@@ -77,6 +77,34 @@ if(BUILD_TESTING)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_fortran_architecture.py
     )
 
+    add_executable(model_settings_driver
+        ${MGB_COMMON_SOURCES}
+        ${MGB_VARIABLE_SOURCES}
+        src/hydrology/catchment.f90
+        src/hydrology/river_muskingum.f90
+        src/hydrology/river_inertial.f90
+        src/io/configuration_io.f90
+        src/io/static_input_io.f90
+        src/io/hotstart_io.f90
+        tests/model_settings/driver.f90
+    )
+    set_target_properties(model_settings_driver PROPERTIES
+        Fortran_MODULE_DIRECTORY "${CMAKE_BINARY_DIR}/test-modules"
+    )
+    mgb_configure_fortran_target(model_settings_driver)
+    # Check nondefault substep dimensions and endpoints at runtime.
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(model_settings_driver PRIVATE -fcheck=bounds)
+    elseif(WIN32)
+        target_compile_options(model_settings_driver PRIVATE /check:bounds)
+    else()
+        target_compile_options(model_settings_driver PRIVATE -check bounds)
+    endif()
+    add_test(NAME model_settings
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model_settings/test_model_settings.py
+                --driver $<TARGET_FILE:model_settings_driver>
+    )
+
     set(MGB_REGRESSION_FIXTURES_DIR "" CACHE PATH "Verified extracted regression fixtures (offline)")
     set(MGB_REGRESSION_CACHE_DIR "" CACHE PATH "Regression release archive cache")
     set(mgb_fixture_arguments)

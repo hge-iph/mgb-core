@@ -4,6 +4,23 @@ This reference maps the flat Fortran source tree and runtime interface before
 the architecture refactor to the current modules and names. It helps readers
 follow older code notes, papers, local patches, and model datasets.
 
+## Explicit model settings
+
+Existing namelists may omit the new optional settings; their defaults are
+listed in the [I/O reference](../architecture/io-reference.md#configuration).
+Cold-start storage, unrestricted ET threshold, reference-discharge law, and
+Muskingum substeps retain their former defaults. Hotstart soil storage retains
+precedence over the cold-start fraction.
+
+Three input corrections change existing runs: vegetation resistance now uses
+absolute supplied values; active soil WC uses its supplied value instead of
+the former 0.1 cap; and floodplain infiltration uses supplied `Kinf`, including
+zero, instead of the former `min(Kint,20)` overwrite. Review those fields when
+migrating calibrated inputs. Canopy storage is now a capacity in mm,
+`canopy_storage_per_lai * LAI`, for every timestep; the former timestep factor
+changed capacity for subdaily runs. Actual evaporation and other fluxes retain
+timestep scaling. These changes can alter existing regression outputs.
+
 ## Reference versions
 
 | Reference | Revision | Meaning |

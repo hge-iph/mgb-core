@@ -1,5 +1,6 @@
 module configuration_io
 
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -21,6 +22,12 @@ contains
             & month, &
             & year
         use config, only: &
+            & initial_soil_water_fraction, &
+            & unrestricted_et_soil_water_fraction, &
+            & canopy_storage_per_lai, &
+            & reference_discharge_coefficient, &
+            & reference_discharge_exponent, &
+            & configured_muskingum_substep_count => muskingum_substep_count, &
             & catchment_count, &
             & climate_region_count, &
             & io_unit_config, &
@@ -84,6 +91,9 @@ contains
         integer(int32) :: i_min_end
         real(real64) jday_end
 
+        ! Parse as real to detect fractional values even on compilers that coerce
+        ! a real namelist token into an integer. Routing stores the validated integer.
+        real(real64) :: muskingum_substep_count
         real(real32) :: downstream_boundary_slope
         ! Downstream boundary slope in metres per kilometre.
 
@@ -91,13 +101,15 @@ contains
 
         namelist /model/ simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
-            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count
+            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
+            & initial_soil_water_fraction, unrestricted_et_soil_water_fraction, canopy_storage_per_lai
 
         namelist /forcing/ use_temperature_timeseries, use_radiation_timeseries, &
             & use_humidity_timeseries, use_wind_timeseries, use_pressure_timeseries, &
             & monthly_radiation_option
 
-        namelist /routing/ routing_mode, thread_count, downstream_boundary_slope, courant_alpha
+        namelist /routing/ routing_mode, thread_count, downstream_boundary_slope, courant_alpha, &
+            & reference_discharge_coefficient, reference_discharge_exponent, muskingum_substep_count
 
         namelist /output/ write_discharge, write_water_surface_elevation, write_flooded_level, &
             & write_runoff, write_soil_water, write_soil_saturation, write_total_water_storage, &
@@ -108,8 +120,20 @@ contains
             & write_interception_storage, write_groundwater_flux, write_subsurface_flux, &
             & write_surface_flux, write_flooded_area
 
+        muskingum_substep_count = real(configured_muskingum_substep_count, real64)
+
         open (io_unit_config, file=input_directory//'config.nml', status='old', action='read')
         read (io_unit_config, nml=model)
+
+        if (.not. ieee_is_finite(initial_soil_water_fraction) .or. &
+            & initial_soil_water_fraction < 0.0 .or. initial_soil_water_fraction > 1.0) &
+            & error stop 'initial_soil_water_fraction must be finite and in [0,1]'
+        ! The unrestricted threshold must exceed the fixed 0.1 WM wilting threshold.
+        if (.not. ieee_is_finite(unrestricted_et_soil_water_fraction) .or. &
+            & unrestricted_et_soil_water_fraction <= 0.1 .or. unrestricted_et_soil_water_fraction > 1.0) &
+            & error stop 'unrestricted_et_soil_water_fraction must be finite and in (0.1,1]'
+        if (.not. ieee_is_finite(canopy_storage_per_lai) .or. canopy_storage_per_lai < 0.0) &
+            & error stop 'canopy_storage_per_lai must be finite and nonnegative [mm per LAI]'
 
         ! Parse start and end simulation dates from strings
         call parse_date_string( &
@@ -140,6 +164,19 @@ contains
         overland_manning_n = 0.1
 
         read (io_unit_config, nml=routing)
+
+        if (.not. ieee_is_finite(reference_discharge_coefficient) .or. reference_discharge_coefficient <= 0.0) &
+            & error stop 'reference_discharge_coefficient must be finite and positive'
+        if (.not. ieee_is_finite(reference_discharge_exponent) .or. reference_discharge_exponent <= 0.0) &
+            & error stop 'reference_discharge_exponent must be finite and positive'
+        if (.not. ieee_is_finite(muskingum_substep_count)) &
+            & error stop 'muskingum_substep_count must be a finite positive integer'
+        if (muskingum_substep_count < 1.0_real64 .or. &
+            & muskingum_substep_count > real(huge(configured_muskingum_substep_count) - 1, real64)) &
+            & error stop 'muskingum_substep_count must be a positive integer with room for the endpoint'
+        configured_muskingum_substep_count = int(muskingum_substep_count, int32)
+        if (real(configured_muskingum_substep_count, real64) /= muskingum_substep_count) &
+            & error stop 'muskingum_substep_count must be an integer'
 
         downstream_water_surface_slope = downstream_boundary_slope
         downstream_water_surface_slope = downstream_water_surface_slope*0.001

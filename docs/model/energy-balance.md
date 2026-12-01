@@ -170,14 +170,14 @@ of current numerical behavior.
 
 ## Soil-moisture control of surface resistance
 
-The monthly HRU value read from `vegetation.par` is multiplied by 1.5 during
-input preparation. Call the resulting minimum resistance $r_{s,\min}$. With
+The monthly HRU value read from `vegetation.par` is the minimum resistance
+$r_{s,\min}$ in s/m. With
 soil storage $W$ and maximum storage $W_m$, the current thresholds are
 
 $$
 W_w=0.1W_m,
 \qquad
-W_u=0.8W_m.
+W_u=f_uW_m.
 $$
 
 For $W_w<W<W_u$, the moisture multiplier is
@@ -205,7 +205,8 @@ an implementation behavior, not part of the conceptual Penman-Monteith
 formulation. An open-water HRU is identified by $W_m<0.1\ \mathrm{mm}$ in
 this calculation and uses $r_s=0$ without that multiplier.
 
-The executable uses $0.8W_m$ as the upper soil-moisture threshold.
+`unrestricted_et_soil_water_fraction` supplies $f_u$ (default 0.80),
+with $0.1 < f_u \leq 1$.
 
 ## Penman-Monteith demand
 
@@ -234,8 +235,12 @@ and $LAI$ the monthly leaf-area index. The maximum interception storage in the
 current executable is
 
 $$
-S_{i,\max}=0.4LAI\frac{\Delta t}{86400}.
+S_{i,\max}=c_iLAI.
 $$
+
+`canopy_storage_per_lai` supplies $c_i$ in mm per unit LAI (default 0.4).
+This storage capacity has the same value for hourly and daily timesteps.
+Evaporation demand retains its timestep scaling.
 
 The store fills before water reaches the soil:
 

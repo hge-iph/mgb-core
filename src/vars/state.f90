@@ -98,9 +98,11 @@ contains
     subroutine allocate_state( &
         & catchment_count, &
         & hru_count, &
-        & max_muskingum_reach_count)
+        & max_muskingum_reach_count, &
+        & muskingum_substep_count)
         integer(int32), intent(in) :: catchment_count
         integer(int32), intent(in) :: hru_count
+        integer(int32), intent(in) :: muskingum_substep_count
         integer(int32), intent(in) :: max_muskingum_reach_count
 
         allocate (catchment_q_previous(catchment_count))
@@ -124,8 +126,8 @@ contains
 
         allocate (initial_river_q(catchment_count, &
             & max_muskingum_reach_count + 1))
-        allocate (incoming_q_boundary(catchment_count + 1, 25))
-        allocate (outgoing_q_boundary(catchment_count + 1, 25))
+        allocate (incoming_q_boundary(catchment_count + 1, muskingum_substep_count + 1))
+        allocate (outgoing_q_boundary(catchment_count + 1, muskingum_substep_count + 1))
         allocate (incoming_q_previous(catchment_count + 1))
         allocate (outgoing_q_previous(catchment_count))
         allocate (incoming_q_current(catchment_count + 1))

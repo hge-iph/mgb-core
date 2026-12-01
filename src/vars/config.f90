@@ -30,6 +30,15 @@ module config
     integer(int32) :: pseudo_2d_enabled
     integer(int32) :: thread_count
     integer(int32) :: inertial_catchment_count
+    ! Optional model settings retain the former numerical constants by default.
+    real(real32) :: initial_soil_water_fraction = 0.15
+    real(real32) :: unrestricted_et_soil_water_fraction = 0.80
+    ! Canopy storage capacity [mm per unit LAI], independent of timestep.
+    real(real32) :: canopy_storage_per_lai = 0.4
+    ! Qref [m3/s] = coefficient * upstream drainage area [km2] ** exponent.
+    real(real32) :: reference_discharge_coefficient = 0.333
+    real(real32) :: reference_discharge_exponent = 0.7
+    integer(int32) :: muskingum_substep_count = 24
     real(real64) :: courant_alpha
     real(real64) :: downstream_water_surface_slope
     real(real64) :: overland_flow_width

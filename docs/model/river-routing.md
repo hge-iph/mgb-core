@@ -39,10 +39,14 @@ A reference discharge is derived from upstream drainage area $A_d$ in square
 kilometres:
 
 $$
-Q_0=0.333A_d^{0.7},
+Q_0=c_qA_d^{e_q},
 $$
 
-where $Q_0$ is in cubic metres per second. This value is calculated while
+where $Q_0$ is in cubic metres per second. The routing settings
+`reference_discharge_coefficient` ($c_q$, default 0.333) and
+`reference_discharge_exponent` ($e_q$, default 0.7) define this law.
+$A_d$ is total upstream drainage area including the current catchment.
+This value is calculated while
 `mini.gtp` is read; it is not itself an input column. Muskingum-Cunge uses
 $Q_0$ to derive celerity and reach parameters, while local-inertial routing
 also uses it to initialize discharge, depth, and volume. Muskingum-Cunge state
