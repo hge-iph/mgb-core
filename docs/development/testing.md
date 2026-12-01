@@ -19,8 +19,17 @@ release data, and `compare_regression.py` compares local output files. CTest
 also runs the architecture check and regression-harness unit tests.
 `model_settings` exercises optional defaults, nondefault settings, invalid
 configuration values, restart precedence, canopy timestep scaling, configurable
-WC/infiltration limits, and nondefault routing substeps using synthetic inputs
+subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
 and compiled production routines with bounds checking.
+
+The Magdalena manifests explicitly declare `effective-parameters-v1` input
+preparation. After archive/file verification and configuration overrides, the
+harness uses the shared offline migration helper on the staged copy:
+resistance ×1.5, WC=min(WC,0.1), Kinf=min(Kint,20). The source archive, expected
+outputs, and tolerances retain their pinned values. The staged
+`parameter_migration.json` records source/prepared fingerprints. This step
+preserves the fixture's effective parameters while the executable consumes
+absolute values directly.
 
 ## Release downloads and offline fixtures
 

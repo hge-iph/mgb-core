@@ -22,9 +22,8 @@ contains
             & month, &
             & year
         use config, only: &
-            & surface_resistance_multiplier, &
-            & max_capillary_threshold_fraction, &
-            & max_floodplain_infiltration, &
+            & subsurface_drainage_timescale, &
+            & inverse_subsurface_drainage_timescale, &
             & initial_soil_water_fraction, &
             & unrestricted_et_soil_water_fraction, &
             & canopy_storage_per_lai, &
@@ -106,7 +105,7 @@ contains
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
             & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
             & initial_soil_water_fraction, unrestricted_et_soil_water_fraction, canopy_storage_per_lai, &
-            & surface_resistance_multiplier, max_capillary_threshold_fraction, max_floodplain_infiltration
+            & subsurface_drainage_timescale
 
         namelist /forcing/ use_temperature_timeseries, use_radiation_timeseries, &
             & use_humidity_timeseries, use_wind_timeseries, use_pressure_timeseries, &
@@ -139,13 +138,9 @@ contains
         if (.not. ieee_is_finite(canopy_storage_per_lai) .or. canopy_storage_per_lai < 0.0) &
             & error stop 'canopy_storage_per_lai must be finite and nonnegative'
 
-        if (.not. ieee_is_finite(surface_resistance_multiplier) .or. surface_resistance_multiplier < 0.0) &
-            & error stop 'surface_resistance_multiplier must be finite and nonnegative'
-        if (.not. ieee_is_finite(max_capillary_threshold_fraction) .or. &
-            & max_capillary_threshold_fraction <= 0.0 .or. max_capillary_threshold_fraction >= 1.0) &
-            & error stop 'max_capillary_threshold_fraction must be finite and in (0,1)'
-        if (.not. ieee_is_finite(max_floodplain_infiltration) .or. max_floodplain_infiltration < 0.0) &
-            & error stop 'max_floodplain_infiltration must be finite and nonnegative [mm/day]'
+        if (.not. ieee_is_finite(subsurface_drainage_timescale) .or. subsurface_drainage_timescale <= 0.0) &
+            & error stop 'subsurface_drainage_timescale must be finite and positive [days]'
+        inverse_subsurface_drainage_timescale = 1.0_real64/real(subsurface_drainage_timescale, real64)
 
         ! Parse start and end simulation dates from strings
         call parse_date_string( &

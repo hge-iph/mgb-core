@@ -86,9 +86,8 @@ $$
 W_{bas}=w_cW_m,
 $$
 
-where $w_c$ is the fractional threshold read from `soil.par`. The executable
-limits $w_c$ to `max_capillary_threshold_fraction` (default 0.1) before
-using it. The daily percolation rate is
+where $w_c$ is the supplied fractional threshold from `soil.par`, finite
+and strictly between 0 and 1 for active soil HRUs. The daily percolation rate is
 
 $$
 d_{bas}=
@@ -136,9 +135,9 @@ K_{int}\left(\dfrac{W-W_{int}}{W_m-W_{int}}\right)^{3+2/\lambda},
 $$
 
 Before conversion to the timestep depth, the rate is constrained numerically
-to $0\leq d_{int}\leq W/10$. Although $W/10$ is formed directly from storage
-in millimetres, the source treats that number as the upper daily rate. The
-final depth is $D_{int}=d_{int}\Delta t/86400$.
+to $0\leq d_{int}\leq W/T_s$, where `subsurface_drainage_timescale` supplies
+$T_s$ in days (default 10). The limit depends on the current soil-water
+storage. The final depth is $D_{int}=d_{int}\Delta t/86400$.
 
 ## Floodplain infiltration and land-area adjustment
 
@@ -147,19 +146,13 @@ $A_f$ be the current flooded area and $A_c$ the catchment area, both in square
 kilometres. The implemented daily infiltration rate is
 
 $$
-d_{inf}=\frac{A_f}{A_c}K_{inf,eff}
+d_{inf}=\frac{A_f}{A_c}K_{inf}
 \left(1-\frac{W}{W_m}\right),
 $$
 
-with
-
-$$
-K_{inf,eff}=\min(K_{int},K_{inf,max}).
-$$
-
-`max_floodplain_infiltration` supplies $K_{inf,max}$ in mm/day (default 20).
-The calculation retains its overwrite of the legacy `Kinf` field with this
-derived rate.
+where $K_{inf}$ is the supplied infiltration parameter in mm/day. It is
+finite and nonnegative; zero disables infiltration. The flooded-area and
+soil-saturation factors remain state-dependent.
 
 The timestep depth is $D_{inf}=d_{inf}\Delta t/86400$. At the same time, the
 initial ARNO surface runoff $D_{sup}^{*}$, post-interception precipitation

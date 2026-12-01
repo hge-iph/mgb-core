@@ -45,5 +45,6 @@
   },
   "input_overrides": [
     "input/config.nml"
-  ]
+  ],
+  "input_preparation": "effective-parameters-v1"
 }

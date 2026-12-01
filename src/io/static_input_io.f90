@@ -1,5 +1,6 @@
 module static_input_io
 
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -38,8 +39,7 @@ contains
             & io_unit_climate_region, &
             & io_unit_fixed_parameter, &
             & hru_count, &
-            & input_directory, &
-            & surface_resistance_multiplier
+            & input_directory
         use attributes, only: climate_region
         use parameters, only: &
             & albedo, &
@@ -93,7 +93,6 @@ contains
             end do
         end do
 
-        surface_resistance = surface_resistance*surface_resistance_multiplier
         close (io_unit_fixed_parameter)
 
         !Open Climate Region file
@@ -165,6 +164,10 @@ contains
                     & capillary_threshold_fraction(i_sub, i_hru), &
                     & floodplain_infiltration_rate(i_sub, i_hru)
 
+                if (.not. ieee_is_finite(floodplain_infiltration_rate(i_sub, i_hru)) .or. &
+                    & floodplain_infiltration_rate(i_sub, i_hru) < 0.0) &
+                    & error stop 'soil.par Kinf must be finite and nonnegative [mm/day]'
+
             end do
 
             read (io_unit_calibrated_parameter, 73) header_fields(1), &
@@ -216,6 +219,7 @@ contains
             & river_width
         use parameters, only: &
             & max_soil_water_storage, &
+            & capillary_threshold_fraction, &
             & reference_q, &
             & subbasin_outlet_catchment
 
@@ -333,6 +337,22 @@ contains
                 end do
             end do
         end if
+
+        ! Validate direct WC after redistribution establishes active HRU fractions.
+        do i_catch = 1, catchment_count
+            i_sub = catchment_subbasin(i_catch)
+            if (i_sub < first_subbasin .or. i_sub > last_subbasin) cycle
+            do i_hru = 1, hru_count
+                if (hru_percentage(i_catch, i_hru) < 0.0001 .or. &
+                    & max_soil_water_storage(i_sub, i_hru) <= 0.001) cycle
+                if (.not. ieee_is_finite(capillary_threshold_fraction(i_sub, i_hru)) .or. &
+                    & capillary_threshold_fraction(i_sub, i_hru) <= 0.0 .or. &
+                    & capillary_threshold_fraction(i_sub, i_hru) >= 1.0) then
+                    write (*, *) 'Invalid WC at catchment, subbasin, HRU:', i_catch, i_sub, i_hru
+                    error stop 'soil.par WC must be finite and in (0,1) for active soil HRUs'
+                end if
+            end do
+        end do
 
         write (*, *) ''
 

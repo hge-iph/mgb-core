@@ -6,6 +6,10 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+from migrate_parameter_inputs import float32, prepare_effective_parameters
 import unittest
 
 PARSER = argparse.ArgumentParser()
@@ -16,7 +20,7 @@ DRIVER = ARGS.driver.resolve()
 
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
-                  wm=100, fraction=100, dt=86400, restart=False, success=True):
+                  wm=100, fraction=100, dt=86400, restart=False, success=True, resistance=60, prepare=False):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
@@ -37,7 +41,7 @@ class ModelSettings(unittest.TestCase):
                       f'{"land":10}' + f'{0.2:5.2f}'*12,
                       'LAI', 'months', f'{"land":10}' + f'{3:5.2f}'*12,
                       'height', 'months', f'{"land":10}' + f'{1:5.2f}'*12,
-                      'resistance', 'months', f'{"land":10}' + f'{60:5.2f}'*12]
+                      'resistance', 'months', f'{"land":10}' + f'{resistance:5.2f}'*12]
             (inputs / 'vegetation.par').write_text('\n'.join(blocks)+'\n')
             (inputs / 'climate.reg').write_text('region\n     1     1\n')
             row = f'{"land":10}' + ''.join(f'{x:8.3f}' for x in (wm, .3, 1, kint, .2, 0, wc, kinf))
@@ -46,6 +50,8 @@ class ModelSettings(unittest.TestCase):
                 f'{"QB":10}{.01:8.6f}\n')
             (inputs / 'mini.gtp').write_text('catchment\n'+
                 f'1 1 0 0 1 1 100 100 1 1 1 -1 2 0 10 1 0.03 {fraction}\n')
+            if prepare:
+                prepare_effective_parameters(inputs)
             if restart:
                 (root / 'hotstart').mkdir()
                 # One catchment and HRU: WM state + six stores/flows + canopy +
@@ -70,14 +76,18 @@ class ModelSettings(unittest.TestCase):
         self.assertEqual(timestep, 3600)
         self.assertEqual(endpoints, 25)
 
-    def test_resistance_multiplier_and_reference_law(self):
+    def test_absolute_resistance_and_reference_law(self):
         q, resistance = self.run_model('static')
         self.assertAlmostEqual(q, .333*100**.7, places=5)
-        self.assertEqual(resistance, 90)
-        _, literal = self.run_model('static', model='surface_resistance_multiplier=1')
-        self.assertEqual(literal, 60)
+        self.assertEqual(resistance, 60)
         q, _ = self.run_model('static', routing='reference_discharge_coefficient=2, reference_discharge_exponent=0.5')
         self.assertEqual(q, 20)
+
+    def test_migrated_fractional_fields_through_compiled_readers(self):
+        values = self.run_model('static_bits', resistance=.01, wc=.3, kint=30, prepare=True)
+        expected = [float32(float32(.01)*float32(1.5)), float32(.1), float32(20)]
+        self.assertEqual([int(value) for value in values],
+                         [struct.unpack('<i', struct.pack('<f', value))[0] for value in expected])
 
     def test_cold_start_fraction_and_restart_precedence(self):
         for fraction in (0, .35, 1):
@@ -103,30 +113,32 @@ class ModelSettings(unittest.TestCase):
         hourly = self.run_model('dry', dt=3600, model=options+'unrestricted_et_soil_water_fraction=0.8')
         self.assertAlmostEqual(dry[4], 24*hourly[4], places=5)
 
-    def test_configurable_wc_ceiling(self):
+    def test_supplied_wc_above_point_one_is_used(self):
         options = 'initial_soil_water_fraction=0.5, canopy_storage_per_lai=0'
         low = self.run_model('dry', wc=.1, model=options)
         high = self.run_model('dry', wc=.3, model=options)
-        self.assertEqual(low, high)
-        configured = self.run_model('dry', wc=.3,
-            model=options+', max_capillary_threshold_fraction=0.4')
         self.assertAlmostEqual(low[6], (50-10)/90, places=6)
-        self.assertAlmostEqual(configured[6], (50-30)/70, places=6)
-        # Formerly accepted raw WC above one still reaches the historical ceiling.
-        self.assertEqual(low, self.run_model('dry', wc=2, model=options))
+        self.assertAlmostEqual(high[6], (50-30)/70, places=6)
 
-    def test_derived_infiltration_limit_and_rate_units(self):
+    def test_supplied_infiltration_and_rate_units(self):
         options = 'initial_soil_water_fraction=0.5, canopy_storage_per_lai=0'
         for dt in (3600, 86400):
-            with self.subTest(dt=dt):
-                default = self.run_model('flood', kint=50, kinf=0, dt=dt, model=options)
-                unused = self.run_model('flood', kint=50, kinf=80, dt=dt, model=options)
-                self.assertEqual(default, unused)
-                self.assertAlmostEqual(default[7], 10*dt/86400, places=5)
-                for limit in (0, 7, 60):
-                    result = self.run_model('flood', kint=50, dt=dt,
-                        model=options+f', max_floodplain_infiltration={limit}')
-                    self.assertAlmostEqual(result[7], min(50,limit)*.5*dt/86400, places=5)
+            for kinf in (0, 7, 50):
+                with self.subTest(dt=dt, kinf=kinf):
+                    # Kint=0 demonstrates that Kinf is neither derived nor capped.
+                    result = self.run_model('flood', kint=0, kinf=kinf, dt=dt, model=options)
+                    self.assertAlmostEqual(result[7], kinf*.5*dt/86400, places=5)
+
+    def test_subsurface_state_limiter_timescale(self):
+        options = 'initial_soil_water_fraction=0.9, canopy_storage_per_lai=0'
+        default = self.run_model('dry', kint=1000, model=options)
+        self.assertAlmostEqual(default[8], 9, places=5)
+        for days in (5, 20):
+            for dt in (3600, 86400):
+                with self.subTest(days=days, dt=dt):
+                    result = self.run_model('dry', kint=1000, dt=dt,
+                        model=options+f', subsurface_drainage_timescale={days}')
+                    self.assertAlmostEqual(result[8], 90/days*dt/86400, places=5)
 
     def test_nondefault_substeps_size_and_route(self):
         reaches = []
@@ -148,9 +160,7 @@ class ModelSettings(unittest.TestCase):
             ('model', 'initial_soil_water_fraction', ['-0.1', '1.1', 'NaN', 'Inf']),
             ('model', 'unrestricted_et_soil_water_fraction', ['0', '0.1', '1.1', 'NaN']),
             ('model', 'canopy_storage_per_lai', ['-1', 'NaN']),
-            ('model', 'surface_resistance_multiplier', ['-1', 'NaN', 'Inf']),
-            ('model', 'max_capillary_threshold_fraction', ['0', '-1', '1', 'NaN', 'Inf']),
-            ('model', 'max_floodplain_infiltration', ['-1', 'NaN', 'Inf']),
+            ('model', 'subsurface_drainage_timescale', ['0', '-1', 'NaN', 'Inf']),
             ('routing', 'reference_discharge_coefficient', ['0', '-1', 'NaN']),
             ('routing', 'reference_discharge_exponent', ['0', '-1', 'NaN']),
             ('routing', 'muskingum_substep_count', ['0', '-1', '1.5', 'NaN', 'Inf', '2147483647']),
@@ -160,6 +170,15 @@ class ModelSettings(unittest.TestCase):
                 with self.subTest(key=key, value=value):
                     output = self.run_model('config', **{group: f'{key}={value}'}, success=False)
                     self.assertIn(key.lower(), output.lower())
+
+    def test_invalid_direct_soil_inputs(self):
+        for wc in (-.1, 0, 1, 1.1, float('nan')):
+            with self.subTest(wc=wc):
+                self.assertIn('WC', self.run_model('static', wc=wc, success=False))
+        for kinf in (-1, float('nan')):
+            with self.subTest(kinf=kinf):
+                self.assertIn('Kinf', self.run_model('static', kinf=kinf, success=False))
+        self.run_model('static', wm=0, wc=0)
 
 
 

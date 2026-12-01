@@ -55,6 +55,9 @@ set(MGB_IO_SOURCES
     src/io/output_io.f90
 )
 
+# Only the soil limiter needs compiler-specific preservation of constant-division arithmetic.
+set_source_files_properties(src/hydrology/catchment.f90 PROPERTIES Fortran_PREPROCESS ON)
+
 add_executable(mgb_model
     ${MGB_COMMON_SOURCES}
     ${MGB_VARIABLE_SOURCES}

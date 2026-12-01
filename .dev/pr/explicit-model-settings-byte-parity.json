@@ -1,14 +1,44 @@
 {
   "base_commit": "3a20d8246ee9cc7b49e702388e1c282b668b0839",
-  "method": "Actual production executables, same compiler and flags, identical per-pair inputs; exact byte comparison.",
+  "method": "Actual production executables under the same compiler: main uses raw inputs, branch uses explicitly migrated absolute parameters; exact output byte comparison.",
   "tree_digest": "SHA-256 of sorted compact JSON for the recorded filename-to-fingerprint mapping.",
   "compilers": {
     "ifx": {
       "main_executable_sha256": "715a2d818eefb93ac814922814c2b3cf88dcd34a71edab939ea527c28cdcbcbc",
-      "branch_executable_sha256": "f8cc6b5dd8416a4ec72942339079fe073b89975802a006672201ae8d585e8876",
+      "branch_executable_sha256": "1905698af6399a265ddd397d778ed8b6305afa637d44c2c2d69e22005474aee4",
       "cases": {
         "inertial": {
-          "input_tree_sha256": "947ef3aa7b827ef10c20f4d457162608f87a732bcb980b0b838e9fc65d49e5f7",
+          "source_input_tree_sha256": "947ef3aa7b827ef10c20f4d457162608f87a732bcb980b0b838e9fc65d49e5f7",
+          "prepared_input_tree_sha256": "7c00ea87703e6789be380fbf56e0912ab42814993ae889dc4654305e0e954e1b",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "edbe6ec6dcb1da381ce29b2b44bd33a21adfead4e74567ab08c4e4ff6c052ab8",
+                "prepared_sha256": "2b499d0880f2c9167f4d7a86f5d1ca1e972c0b22c2f74f682d44b2140b1e0395"
+              }
+            }
+          },
           "output_files": 4,
           "output_bytes": 9628992,
           "output_tree_sha256": "1c663ce909fdda18593ff081776ff30c7b45ea0747ac4aeefbda52f755d6529d",
@@ -33,21 +63,111 @@
           }
         },
         "inertial-3600": {
-          "input_tree_sha256": "e7ff977ca7a61c00912d3a8c890e0bf9bd5c5e32b8ea69f7baf579de4b0ace05",
+          "source_input_tree_sha256": "e7ff977ca7a61c00912d3a8c890e0bf9bd5c5e32b8ea69f7baf579de4b0ace05",
+          "prepared_input_tree_sha256": "212d32a3b45beec7f62b24a1f183c6a5d24a5a84f53e51ca4c22496ba903c309",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "3bb65a03fa93b20f0d4525d3ef7f0d1123cdbec49058ee337278ed7a3a5b883a",
           "all_byte_identical": true
         },
         "inertial-86400": {
-          "input_tree_sha256": "c7b341a04ffa25c596c39fbcb62423838d30b92d449b9572c254b8dc67408894",
+          "source_input_tree_sha256": "c7b341a04ffa25c596c39fbcb62423838d30b92d449b9572c254b8dc67408894",
+          "prepared_input_tree_sha256": "a6cb3c9590391c0dfa46d691284b5f588c0aa43a25951e47da2aa3778bb5f64d",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "c4f72d75af408e6f89af352ab104d8f7480bd5d5edbe3574db90321bbef9ddad",
           "all_byte_identical": true
         },
         "muskingum": {
-          "input_tree_sha256": "b36293801c14ff2650ab5f22e2c6c2d2633a4eb5d5340fc81b7c08a8c3d39c82",
+          "source_input_tree_sha256": "b36293801c14ff2650ab5f22e2c6c2d2633a4eb5d5340fc81b7c08a8c3d39c82",
+          "prepared_input_tree_sha256": "0bda392f1d5bb88b3bb36c20798b8605d478110c2d194f8b19031533f24fb172",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "edbe6ec6dcb1da381ce29b2b44bd33a21adfead4e74567ab08c4e4ff6c052ab8",
+                "prepared_sha256": "2b499d0880f2c9167f4d7a86f5d1ca1e972c0b22c2f74f682d44b2140b1e0395"
+              }
+            }
+          },
           "output_files": 3,
           "output_bytes": 7221744,
           "output_tree_sha256": "6253867ed03df5d3483e919331fa344ba34eab27d945bdfd54350c61b2dd545c",
@@ -68,14 +188,74 @@
           }
         },
         "muskingum-3600": {
-          "input_tree_sha256": "7bb31cad31c590021a71d03df08f7b205cd62de7bdd1b6c06ab3fc7ddf31209d",
+          "source_input_tree_sha256": "7bb31cad31c590021a71d03df08f7b205cd62de7bdd1b6c06ab3fc7ddf31209d",
+          "prepared_input_tree_sha256": "465aa7a88031b1aae3abd0d8032c65a362d808c990fe3b427230d106cc22f557",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "ea496aacb738468d65111f9653af549fa6c0181dc47c9d6eb48263475b1141bb",
           "all_byte_identical": true
         },
         "muskingum-86400": {
-          "input_tree_sha256": "10b680ffa607a5c96f362b153c413a525d211e47e190bfdfa61ec44146bba4f7",
+          "source_input_tree_sha256": "10b680ffa607a5c96f362b153c413a525d211e47e190bfdfa61ec44146bba4f7",
+          "prepared_input_tree_sha256": "224403ed0651ea3ac760cd7c214159437619cbd5ee28cdc3b103e82b74e4d0bb",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "ed58ad77d4af4dd90475a86dcc10b1a0b9b2fb44fbe7d42f3c9b620cdef1e096",
@@ -85,10 +265,40 @@
     },
     "gfortran": {
       "main_executable_sha256": "f9d224e651a8f0ecbf48f6080fdb493eccb208dee2966faebf1b43ba26a56b0f",
-      "branch_executable_sha256": "2c302f02a23815706a16c6b9851c828f34806029a022a7792a3ab69d23c00333",
+      "branch_executable_sha256": "bb4f74e308776d62e06bf3b67503affa8f3045170a7abac6d3b8b6f8c75e9efa",
       "cases": {
         "inertial": {
-          "input_tree_sha256": "947ef3aa7b827ef10c20f4d457162608f87a732bcb980b0b838e9fc65d49e5f7",
+          "source_input_tree_sha256": "947ef3aa7b827ef10c20f4d457162608f87a732bcb980b0b838e9fc65d49e5f7",
+          "prepared_input_tree_sha256": "7c00ea87703e6789be380fbf56e0912ab42814993ae889dc4654305e0e954e1b",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "edbe6ec6dcb1da381ce29b2b44bd33a21adfead4e74567ab08c4e4ff6c052ab8",
+                "prepared_sha256": "2b499d0880f2c9167f4d7a86f5d1ca1e972c0b22c2f74f682d44b2140b1e0395"
+              }
+            }
+          },
           "output_files": 4,
           "output_bytes": 9628992,
           "output_tree_sha256": "6239c42d329461be2123705353950ffe5d89439700121bea81e1243f569d9f6b",
@@ -113,21 +323,111 @@
           }
         },
         "inertial-3600": {
-          "input_tree_sha256": "e7ff977ca7a61c00912d3a8c890e0bf9bd5c5e32b8ea69f7baf579de4b0ace05",
+          "source_input_tree_sha256": "e7ff977ca7a61c00912d3a8c890e0bf9bd5c5e32b8ea69f7baf579de4b0ace05",
+          "prepared_input_tree_sha256": "212d32a3b45beec7f62b24a1f183c6a5d24a5a84f53e51ca4c22496ba903c309",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "ebdd62f2f85bc21dd5dfda4b715ba3ee888e5bfd77f8d4f92cd4eb1863bab5d7",
           "all_byte_identical": true
         },
         "inertial-86400": {
-          "input_tree_sha256": "c7b341a04ffa25c596c39fbcb62423838d30b92d449b9572c254b8dc67408894",
+          "source_input_tree_sha256": "c7b341a04ffa25c596c39fbcb62423838d30b92d449b9572c254b8dc67408894",
+          "prepared_input_tree_sha256": "a6cb3c9590391c0dfa46d691284b5f588c0aa43a25951e47da2aa3778bb5f64d",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "44ecb9e9af4662bde1f7b2921016be1b192c5ecce02ec5aa3db1c84c4c4d1df8",
           "all_byte_identical": true
         },
         "muskingum": {
-          "input_tree_sha256": "b36293801c14ff2650ab5f22e2c6c2d2633a4eb5d5340fc81b7c08a8c3d39c82",
+          "source_input_tree_sha256": "b36293801c14ff2650ab5f22e2c6c2d2633a4eb5d5340fc81b7c08a8c3d39c82",
+          "prepared_input_tree_sha256": "0bda392f1d5bb88b3bb36c20798b8605d478110c2d194f8b19031533f24fb172",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "edbe6ec6dcb1da381ce29b2b44bd33a21adfead4e74567ab08c4e4ff6c052ab8",
+                "prepared_sha256": "2b499d0880f2c9167f4d7a86f5d1ca1e972c0b22c2f74f682d44b2140b1e0395"
+              }
+            }
+          },
           "output_files": 3,
           "output_bytes": 7221744,
           "output_tree_sha256": "02f45384be560e23777ad199e6cd71e137d916408238ea7e97b2a05e6f553871",
@@ -148,14 +448,74 @@
           }
         },
         "muskingum-3600": {
-          "input_tree_sha256": "7bb31cad31c590021a71d03df08f7b205cd62de7bdd1b6c06ab3fc7ddf31209d",
+          "source_input_tree_sha256": "7bb31cad31c590021a71d03df08f7b205cd62de7bdd1b6c06ab3fc7ddf31209d",
+          "prepared_input_tree_sha256": "465aa7a88031b1aae3abd0d8032c65a362d808c990fe3b427230d106cc22f557",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "c04ba0f59660d00a049e8549b900eabd2de0918d5c4ebc0d6b61e910975dc2ef",
           "all_byte_identical": true
         },
         "muskingum-86400": {
-          "input_tree_sha256": "10b680ffa607a5c96f362b153c413a525d211e47e190bfdfa61ec44146bba4f7",
+          "source_input_tree_sha256": "10b680ffa607a5c96f362b153c413a525d211e47e190bfdfa61ec44146bba4f7",
+          "prepared_input_tree_sha256": "224403ed0651ea3ac760cd7c214159437619cbd5ee28cdc3b103e82b74e4d0bb",
+          "preparation": {
+            "preparation": "effective-parameters-v1",
+            "arithmetic": "IEEE float32; exact field round-trip required",
+            "transforms": {
+              "surface_resistance": "float32(value * float32(1.5))",
+              "WC": "min(value, float32(0.1))",
+              "Kinf": "min(Kint, float32(20.0))"
+            },
+            "counts": {
+              "hru_count": 9,
+              "climate_region_count": 7,
+              "subbasin_count": 296
+            },
+            "fields": {
+              "surface_resistance": 756,
+              "WC": 2664,
+              "Kinf": 2664
+            },
+            "files": {
+              "vegetation.par": {
+                "source_sha256": "df59a68cfca486a4c65f4fcd243ec91e973c3a596571992bffcac603baf1946f",
+                "prepared_sha256": "f8a877fcb0c9b3f073e5b7d12f0a088709a203ed2e7c0d572b3205cc45effaf5"
+              },
+              "soil.par": {
+                "source_sha256": "f199c846fd5533ae42b9dde866962589e1bc6b44b65d1604bcce24c176bbbb28",
+                "prepared_sha256": "6c42d3d1db87accea956c4fd073182bfb016c88ce240f17e2301c5c3cf6c0178"
+              }
+            }
+          },
           "output_files": 22,
           "output_bytes": 161216,
           "output_tree_sha256": "085f35b967ebbf4e3c455c94e9e2af970a39d4a2b85cc137bbae1ce0189acbbe",

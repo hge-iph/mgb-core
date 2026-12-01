@@ -1,6 +1,6 @@
 ! Synthetic one-catchment runs through the public production interfaces.
 program model_settings_driver
-    use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: iso_fortran_env, only: int32, real64
     use config
     use attributes
     use parameters
@@ -29,6 +29,11 @@ program model_settings_driver
     call allocate_forcing(catchment_count, substitution_count, timestep_count)
     open (io_unit_log, file='model.log')
     call read_catchment_inputs
+    if (mode == 'static_bits') then
+        write (*, '(*(g0,1x))') 'RESULT', transfer(surface_resistance(1,1,1), 0_int32), &
+            & transfer(capillary_threshold_fraction(1,1), 0_int32), transfer(floodplain_infiltration_rate(1,1), 0_int32)
+        stop
+    end if
     if (mode == 'static') then
         write (*, '(*(g0,1x))') 'RESULT', reference_q(1), surface_resistance(1,1,1)
         stop
@@ -69,5 +74,5 @@ program model_settings_driver
     call update_catchment
     write (*, '(*(g0,1x))') 'RESULT', initial_water, soil_water_storage(1,1), interception_storage(1,1), &
         & interception_et_output(1), soil_vegetation_et_output(1), precipitation(1), &
-        & groundwater_runoff_depth_output(1), floodplain_infiltration(1)
+        & groundwater_runoff_depth_output(1), floodplain_infiltration(1), subsurface_runoff_depth_output(1)
 end program model_settings_driver

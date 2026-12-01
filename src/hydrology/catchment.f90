@@ -910,8 +910,8 @@ contains
 
         use config, only: &
             & routing_method, &
-            & max_capillary_threshold_fraction, &
-            & max_floodplain_infiltration
+            & subsurface_drainage_timescale, &
+            & inverse_subsurface_drainage_timescale
         use state, only: current_flooded_area
 
         implicit none
@@ -952,8 +952,8 @@ contains
         real(real64), intent(inout) :: w
         real(real64), intent(inout) :: et_soil
         real(real64), intent(inout) :: cap
-        real(real64), intent(inout) :: wc
-        real(real64), intent(inout) :: k_inf
+        real(real64), intent(in) :: wc
+        real(real64), intent(in) :: k_inf
         real(real64), intent(out) :: d_sup
         real(real64), intent(out) :: d_int
         real(real64), intent(out) :: d_bas
@@ -968,8 +968,6 @@ contains
 
         ! The Brooks-Corey pore-size index controls subsurface drainage; typical
         ! values range from 0.165 for clay to 0.694 for sand (Rawls).
-
-        if (wc > max_capillary_threshold_fraction) wc = max_capillary_threshold_fraction
 
         w_bas = wc*wm
 
@@ -1027,7 +1025,13 @@ contains
         end if
 
         ! Limits drainage to avoid negative storage
-        d_int = min(d_int, w/10.0)
+        ! The old constant division used a real64 reciprocal with Intel and division with GNU.
+        ! Preserve those compiler arithmetic paths for the configured state limiter.
+#if defined(__INTEL_LLVM_COMPILER) || defined(__INTEL_COMPILER)
+        d_int = min(d_int, w*inverse_subsurface_drainage_timescale)
+#else
+        d_int = min(d_int, w/subsurface_drainage_timescale)
+#endif
         ! this assumptions are ok cause
         d_int = max(d_int, 0.0)
         ! hydr. conductivy can drop fast
@@ -1041,8 +1045,7 @@ contains
             d_infil = 0.0
             !Inertial module is disabled
         else
-            ! Derived infiltration rate [mm/day]; convert to depth below.
-            k_inf = min(k_int, max_floodplain_infiltration)
+            ! Supplied infiltration rate [mm/day]; convert to depth below.
             d_infil = (current_flooded_area(i_catch)/area_catch)*k_inf*(1 - w/wm)**1
 
             !Correcting fluxes due to flooded area

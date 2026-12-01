@@ -4,14 +4,35 @@ This reference maps the flat Fortran source tree and runtime interface before
 the architecture refactor to the current modules and names. It helps readers
 follow older code notes, papers, local patches, and model datasets.
 
-## Optional model settings
+## Absolute parameter inputs
 
-Existing namelists may omit the new settings. Their defaults preserve the
-previous constants and equations, including the vegetation-resistance
-multiplier, WC ceiling, derived floodplain infiltration limit, and canopy
-storage timestep factor. The [I/O reference](../architecture/io-reference.md#configuration)
-lists each setting, default, and bound. Hotstart soil storage retains
-precedence over the initial soil-water fraction.
+The model consumes supplied vegetation resistance, WC, and Kinf directly.
+Prepared inputs therefore carry the effective parameter values previously
+created inside the model. The explicit one-time migration preserves an
+existing dataset's parameterization by applying:
+
+- vegetation resistance ×1.5;
+- WC = min(WC, 0.1); and
+- Kinf = min(Kint, 20 mm/day).
+
+```bash
+python3 scripts/migrate_parameter_inputs.py --source-dir input --output-dir prepared-input
+```
+
+The source stays unchanged. Use the new directory as the runtime `input/`
+directory. `parameter_migration.json` records the transformations and source/
+prepared fingerprints; the helper rejects an existing output or migration
+record to prevent repeat application. It preserves labels, headers, line
+endings, and fixed field widths, and requires each field to reproduce the
+exact target float32 value. An unrepresentable value fails visibly instead
+of being rounded to fit. Explicit decimal points can preserve more digits
+within the existing readers, such as `.015` in a five-character field.
+
+Optional model settings retain the former scientific coefficients and
+state-dependent controls, including canopy storage's timestep factor. The
+[I/O reference](../architecture/io-reference.md#configuration) lists their
+defaults and bounds. Hotstart soil storage retains precedence over the initial
+soil-water fraction.
 
 ## Reference versions
 

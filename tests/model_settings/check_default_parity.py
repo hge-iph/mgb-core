@@ -2,7 +2,8 @@
 
 The main results directory contains inertial/{input,output} and
 muskingum/{input,output}, staged by the existing regression runner using the
-unmodified main executable. This check never changes source formulas.
+unmodified main executable. Main uses raw inputs; branch uses explicitly migrated absolute parameters.
+This check never changes source formulas.
 """
 from __future__ import annotations
 
@@ -15,6 +16,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+from migrate_parameter_inputs import RECORD_NAME, prepare_effective_parameters
 
 
 def hashes(directory: Path) -> dict[str, str]:
@@ -22,9 +27,11 @@ def hashes(directory: Path) -> dict[str, str]:
             for path in sorted(directory.rglob('*')) if path.is_file()}
 
 
-def run(executable: Path, inputs: Path, runtime: Path) -> None:
+def run(executable: Path, inputs: Path, runtime: Path, prepare: bool = False) -> None:
     runtime.mkdir(parents=True, exist_ok=False)
     shutil.copytree(inputs, runtime / 'input')
+    if prepare:
+        prepare_effective_parameters(runtime / 'input')
     (runtime / 'output').mkdir()
     environment = dict(os.environ, MGB_NONINTERACTIVE='1')
     result = subprocess.run([str(executable)], cwd=runtime, env=environment,
@@ -32,6 +39,24 @@ def run(executable: Path, inputs: Path, runtime: Path) -> None:
     (runtime / 'stdout.txt').write_text(result.stdout)
     if result.returncode:
         raise RuntimeError(f'{executable} failed in {runtime}:\n{result.stdout}')
+
+
+def preparation_record(raw: Path, prepared: Path) -> dict:
+    source = hashes(raw)
+    absolute = hashes(prepared)
+    record = json.loads((prepared / RECORD_NAME).read_text())
+    changed_files = {'vegetation.par', 'soil.par'}
+    if set(absolute) != set(source) | {RECORD_NAME}:
+        raise AssertionError('Unexpected migrated file inventory')
+    for name, fingerprint in source.items():
+        if name not in changed_files and absolute[name] != fingerprint:
+            raise AssertionError(f'Migration altered unrelated input: {name}')
+    for name in changed_files:
+        if (record['files'][name]['source_sha256'] != source[name] or
+                record['files'][name]['prepared_sha256'] != absolute[name]):
+            raise AssertionError(f'Migration fingerprint mismatch: {name}')
+    return {'source_input_sha256': source, 'prepared_input_sha256': absolute,
+            'preparation': record}
 
 
 def compare(main: Path, branch: Path) -> dict[str, dict]:
@@ -94,11 +119,9 @@ def main() -> None:
     for routing in ('inertial', 'muskingum'):
         baseline = arguments.main_results_dir.resolve() / routing
         branch = output / routing
-        run(branch_exe, baseline / 'input', branch)
-        if hashes(baseline / 'input') != hashes(branch / 'input'):
-            raise AssertionError('Full-case staged inputs differ')
-        report['cases'][routing] = {'input_sha256': hashes(branch / 'input'),
-                                   'outputs': compare(baseline / 'output', branch / 'output')}
+        run(branch_exe, baseline / 'input', branch, prepare=True)
+        report['cases'][routing] = preparation_record(baseline / 'input', branch / 'input')
+        report['cases'][routing]['outputs'] = compare(baseline / 'output', branch / 'output')
         for timestep in (3600, 86400):
             name = f'{routing}-{timestep}'
             inputs = output / f'{name}-inputs'
@@ -106,13 +129,11 @@ def main() -> None:
             main_run = output / f'{name}-main'
             branch_run = output / f'{name}-branch'
             run(main_exe, inputs, main_run)
-            run(branch_exe, inputs, branch_run)
-            if hashes(main_run / 'input') != hashes(branch_run / 'input'):
-                raise AssertionError('Short-control staged inputs differ')
+            run(branch_exe, inputs, branch_run, prepare=True)
             if not any(array.array('f', (main_run / 'output/interception_evaporation.bin').read_bytes())):
                 raise AssertionError('Short control did not exercise interception')
-            report['cases'][name] = {'input_sha256': hashes(inputs),
-                                    'outputs': compare(main_run / 'output', branch_run / 'output')}
+            report['cases'][name] = preparation_record(main_run / 'input', branch_run / 'input')
+            report['cases'][name]['outputs'] = compare(main_run / 'output', branch_run / 'output')
             shutil.rmtree(inputs)
             shutil.rmtree(main_run / 'input')
             shutil.rmtree(branch_run / 'input')

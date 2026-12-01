@@ -170,9 +170,8 @@ of current numerical behavior.
 
 ## Soil-moisture control of surface resistance
 
-The monthly HRU value read from `vegetation.par` is multiplied by
-`surface_resistance_multiplier` (default 1.5) during input preparation.
-Call the resulting minimum resistance $r_{s,\min}$. With
+The monthly HRU value read from `vegetation.par` is the absolute minimum
+resistance $r_{s,\min}$ in s/m. With
 soil storage $W$ and maximum storage $W_m$, the current thresholds are
 
 $$
