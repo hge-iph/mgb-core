@@ -201,6 +201,7 @@ program muskingum_boundary_contracts
         & series_interval_mean)
     split = model
     split%settings%model_timestep = 2
+    split%options%muskingum_substep_count = 4
     call advance( &
         & model, &
         & 1)
@@ -541,6 +542,7 @@ contains
         & mode)
         type(river_case), intent(out) :: model
         integer, intent(in) :: mode
+        model%options%muskingum_substep_count = 8
         call allocate_catchment_geometry( &
             & model%basin, &
             & 3, &
@@ -554,7 +556,8 @@ contains
             & 3)
         call allocate_river_state( &
             & model%state, &
-            & 3)
+            & 3, &
+            & model%options%muskingum_substep_count)
         call allocate_land_river_exchange( &
             & model%exchange, &
             & 3)

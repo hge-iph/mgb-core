@@ -144,7 +144,8 @@ program rs_routing_driver
         & boundaries, &
         & exchange, &
         & state, &
-        & diagnostics)
+        & diagnostics, &
+        & options)
     call read_catchment_inputs( &
         & settings, &
         & io, &
@@ -166,7 +167,8 @@ program rs_routing_driver
         & settings, &
         & basin, &
         & channels, &
-        & coefficients)
+        & coefficients, &
+        & options)
     boundaries%prescribed%enabled = options%boundaries_enabled == 1
     call read_boundary_data( &
         & io, &

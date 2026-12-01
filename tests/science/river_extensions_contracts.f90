@@ -165,7 +165,8 @@ contains
             & catchment_count)
         call allocate_river_state( &
             & model%hydraulics, &
-            & catchment_count)
+            & catchment_count, &
+            & model%options%muskingum_substep_count)
         call allocate_water_diagnostics( &
             & model%diagnostics, &
             & catchment_count, &

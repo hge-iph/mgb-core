@@ -639,9 +639,9 @@ contains
         type(river_parameters), intent(in) :: coefficients
         integer, intent(in) :: catchment
         real(real64) :: values(7)
-        values = real([coefficients%muskingum_timestep(catchment), coefficients%wave_celerity(catchment), &
+        values = [real(real64) :: coefficients%muskingum_timestep(catchment), coefficients%wave_celerity(catchment), &
             & coefficients%reference_q(catchment), channels%river_length(catchment), channels%river_width(catchment), &
-            & channels%river_slope(catchment), channels%n_manning(catchment)],real64)
+            & channels%river_slope(catchment), channels%n_manning(catchment)]
     end function mc_configuration
 
     subroutine write_mc_state( &

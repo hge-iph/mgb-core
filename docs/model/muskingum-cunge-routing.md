@@ -47,6 +47,11 @@ $$
 \Delta t_r=\frac{\Delta t_{model}}{N_r}.
 $$
 
+The derived routing timestep uses `real64` in coefficient preparation,
+volume integration, and restart configuration. This preserves their shared
+duration when the configured count does not divide the model timestep exactly.
+
+
 The default gives hourly routing for a daily model timestep. The same
 configured count controls routing endpoints and the discretization below.
 

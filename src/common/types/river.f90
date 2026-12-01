@@ -110,7 +110,8 @@ module river_types
         integer(int32) :: inertial_catchment_count = 0
         integer(int32), allocatable :: routing_method(:)
         integer(int32), allocatable :: muskingum_reach_count(:)
-        real(real32), allocatable :: muskingum_timestep(:)
+        ! Keep the same substep duration in coefficient and integrated-volume calculations.
+        real(real64), allocatable :: muskingum_timestep(:)
         real(real32), allocatable :: wave_celerity(:)
         real(real32), allocatable :: reference_q(:)
         integer(int32), allocatable :: upstream_topology(:, :)
