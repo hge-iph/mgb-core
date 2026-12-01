@@ -27,14 +27,17 @@ contains
         & settings, &
         & basin, &
         & channels, &
-        & river_coefficients)
+        & river_coefficients, &
+        & routing_settings)
         use configuration_types, only: &
             & run_settings
         use geometry_types, only: &
             & catchment_geometry, &
             & river_geometry
         use river_types, only: &
+            & routing_options, &
             & river_parameters
+        type(routing_options), intent(in) :: routing_settings
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -48,7 +51,8 @@ contains
                 & settings, &
                 & basin, &
                 & channels, &
-                & river_coefficients)
+                & river_coefficients, &
+                & routing_settings)
             if (river_method(1) == 1) then
                 call prepare_inertial_routing( &
                     & basin, &
@@ -126,13 +130,15 @@ contains
         & exchange, &
         & hydraulics, &
         & flow_diagnostics, &
-        & i_model_step)
+        & i_model_step, &
+        & routing_settings)
         use configuration_types, only: &
             & run_settings
         use geometry_types, only: &
             & catchment_geometry, &
             & river_geometry
         use river_types, only: &
+            & routing_options, &
             & river_parameters, &
             & river_boundaries, &
             & land_river_exchange, &
@@ -140,6 +146,7 @@ contains
         use diagnostics_types, only: &
             & river_diagnostics
 
+        type(routing_options), intent(in) :: routing_settings
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -164,7 +171,8 @@ contains
                 & exchange, &
                 & hydraulics, &
                 & flow_diagnostics, &
-                & i_model_step)
+                & i_model_step, &
+                & routing_settings)
         end associate
     end subroutine advance_network_routing
 

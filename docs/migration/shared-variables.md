@@ -284,7 +284,7 @@ and dimensions are retained.
 | `ALB(:,:,:)` | `vegetation_parameters%albedo(:,:,:)` | Albedo; `(HRU, month, climate region)`, dimensionless |
 | `RIAF(:,:,:)` | `vegetation_parameters%leaf_area_index(:,:,:)` | Leaf-area index; `(HRU, month, climate region)`, dimensionless |
 | `Z(:,:,:)` | `vegetation_parameters%vegetation_height(:,:,:)` | Vegetation height; `(HRU, month, climate region)`, m |
-| `RS(:,:,:)` | `vegetation_parameters%surface_resistance(:,:,:)` | Minimum surface resistance; `(HRU, month, climate region)`, s/m; current reader retains the legacy ×1.5 adjustment |
+| `RS(:,:,:)` | `vegetation_parameters%surface_resistance(:,:,:)` | Minimum surface resistance; `(HRU, month, climate region)`, s/m; supplied absolute value |
 
 ## atmospheric_forcing — `src/common/types/meteorology.f90`
 

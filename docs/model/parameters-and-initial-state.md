@@ -183,3 +183,8 @@ catchment area. Thus the present river state does not begin completely dry.
 If `hotstart_read_mode` requests a restart, the model first performs these
 default initializers and then restores the saved water-balance and inertial
 payloads. The restored values are the effective starting state.
+
+The application stores the four `&model` coefficients in `run_settings`
+(`src/common/types/configuration.f90`) and the reference-discharge law and
+substep count in `routing_options` (`src/common/types/river.f90`).
+The land coordinator passes each coefficient explicitly to its process.

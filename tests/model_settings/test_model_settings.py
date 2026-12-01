@@ -91,7 +91,8 @@ class ModelSettings(unittest.TestCase):
                     result = self.run_model(dt=dt, model=f'canopy_storage_per_lai={capacity}')
                     # Storage retained plus evaporated water equals the filled capacity.
                     self.assertAlmostEqual(result[2]+result[3], 3*capacity*dt/86400, places=5)
-                    self.assertAlmostEqual(result[5], 10-3*capacity*dt/86400, places=5)
+                    # The modular land step keeps forcing separate from canopy throughfall.
+                    self.assertEqual(result[5], 10)
 
     def test_et_threshold_effect_and_rate_scaling(self):
         options = 'initial_soil_water_fraction=0.5, canopy_storage_per_lai=0, '

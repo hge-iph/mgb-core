@@ -59,7 +59,7 @@ program process_contracts
             inputs%timestep = 3600._real32
             coefficients%max_capillary_flux = 2._real64
         end select
-        solution = solve_soil(single_layer_method, initial_water, coefficients, inputs)
+        solution = solve_soil(single_layer_method, initial_water, coefficients, inputs, 10._real32)
         residual = initial_water + inputs%throughfall + solution%fluxes%capillary_rise &
             & - solution%water - solution%fluxes%actual_et - solution%fluxes%surface_runoff &
             & - solution%fluxes%subsurface_drainage - solution%fluxes%groundwater_drainage
@@ -69,28 +69,32 @@ program process_contracts
         if (solution%fluxes%actual_et > inputs%et_demand) error stop 'Accepted ET exceeds demand'
     end do
 
+    coefficients%floodplain_infiltration_rate = 4._real64
     inputs = soil_inputs(0._real64, 0._real64, 2._real64, 10._real64, 86400._real32, .true.)
-    solution = solve_soil(single_layer_method, 100._real64, coefficients, inputs)
+    solution = solve_soil(single_layer_method, 100._real64, coefficients, inputs, 10._real32)
     if (abs(solution%fluxes%floodplain_infiltration - 0.4_real64) > 1.e-12_real64) error stop 'Floodplain exchange'
     inputs%floodplain_coupling = .false.
-    solution = solve_soil(single_layer_method, 100._real64, coefficients, inputs)
+    solution = solve_soil(single_layer_method, 100._real64, coefficients, inputs, 10._real32)
     if (solution%fluxes%floodplain_infiltration /= 0._real64) error stop 'Inactive floodplain exchange'
 
-    canopy = solve_interception(0.1_real64, 5._real64, 2._real64, 0.2_real64, 86400._real32)
+    canopy = solve_interception(0.1_real64, 5._real64, 2._real64, 0.2_real64, 86400._real32, 0.4_real32)
     residual = 0.1_real64 + 5._real64 - canopy%water - canopy%throughfall - canopy%evaporation
     if (abs(residual) > 1.e-14_real64) error stop 'Canopy balance'
     if (abs(canopy%remaining_energy_fraction) > 1.e-14_real64) error stop 'Wet canopy energy share'
-    canopy = solve_interception(0._real64, 0._real64, 2._real64, 0.2_real64, 86400._real32)
+    canopy = solve_interception(0._real64, 0._real64, 2._real64, 0.2_real64, 86400._real32, 0.4_real32)
     if (canopy%remaining_energy_fraction /= 1._real64) error stop 'Dry canopy energy share'
 
     radiation_input = radiation_inputs(15._real64, 25._real64, 24._real64, 70._real64, 0.2_real64, -10._real64, 100, 1, 2)
     radiation_flux = compute_net_radiation(radiation_input)
     et_input = evapotranspiration_inputs(100._real64, 200._real64, 100._real64, 25._real64, 2._real64, 2._real64, 100._real64)
-    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, first_memory)
+    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, first_memory, &
+        & 0.8_real32)
     first_memory%resistance_factor = first_context%next_resistance_factor
     et_input%water = 0._real64
-    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, first_memory)
-    second_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, second_memory)
+    first_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, first_memory, &
+        & 0.8_real32)
+    second_context = prepare_evapotranspiration(penman_monteith_method, et_input, radiation_flux, 86400._real32, second_memory, &
+        & 0.8_real32)
     if (first_context%next_resistance_factor /= first_memory%resistance_factor) error stop 'Dry-soil ET carry'
     if (second_context%next_resistance_factor /= 0._real64) error stop 'ET memory leaked across instances'
     if (first_memory%resistance_factor <= 0._real64) error stop 'ET memory preparation'

@@ -1,5 +1,6 @@
 module configuration_io
 
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -44,6 +45,14 @@ contains
         type(routing_options), intent(inout) :: routing_settings
         type(reservoir_data), intent(inout) :: reservoir_inputs
 
+        real(real32) :: initial_soil_water_fraction
+        real(real32) :: unrestricted_et_soil_water_fraction
+        real(real32) :: canopy_storage_per_lai
+        real(real32) :: subsurface_drainage_timescale
+        real(real32) :: reference_discharge_coefficient
+        real(real32) :: reference_discharge_exponent
+        ! A real adapter rejects fractional tokens even when a compiler coerces integers.
+        real(real64) :: muskingum_substep_count
         integer(int32) :: reservoir_method
         integer(int32) :: et_method
         integer(int32) :: soil_method
@@ -109,13 +118,16 @@ contains
         namelist /model/ reservoir_method, et_method, soil_method, simulation_start, simulation_end, model_timestep, &
             & hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
-            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count
+            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
+            & initial_soil_water_fraction, unrestricted_et_soil_water_fraction, canopy_storage_per_lai, &
+            & subsurface_drainage_timescale
 
         namelist /forcing/ use_temperature_timeseries, use_radiation_timeseries, &
             & use_humidity_timeseries, use_wind_timeseries, use_pressure_timeseries, &
             & monthly_radiation_option
 
-        namelist /routing/ routing_mode, thread_count, downstream_boundary_slope, courant_alpha
+        namelist /routing/ routing_mode, thread_count, downstream_boundary_slope, courant_alpha, &
+            & reference_discharge_coefficient, reference_discharge_exponent, muskingum_substep_count
 
         namelist /output/ write_discharge, write_water_surface_elevation, write_flooded_level, &
             & write_runoff, write_soil_water, write_soil_saturation, write_total_water_storage, &
@@ -232,8 +244,33 @@ contains
             write_surface_flux = save_d_sup
             write_flooded_area = save_flood
 
+            initial_soil_water_fraction = settings%initial_soil_water_fraction
+            unrestricted_et_soil_water_fraction = settings%unrestricted_et_soil_water_fraction
+            canopy_storage_per_lai = settings%canopy_storage_per_lai
+            subsurface_drainage_timescale = settings%subsurface_drainage_timescale
+            reference_discharge_coefficient = routing_settings%reference_discharge_coefficient
+            reference_discharge_exponent = routing_settings%reference_discharge_exponent
+            muskingum_substep_count = real(routing_settings%muskingum_substep_count, real64)
+
             open (io_unit_config, file=in_dir//'config.nml', status='old', action='read')
             read (io_unit_config, nml=model)
+            if (.not. ieee_is_finite(initial_soil_water_fraction) .or. &
+                & initial_soil_water_fraction < 0.0 .or. initial_soil_water_fraction > 1.0) &
+                & error stop 'initial_soil_water_fraction must be finite and in [0,1]'
+            ! The unrestricted threshold must exceed the fixed 0.1 WM wilting threshold.
+            if (.not. ieee_is_finite(unrestricted_et_soil_water_fraction) .or. &
+                & unrestricted_et_soil_water_fraction <= 0.1 .or. unrestricted_et_soil_water_fraction > 1.0) &
+                & error stop 'unrestricted_et_soil_water_fraction must be finite and in (0.1,1]'
+            if (.not. ieee_is_finite(canopy_storage_per_lai) .or. canopy_storage_per_lai < 0.0) &
+                & error stop 'canopy_storage_per_lai must be finite and nonnegative'
+
+            if (.not. ieee_is_finite(subsurface_drainage_timescale) .or. subsurface_drainage_timescale <= 0.0) &
+                & error stop 'subsurface_drainage_timescale must be finite and positive [days]'
+
+            settings%initial_soil_water_fraction = initial_soil_water_fraction
+            settings%unrestricted_et_soil_water_fraction = unrestricted_et_soil_water_fraction
+            settings%canopy_storage_per_lai = canopy_storage_per_lai
+            settings%subsurface_drainage_timescale = subsurface_drainage_timescale
             method = reservoir_method
             et_model = et_method
             soil_model = soil_method
@@ -284,6 +321,21 @@ contains
             n_overland = 0.1
 
             read (io_unit_config, nml=routing)
+            if (.not. ieee_is_finite(reference_discharge_coefficient) .or. reference_discharge_coefficient <= 0.0) &
+                & error stop 'reference_discharge_coefficient must be finite and positive'
+            if (.not. ieee_is_finite(reference_discharge_exponent) .or. reference_discharge_exponent <= 0.0) &
+                & error stop 'reference_discharge_exponent must be finite and positive'
+            if (.not. ieee_is_finite(muskingum_substep_count)) &
+                & error stop 'muskingum_substep_count must be a finite positive integer'
+            if (muskingum_substep_count < 1.0_real64 .or. &
+                & muskingum_substep_count > real(huge(routing_settings%muskingum_substep_count) - 1, real64)) &
+                & error stop 'muskingum_substep_count must be a positive integer with room for the endpoint'
+            routing_settings%muskingum_substep_count = int(muskingum_substep_count, int32)
+            if (real(routing_settings%muskingum_substep_count, real64) /= muskingum_substep_count) &
+                & error stop 'muskingum_substep_count must be an integer'
+
+            routing_settings%reference_discharge_coefficient = reference_discharge_coefficient
+            routing_settings%reference_discharge_exponent = reference_discharge_exponent
             route_mode = routing_mode
             n_threads = thread_count
             alpha_cfl = courant_alpha

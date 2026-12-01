@@ -18,6 +18,9 @@ module river_types
     public :: allocate_river_state
 
     type :: routing_options
+        real(real32) :: reference_discharge_coefficient = 0.333
+        real(real32) :: reference_discharge_exponent = 0.7
+        integer(int32) :: muskingum_substep_count = 24
         integer(int32) :: routing_mode = 0
         integer(int32) :: pseudo_2d_enabled = 0
         integer(int32) :: thread_count = 0
@@ -172,14 +175,16 @@ contains
 
     subroutine allocate_river_state( &
         & data, &
-        & catchment_count)
+        & catchment_count, &
+        & substep_count)
 
+        integer(int32), intent(in) :: substep_count
         type(river_state), intent(inout) :: data
         integer(int32), intent(in) :: catchment_count
 
         allocate (data%initial_river_q(catchment_count, max_muskingum_reach_count + 1))
-        allocate (data%incoming_q_boundary(catchment_count + 1, 25))
-        allocate (data%outgoing_q_boundary(catchment_count + 1, 25))
+        allocate (data%incoming_q_boundary(catchment_count + 1, substep_count + 1))
+        allocate (data%outgoing_q_boundary(catchment_count + 1, substep_count + 1))
         allocate (data%incoming_q_previous(catchment_count + 1))
         allocate (data%outgoing_q_previous(catchment_count))
         allocate (data%incoming_q_current(catchment_count + 1))

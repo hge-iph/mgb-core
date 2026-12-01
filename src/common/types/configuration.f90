@@ -13,6 +13,10 @@ module configuration_types
     public :: allocate_io_settings
 
     type :: run_settings
+        real(real32) :: initial_soil_water_fraction = 0.15
+        real(real32) :: unrestricted_et_soil_water_fraction = 0.8
+        real(real32) :: canopy_storage_per_lai = 0.4       ! mm per unit LAI per day
+        real(real32) :: subsurface_drainage_timescale = 10.0  ! days
         integer(int32) :: et_method = 1
         integer(int32) :: soil_method = 1
         integer(int32) :: timestep_count = 0

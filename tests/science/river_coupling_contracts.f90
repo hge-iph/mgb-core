@@ -84,7 +84,8 @@ program river_coupling_contracts
         & 1)
     call allocate_river_state( &
         & hydraulics, &
-        & 1)
+        & 1, &
+        & options%muskingum_substep_count)
     call allocate_reservoir_data( &
         & reservoir_inputs, &
         & 1)

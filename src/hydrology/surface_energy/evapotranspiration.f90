@@ -22,16 +22,18 @@ contains
         & inputs, &
         & radiation, &
         & timestep, &
-        & memory) result(context)
+        & memory, &
+        & unrestricted_fraction) result(context)
         integer(int32), intent(in) :: method
         type(evapotranspiration_inputs), intent(in) :: inputs
         type(radiation_fluxes), intent(in) :: radiation
         real(real32), intent(in) :: timestep
         type(evapotranspiration_memory), intent(in) :: memory
+        real(real32), intent(in) :: unrestricted_fraction
         type(evapotranspiration_context) :: context
         select case (method)
         case (penman_monteith_method)
-            context = prepare_penman_monteith(inputs, radiation, timestep, memory)
+            context = prepare_penman_monteith(inputs, radiation, timestep, memory, unrestricted_fraction)
         case default
             error stop 'Unknown evapotranspiration method'
         end select

@@ -121,16 +121,8 @@ if(BUILD_TESTING)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_fortran_architecture.py
     )
 
-    add_executable(model_settings_driver
-        ${MGB_COMMON_SOURCES}
-        ${MGB_VARIABLE_SOURCES}
-        src/hydrology/catchment.f90
-        src/hydrology/river_muskingum.f90
-        src/io/configuration_io.f90
-        src/io/static_input_io.f90
-        src/io/hotstart_io.f90
-        tests/model_settings/driver.f90
-    )
+    add_executable(model_settings_driver tests/model_settings/driver.f90)
+    target_link_libraries(model_settings_driver PRIVATE mgb_core)
     set_target_properties(model_settings_driver PROPERTIES
         Fortran_MODULE_DIRECTORY "${CMAKE_BINARY_DIR}/test-modules"
     )

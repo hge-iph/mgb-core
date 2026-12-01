@@ -12,7 +12,8 @@ contains
         & inputs, &
         & radiation, &
         & timestep, &
-        & memory) result(context)
+        & memory, &
+        & unrestricted_fraction) result(context)
         use land_types, only: &
             & evapotranspiration_inputs, &
             & radiation_fluxes, &
@@ -22,6 +23,7 @@ contains
         type(radiation_fluxes), intent(in) :: radiation
         real(real32), intent(in) :: timestep
         type(evapotranspiration_memory), intent(in) :: memory
+        real(real32), intent(in) :: unrestricted_fraction
         type(evapotranspiration_context) :: context
         real(real64), parameter :: rho_w = 1000.0    ! water density [kg/m3]
         real(real64), parameter :: c_p = 0.001013    ! air specific heat [MJ/kg/deg C]
@@ -80,7 +82,7 @@ contains
             z = min(z_veg, 12.5)
             r_a = ((log((10.-z*0.67)/(z*0.123)))*(log((10.-z*0.67)/(z*0.0123))))/(0.41*0.41*u10)
             r_aw = (4.72*(log(2./0.00137))**2.)/(1.+0.536*u2)
-            w_u = 0.8*wm
+            w_u = unrestricted_fraction*wm
             w_w = 0.1*wm
 
             if (wm < 0.1) then

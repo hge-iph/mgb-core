@@ -1,5 +1,6 @@
 module static_input_io
 
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -178,7 +179,6 @@ contains
                 end do
             end do
 
-            rs = rs*1.5
             close (io_unit_fixed_parameter)
 
             !Open Climate Region file
@@ -268,6 +268,8 @@ contains
                         & cap_max(i_sub, i_hru), &
                         & cap_frac(i_sub, i_hru), &
                         & k_flood(i_sub, i_hru)
+                    if (.not. ieee_is_finite(k_flood(i_sub, i_hru)) .or. k_flood(i_sub, i_hru) < 0.0) &
+                        & error stop 'soil.par Kinf must be finite and nonnegative [mm/day]'
 
                 end do
 
@@ -379,7 +381,8 @@ contains
                     & n_chan(i_catch), (hru_pct(i_catch, i_hru), &
                     & i_hru=1, n_hru)
 
-                q_ref(i_catch) = 0.333*a_drain(i_catch)**0.7
+                q_ref(i_catch) = routing_settings%reference_discharge_coefficient* &
+                    & a_drain(i_catch)**routing_settings%reference_discharge_exponent
                 !Calculates reference initial discharge
 
                 ! Check errors in HRU fractions:
@@ -465,6 +468,20 @@ contains
             end if
 
             write (*, *) ''
+
+            do i_catch = 1, n_catch
+                i_sub = sub_of_catch(i_catch)
+                if (i_sub < sub_first .or. i_sub > sub_last) cycle
+                do i_hru = 1, n_hru
+                    if (hru_pct(i_catch, i_hru) < 0.0001 .or. wm_soil(i_sub, i_hru) <= 0.001) cycle
+                    if (.not. ieee_is_finite(soil_coefficients%capillary_threshold_fraction(i_sub, i_hru)) .or. &
+                        & soil_coefficients%capillary_threshold_fraction(i_sub, i_hru) <= 0.0 .or. &
+                        & soil_coefficients%capillary_threshold_fraction(i_sub, i_hru) >= 1.0) then
+                        write (*, *) 'Invalid WC at catchment, subbasin, HRU:', i_catch, i_sub, i_hru
+                        error stop 'soil.par WC must be finite and in (0,1) for active soil HRUs'
+                    end if
+                end do
+            end do
 
             close (io_unit_catchment_data)
 77 format(i5, 2f15.3, i5, 2f10.1, 2i5, f10.2, f10.6, i5, 6f5.1)

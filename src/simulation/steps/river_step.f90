@@ -80,7 +80,8 @@ contains
                 & exchange, &
                 & hydraulics, &
                 & river, &
-                & i_step)
+                & i_step, &
+                & routing_settings)
 
             do i_catch = 1, n_catch
                 q_lat(i_catch) = q_bas(i_catch) + q_int(i_catch) + q_sup(i_catch)

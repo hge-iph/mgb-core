@@ -1,6 +1,6 @@
 module land_step
 
-    use, intrinsic :: iso_fortran_env, only: int32, real64
+    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
     public :: initialize_catchment
@@ -16,7 +16,8 @@ contains
         & soil_storage, &
         & canopy, &
         & stores, &
-        & exchange)
+        & exchange, &
+        & initial_fraction)
 
         use geometry_types, only: &
             & catchment_geometry
@@ -41,6 +42,8 @@ contains
         type(canopy_state), intent(inout) :: canopy
         type(catchment_state), intent(inout) :: stores
         type(land_river_exchange), intent(inout) :: exchange
+
+        real(real32), intent(in) :: initial_fraction
 
         integer(int32) :: i_catch    ! catchment index [1]
         integer(int32) :: i_hru      ! HRU index [1]
@@ -75,7 +78,7 @@ contains
             do i_catch = 1, n_catch
                 i_sub = sub_of_catch(i_catch)
                 do i_hru = 1, n_hru
-                    w_soil(i_catch, i_hru) = wm_soil(i_sub, i_hru)*0.15
+                    w_soil(i_catch, i_hru) = wm_soil(i_sub, i_hru)*initial_fraction
                 end do
             end do
             do i_catch = 1, n_catch
@@ -414,9 +417,11 @@ contains
                     r_top = r_top_out
                     r_short = r_short_out
                     et_input = evapotranspiration_inputs(w, wm, pa, ta, wind, z_veg, rs)
-                    et_context = prepare_evapotranspiration(et_model, et_input, radiation_flux, settings%model_timestep, et_memory)
+                    et_context = prepare_evapotranspiration(et_model, et_input, radiation_flux, settings%model_timestep, &
+                        & et_memory, settings%unrestricted_et_soil_water_fraction)
                     f_rs_saved = f_rs_next
-                    canopy_solution = solve_interception(si, p, lai, et_canopy_pot, settings%model_timestep)
+                    canopy_solution = solve_interception(si, p, lai, et_canopy_pot, settings%model_timestep, &
+                        & settings%canopy_storage_per_lai)
                     p = p_canopy
                     si = si_next
                     et_int = et_canopy
@@ -429,7 +434,8 @@ contains
                         soil_parameters_hru = soil_hru_parameters(wm, b, k_int, k_bas, lambda, cap, wc, k_inf)
                         soil_input = soil_inputs(p, et_soil, a_flood, area_catch, &
                             & settings%model_timestep, routing_method(i_catch) /= 0)
-                        soil_result = solve_soil(soil_model, w, soil_parameters_hru, soil_input)
+                        soil_result = solve_soil(soil_model, w, soil_parameters_hru, soil_input, &
+                            & settings%subsurface_drainage_timescale)
                         if (use_dry_fix) write (*, *) 'Soil went dry'
                         w = w_next
                         et_soil = et_actual

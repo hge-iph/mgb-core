@@ -43,11 +43,12 @@ routing currently expose one implementation each.
 The current signature in `hydrology/soil/water_balance.f90` accepts one HRU's values:
 
 ```fortran
-function solve_soil(method, initial_water, coefficients, inputs) result(solution)
+function solve_soil(method, initial_water, coefficients, inputs, drainage_timescale) result(solution)
     integer(int32), intent(in) :: method
     real(real64), intent(in) :: initial_water
     type(soil_hru_parameters), intent(in) :: coefficients
     type(soil_inputs), intent(in) :: inputs
+    real(real32), intent(in) :: drainage_timescale  ! days
     type(soil_solution) :: solution
 ```
 

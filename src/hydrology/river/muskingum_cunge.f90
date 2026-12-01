@@ -111,7 +111,8 @@ contains
         & settings, &
         & basin, &
         & channels, &
-        & river_coefficients)
+        & river_coefficients, &
+        & routing_settings)
 
         use configuration_types, only: &
             & run_settings, &
@@ -120,10 +121,12 @@ contains
             & catchment_geometry, &
             & river_geometry
         use river_types, only: &
+            & routing_options, &
             & river_parameters
 
         implicit none
 
+        type(routing_options), intent(in) :: routing_settings
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -165,7 +168,7 @@ contains
                     roughness = n_chan(i_catch)
                     l_total = l_chan(i_catch)*1000.
                     dt_model = dt_model_in
-                    n_step = 24.
+                    n_step = routing_settings%muskingum_substep_count
                     dt_route = dt_model/n_step
 
                     c_factor = 1.67*slope**0.3/roughness**0.6
@@ -203,7 +206,8 @@ contains
         & exchange, &
         & hydraulics, &
         & flow_diagnostics, &
-        & i_model_step)
+        & i_model_step, &
+        & routing_settings)
         !This Sub-Routine calculates the flow routing in drainage network .
 
         use configuration_types, only: &
@@ -212,6 +216,7 @@ contains
             & catchment_geometry, &
             & river_geometry
         use river_types, only: &
+            & routing_options, &
             & river_parameters, &
             & river_boundaries, &
             & land_river_exchange, &
@@ -221,6 +226,7 @@ contains
 
         implicit none
 
+        type(routing_options), intent(in) :: routing_settings
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
         type(river_geometry), intent(in) :: channels
@@ -340,7 +346,7 @@ contains
 
             if (dt_musk(n_catch) < 0.00001) stop &
                 & 'Something wrong in time-step on rede.f90'
-            n_route_steps = dt_model/dt_musk(n_catch)
+            n_route_steps = routing_settings%muskingum_substep_count
 
             !Initial conditions: initialize_model_state.f90
 
@@ -450,7 +456,7 @@ contains
 
                     q_prev = q_out_prev(i_catch)
                     n_reach = n_musk(i_catch)
-                    n_step = dt_model/dt_musk(i_catch)
+                    n_step = routing_settings%muskingum_substep_count
 
                     call route_muskingum_cunge( &
                         & exchange, &

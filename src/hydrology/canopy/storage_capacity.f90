@@ -12,7 +12,8 @@ contains
         & precipitation, &
         & leaf_area_index, &
         & wet_canopy_demand, &
-        & timestep) result(solution)
+        & timestep, &
+        & storage_per_lai) result(solution)
         use land_types, only: &
             & interception_solution
         real(real64), intent(in) :: initial_water
@@ -20,6 +21,7 @@ contains
         real(real64), intent(in) :: leaf_area_index
         real(real64), intent(in) :: wet_canopy_demand
         real(real32), intent(in) :: timestep
+        real(real32), intent(in) :: storage_per_lai
         type(interception_solution) :: solution
         real(real64) :: maximum_water
         real(real64) :: available_water
@@ -30,7 +32,7 @@ contains
             & w_next => solution%water, &                        ! water [mm]
             & f_energy => solution%remaining_energy_fraction)    ! remaining energy fraction [1]
 
-            maximum_water = 0.4*leaf_area_index*(timestep/86400.)
+            maximum_water = storage_per_lai*leaf_area_index*(timestep/86400.)
             available_water = min(initial_water + precipitation, maximum_water)
             p_through = precipitation - (available_water - initial_water)
             et_canopy = min(wet_canopy_demand, available_water)

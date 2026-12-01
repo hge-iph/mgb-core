@@ -130,7 +130,8 @@ contains
                 & settings, &
                 & basin, &
                 & channels, &
-                & river_coefficients)
+                & river_coefficients, &
+                & routing_settings)
             write (io_unit_log, *) 'Routing parameters prepared'
             write (*, *) 'Routing parameters prepared'
 
@@ -275,7 +276,8 @@ contains
                 & soil_storage, &
                 & canopy, &
                 & stores, &
-                & exchange)
+                & exchange, &
+                & settings%initial_soil_water_fraction)
             call initialize_routing( &
                 & basin, &
                 & channels, &
@@ -319,7 +321,8 @@ contains
         & exchange, &
         & hydraulics, &
         & reservoir_inputs, &
-        & diagnostics)
+        & diagnostics, &
+        & routing_settings)
         use configuration_types, only: &
             & run_settings, &
             & io_settings, &
@@ -346,6 +349,7 @@ contains
             & allocate_canopy_state, &
             & allocate_catchment_state
         use river_types, only: &
+            & routing_options, &
             & river_parameters, &
             & river_boundaries, &
             & land_river_exchange, &
@@ -361,6 +365,7 @@ contains
             & water_diagnostics, &
             & allocate_water_diagnostics
 
+        type(routing_options), intent(in) :: routing_settings
         type(run_settings), intent(inout) :: settings
         type(io_settings), intent(inout) :: io
         type(catchment_geometry), intent(inout) :: basin
@@ -442,7 +447,8 @@ contains
 
         call allocate_river_state( &
             & hydraulics, &
-            & basin%catchment_count)
+            & basin%catchment_count, &
+            & routing_settings%muskingum_substep_count)
 
         call allocate_reservoir_data( &
             & reservoir_inputs, &

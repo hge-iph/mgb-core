@@ -202,7 +202,8 @@ contains
             & model%exchange, &
             & model%hydraulics, &
             & model%reservoirs, &
-            & model%diagnostics)
+            & model%diagnostics, &
+            & model%options)
         model%basin%catchment_subbasin = 1
         model%basin%catchment_area = 10
         model%basin%catchment_lat = -10
@@ -233,7 +234,8 @@ contains
             & model%water, &
             & model%canopy, &
             & model%stores, &
-            & model%exchange)
+            & model%exchange, &
+            & model%settings%initial_soil_water_fraction)
         model%water%soil_water_storage(1, :) = [100._real64, 150._real64]
         model%canopy%interception_storage(1, :) = [0.001_real64, 0.003_real64]
         model%clock%month = 1

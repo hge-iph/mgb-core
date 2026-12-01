@@ -145,7 +145,8 @@ program mgb_model
         & exchange, &
         & hydraulics, &
         & reservoir_inputs, &
-        & diagnostics)
+        & diagnostics, &
+        & routing_settings)
     call prepare_simulation( &
         & settings, &
         & io, &

@@ -1,6 +1,6 @@
 module soil_single_layer
 
-    use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: iso_fortran_env, only: real32, real64
     implicit none
     private
     public :: solve_single_layer
@@ -10,7 +10,8 @@ contains
     pure function solve_single_layer( &
         & initial_water, &
         & coefficients, &
-        & inputs) result(solution)
+        & inputs, &
+        & drainage_timescale) result(solution)
         use land_types, only: &
             & soil_hru_parameters, &
             & soil_inputs, &
@@ -18,6 +19,7 @@ contains
         real(real64), intent(in) :: initial_water
         type(soil_hru_parameters), intent(in) :: coefficients
         type(soil_inputs), intent(in) :: inputs
+        real(real32), intent(in) :: drainage_timescale
         type(soil_solution) :: solution
         real(real64) :: w          ! soil-water storage [mm]
         real(real64) :: et_soil    ! soil evapotranspiration [mm/step]
@@ -68,9 +70,6 @@ contains
             ! The Brooks-Corey pore-size index controls subsurface drainage; typical
             ! values range from 0.165 for clay to 0.694 for sand (Rawls).
 
-            ! Limit the activation fraction to keep capillary demand bounded.
-            if (wc > 0.1) wc = 0.1
-
             w_bas = wc*wm
 
             ! Use the groundwater-generation threshold for subsurface flow as well.
@@ -111,7 +110,7 @@ contains
             end if
 
             ! Limit drainage as hydraulic conductivity falls during drying.
-            d_int = min(d_int, w/10.0)
+            d_int = min(d_int, w/drainage_timescale)
             d_int = max(d_int, 0.0)
 
             ! Deficit corrections retry the balance from this initial storage.
@@ -122,8 +121,6 @@ contains
             if (.not. use_flood) then
                 d_infil = 0.0
             else
-                ! Limit floodplain infiltration to the subsurface rate or 20 mm/day.
-                k_inf = min(k_int, 20.0)
                 d_infil = (a_flood/a_catch)*k_inf*(1 - w/wm)**1
 
                 d_sup = d_sup*max(a_catch - a_flood, 0.0)/a_catch
