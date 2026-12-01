@@ -41,9 +41,12 @@ groups.
 | climate_region_count | Number of climate regions |
 | reservoir_substitution_enabled | Enables reservoir substitution |
 | reservoir_count | Number of reservoir records |
-| initial_soil_water_fraction | Cold-start soil storage / WM; default 0.15, finite [0,1]. Hotstart soil storage takes precedence. |
+| initial_soil_water_fraction | Initial soil storage / WM; default 0.15, finite [0,1]. Hotstart soil storage takes precedence. |
 | unrestricted_et_soil_water_fraction | Soil storage / WM for unrestricted ET; default 0.80, finite (0.1,1]. The wilting threshold remains 0.1 WM. |
-| canopy_storage_per_lai | Canopy capacity in mm per unit LAI; default 0.4, finite and nonnegative. Capacity is independent of timestep. |
+| surface_resistance_multiplier | Multiplier applied when reading vegetation resistance; default 1.5, finite and nonnegative. Set 1 to use literal input values. |
+| canopy_storage_per_lai | Coefficient in `capacity_mm = coefficient * LAI * (model_timestep/86400.)`; default 0.4, finite and nonnegative. The existing timestep scaling is retained. |
+| max_capillary_threshold_fraction | Ceiling applied to WC before the soil equations; default 0.1, finite (0,1). Raw WC above the ceiling remains accepted. |
+| max_floodplain_infiltration | Ceiling on the derived `min(Kint, ceiling)` infiltration rate in mm/day; default 20.0, finite and nonnegative. The raw Kinf field retains its existing unused role. |
 
 ### forcing
 
@@ -100,14 +103,6 @@ write_flooded_area are the complete output key set.
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
 | reservoir_config.txt | Reservoir-to-catchment and lake configuration records when reservoir substitution is enabled. |
 | reservoir_outflow.txt | Time-indexed reservoir outflow records when reservoir substitution is enabled. |
-
-`vegetation.par` surface resistance is an absolute value in s/m.
-`soil.par` supplies WC directly: active soil HRUs (WM > 0.001 mm and HRU
-percentage >= 0.0001 in an enabled catchment, after redistribution) require
-finite 0 < WC < 1 to keep the threshold denominators defined. `Kinf` is a
-finite, nonnegative floodplain infiltration rate in mm/day; zero disables
-infiltration. The model converts this rate to timestep depths in the soil
-balance and passes the corresponding flooded-area depth to river continuity.
 
 Numeric text fields and row ordering are preserved. The descriptive HRU labels
 blc_01 through blc_09 replace the old labels without changing any numeric row

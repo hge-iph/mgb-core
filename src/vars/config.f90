@@ -33,7 +33,11 @@ module config
     ! Optional model settings retain the former numerical constants by default.
     real(real32) :: initial_soil_water_fraction = 0.15
     real(real32) :: unrestricted_et_soil_water_fraction = 0.80
-    ! Canopy storage capacity [mm per unit LAI], independent of timestep.
+    real(real32) :: surface_resistance_multiplier = 1.5
+    real(real32) :: max_capillary_threshold_fraction = 0.1
+    ! Maximum derived floodplain infiltration rate [mm/day].
+    real(real32) :: max_floodplain_infiltration = 20.0
+    ! Coefficient in the existing timestep-scaled canopy storage expression.
     real(real32) :: canopy_storage_per_lai = 0.4
     ! Qref [m3/s] = coefficient * upstream drainage area [km2] ** exponent.
     real(real32) :: reference_discharge_coefficient = 0.333

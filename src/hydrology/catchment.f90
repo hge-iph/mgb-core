@@ -771,7 +771,7 @@ contains
             rs = f_rs*rs
         end if
 
-        si_m = canopy_storage_per_lai*lai
+        si_m = canopy_storage_per_lai*lai*(model_timestep/86400.)
         si_a = min(si + p, si_m)
         p = p - (si_a - si)
         et_int_pot = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + 0.0/r_a)))*((1000.0*model_timestep)/(lambda_e*rho_w))
@@ -908,7 +908,10 @@ contains
         & area_catch, &
         & k_inf)
 
-        use config, only: routing_method
+        use config, only: &
+            & routing_method, &
+            & max_capillary_threshold_fraction, &
+            & max_floodplain_infiltration
         use state, only: current_flooded_area
 
         implicit none
@@ -949,8 +952,8 @@ contains
         real(real64), intent(inout) :: w
         real(real64), intent(inout) :: et_soil
         real(real64), intent(inout) :: cap
-        real(real64), intent(in) :: wc
-        real(real64), intent(in) :: k_inf
+        real(real64), intent(inout) :: wc
+        real(real64), intent(inout) :: k_inf
         real(real64), intent(out) :: d_sup
         real(real64), intent(out) :: d_int
         real(real64), intent(out) :: d_bas
@@ -965,6 +968,8 @@ contains
 
         ! The Brooks-Corey pore-size index controls subsurface drainage; typical
         ! values range from 0.165 for clay to 0.694 for sand (Rawls).
+
+        if (wc > max_capillary_threshold_fraction) wc = max_capillary_threshold_fraction
 
         w_bas = wc*wm
 
@@ -1036,7 +1041,8 @@ contains
             d_infil = 0.0
             !Inertial module is disabled
         else
-            ! Supplied Kinf is a rate [mm/day]; convert to depth below.
+            ! Derived infiltration rate [mm/day]; convert to depth below.
+            k_inf = min(k_int, max_floodplain_infiltration)
             d_infil = (current_flooded_area(i_catch)/area_catch)*k_inf*(1 - w/wm)**1
 
             !Correcting fluxes due to flooded area

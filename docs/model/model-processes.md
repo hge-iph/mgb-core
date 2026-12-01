@@ -53,8 +53,10 @@ updates include:
 - surface, subsurface, and groundwater fluxes.
 
 The executable uses the groundwater threshold for both groundwater and
-subsurface drainage. With inertial routing, floodplain infiltration uses
-the supplied `Kinf` rate in mm/day, including zero.
+subsurface drainage. With inertial routing, the effective floodplain
+infiltration rate is `min(Kint, max_floodplain_infiltration)` (default limit
+20 mm/day); the `Kinf` field read from
+`soil.par` is not the rate ultimately used by this calculation.
 
 Depth variables are generally in millimetres over the catchment or HRU.
 Discharge variables are in cubic metres per second. Reservoir volumes used by

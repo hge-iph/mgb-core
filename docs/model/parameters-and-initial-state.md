@@ -7,9 +7,8 @@ current executable. File layouts and ordering requirements remain documented
 in the [I/O reference](../architecture/io-reference.md).
 
 Parameter values correspond to the basin and input data being modeled.
-The executable validates the explicit model settings, active soil WC, and
-floodplain infiltration rate as listed in the I/O reference. Other parameters
-retain their existing input handling.
+Optional model settings have the bounds listed in the I/O reference.
+Static parameter inputs retain their existing handling.
 
 ## Parameter indexing
 
@@ -37,9 +36,10 @@ region.
 | Vegetation height $z_v$ | m | Controls roughness and aerodynamic resistance |
 | Minimum surface resistance $r_{s,\min}$ | $\mathrm{s\,m^{-1}}$ | Controls unstressed soil and vegetation evapotranspiration |
 
-The executable uses supplied surface-resistance values directly. Soil
-moisture increases the effective resistance below the configured unrestricted
-ET threshold (default $0.8W_m$), as detailed in
+The executable scales surface resistance by `surface_resistance_multiplier`
+(default 1.5) when it reads the file. Soil moisture increases the effective
+resistance below `unrestricted_et_soil_water_fraction` times $W_m$
+(default $0.8W_m$), as detailed in
 [Energy balance and evapotranspiration](energy-balance.md).
 
 These properties are usually estimated from vegetation information and may
@@ -55,11 +55,11 @@ Each HRU row in each `soil.par` subbasin block contains:
 | `Wm` | mm | Maximum soil-water storage $W_m$; sets the soil store and scales moisture thresholds |
 | `b` | Dimensionless | ARNO shape $b$; controls the growth of saturated area and surface runoff |
 | `Kbas` | mm/day | Groundwater conductivity $K_{bas}$; controls slow percolation to groundwater storage |
-| `Kint` | mm/day | Subsurface conductivity $K_{int}$; controls intermediate drainage |
+| `Kint` | mm/day | Subsurface conductivity $K_{int}$; controls intermediate drainage and derived floodplain infiltration |
 | `XL` | Dimensionless | Brooks-Corey index $\lambda$; controls nonlinear subsurface drainage |
 | `CAP` | mm/day | Maximum capillary flux; controls return from groundwater to dry soil |
-| `Wc` | Dimensionless | Moisture-threshold fraction $w_c$; sets groundwater, subsurface, and capillary activation storage |
-| `Kinf` | mm/day | Supplied floodplain infiltration rate; zero disables infiltration |
+| `Wc` | Dimensionless | Moisture-threshold fraction $w_c$; subject to the configured ceiling |
+| `Kinf` | mm/day | Legacy field; the soil calculation uses derived `min(Kint, max_floodplain_infiltration)` |
 
 Increasing $W_m$ increases the amount of water that can remain available for
 evapotranspiration and generally delays saturation. Increasing $b$ increases
@@ -68,8 +68,8 @@ runoff more responsive to smaller rainfall events. Increasing $K_{int}$ or
 $K_{bas}$ increases the corresponding soil drainage rate, subject to storage
 and timestep limits.
 
-Active soil HRUs require finite `Wc` strictly between 0 and 1. The model uses
-the supplied threshold directly. `CAP=0` disables capillary return. The precise flux equations and their limiting order are documented in
+The executable caps `Wc` at `max_capillary_threshold_fraction` (default 0.1)
+before applying it. `CAP=0` disables capillary return. The precise flux equations and their limiting order are documented in
 [Soil and catchment processes](soil-and-catchment-processes.md).
 
 ## Catchment delay and initial-baseflow parameters

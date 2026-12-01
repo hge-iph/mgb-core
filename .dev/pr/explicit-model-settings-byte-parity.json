@@ -1,0 +1,167 @@
+{
+  "base_commit": "3a20d8246ee9cc7b49e702388e1c282b668b0839",
+  "method": "Actual production executables, same compiler and flags, identical per-pair inputs; exact byte comparison.",
+  "tree_digest": "SHA-256 of sorted compact JSON for the recorded filename-to-fingerprint mapping.",
+  "compilers": {
+    "ifx": {
+      "main_executable_sha256": "715a2d818eefb93ac814922814c2b3cf88dcd34a71edab939ea527c28cdcbcbc",
+      "branch_executable_sha256": "f8cc6b5dd8416a4ec72942339079fe073b89975802a006672201ae8d585e8876",
+      "cases": {
+        "inertial": {
+          "input_tree_sha256": "947ef3aa7b827ef10c20f4d457162608f87a732bcb980b0b838e9fc65d49e5f7",
+          "output_files": 4,
+          "output_bytes": 9628992,
+          "output_tree_sha256": "1c663ce909fdda18593ff081776ff30c7b45ea0747ac4aeefbda52f755d6529d",
+          "all_byte_identical": true,
+          "outputs": {
+            "discharge.bin": {
+              "bytes": 2407248,
+              "sha256": "10ffc1e465240c201997448a5c1b1e94e09cf693f6b7567f213860591d16ab4d"
+            },
+            "flooded_area.bin": {
+              "bytes": 2407248,
+              "sha256": "45933cd586af396fab2ba9a8f7b1417a4e710c68abd0a6d70c9fd46c64d05b9c"
+            },
+            "level.bin": {
+              "bytes": 2407248,
+              "sha256": "37a971d5b8cb21fb4c64ef70864d54d79bb1c46d9186e9fbd1709fdc8e861ef7"
+            },
+            "total_water_storage.bin": {
+              "bytes": 2407248,
+              "sha256": "bae27b4e99af7df395a83842f3cd5f7c3d821dc8e71711b6574ee76ad442c0a9"
+            }
+          }
+        },
+        "inertial-3600": {
+          "input_tree_sha256": "e7ff977ca7a61c00912d3a8c890e0bf9bd5c5e32b8ea69f7baf579de4b0ace05",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "3bb65a03fa93b20f0d4525d3ef7f0d1123cdbec49058ee337278ed7a3a5b883a",
+          "all_byte_identical": true
+        },
+        "inertial-86400": {
+          "input_tree_sha256": "c7b341a04ffa25c596c39fbcb62423838d30b92d449b9572c254b8dc67408894",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "c4f72d75af408e6f89af352ab104d8f7480bd5d5edbe3574db90321bbef9ddad",
+          "all_byte_identical": true
+        },
+        "muskingum": {
+          "input_tree_sha256": "b36293801c14ff2650ab5f22e2c6c2d2633a4eb5d5340fc81b7c08a8c3d39c82",
+          "output_files": 3,
+          "output_bytes": 7221744,
+          "output_tree_sha256": "6253867ed03df5d3483e919331fa344ba34eab27d945bdfd54350c61b2dd545c",
+          "all_byte_identical": true,
+          "outputs": {
+            "discharge.bin": {
+              "bytes": 2407248,
+              "sha256": "8315c8288b0b3a3cbb6149f1f21f33ba8f8072d7a7760bbc4762d00c9a51e28a"
+            },
+            "runoff.bin": {
+              "bytes": 2407248,
+              "sha256": "87e29ed531d94108f6fae468cd5e4eed522d752020eff2f76c64d364538573af"
+            },
+            "total_water_storage.bin": {
+              "bytes": 2407248,
+              "sha256": "a0bdf57ca379c3d0252446f69a8558311716224909ac656f5898993e79efc9df"
+            }
+          }
+        },
+        "muskingum-3600": {
+          "input_tree_sha256": "7bb31cad31c590021a71d03df08f7b205cd62de7bdd1b6c06ab3fc7ddf31209d",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "ea496aacb738468d65111f9653af549fa6c0181dc47c9d6eb48263475b1141bb",
+          "all_byte_identical": true
+        },
+        "muskingum-86400": {
+          "input_tree_sha256": "10b680ffa607a5c96f362b153c413a525d211e47e190bfdfa61ec44146bba4f7",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "ed58ad77d4af4dd90475a86dcc10b1a0b9b2fb44fbe7d42f3c9b620cdef1e096",
+          "all_byte_identical": true
+        }
+      }
+    },
+    "gfortran": {
+      "main_executable_sha256": "f9d224e651a8f0ecbf48f6080fdb493eccb208dee2966faebf1b43ba26a56b0f",
+      "branch_executable_sha256": "2c302f02a23815706a16c6b9851c828f34806029a022a7792a3ab69d23c00333",
+      "cases": {
+        "inertial": {
+          "input_tree_sha256": "947ef3aa7b827ef10c20f4d457162608f87a732bcb980b0b838e9fc65d49e5f7",
+          "output_files": 4,
+          "output_bytes": 9628992,
+          "output_tree_sha256": "6239c42d329461be2123705353950ffe5d89439700121bea81e1243f569d9f6b",
+          "all_byte_identical": true,
+          "outputs": {
+            "discharge.bin": {
+              "bytes": 2407248,
+              "sha256": "ea248c904fcf56736af9f98de45e6e18e4143b0f7f4c39a9e31d67e01f380018"
+            },
+            "flooded_area.bin": {
+              "bytes": 2407248,
+              "sha256": "cf1b8f7d156fbd313d508586c301e474b1f8db8ef44a7790f4af57f2ed33a808"
+            },
+            "level.bin": {
+              "bytes": 2407248,
+              "sha256": "fcdaf21183fd173781dfd3a0dbd1f38f76485ad1a8256bb5160531a28a4e688f"
+            },
+            "total_water_storage.bin": {
+              "bytes": 2407248,
+              "sha256": "8ae34bec171b81efefc6ee33c90591bf531bc921324ecb2d247f9038cd8987d0"
+            }
+          }
+        },
+        "inertial-3600": {
+          "input_tree_sha256": "e7ff977ca7a61c00912d3a8c890e0bf9bd5c5e32b8ea69f7baf579de4b0ace05",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "ebdd62f2f85bc21dd5dfda4b715ba3ee888e5bfd77f8d4f92cd4eb1863bab5d7",
+          "all_byte_identical": true
+        },
+        "inertial-86400": {
+          "input_tree_sha256": "c7b341a04ffa25c596c39fbcb62423838d30b92d449b9572c254b8dc67408894",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "44ecb9e9af4662bde1f7b2921016be1b192c5ecce02ec5aa3db1c84c4c4d1df8",
+          "all_byte_identical": true
+        },
+        "muskingum": {
+          "input_tree_sha256": "b36293801c14ff2650ab5f22e2c6c2d2633a4eb5d5340fc81b7c08a8c3d39c82",
+          "output_files": 3,
+          "output_bytes": 7221744,
+          "output_tree_sha256": "02f45384be560e23777ad199e6cd71e137d916408238ea7e97b2a05e6f553871",
+          "all_byte_identical": true,
+          "outputs": {
+            "discharge.bin": {
+              "bytes": 2407248,
+              "sha256": "f9378342978810aa82515f34459f15a3f5708077eabb30fe3fac4a7a178b927f"
+            },
+            "runoff.bin": {
+              "bytes": 2407248,
+              "sha256": "87e29ed531d94108f6fae468cd5e4eed522d752020eff2f76c64d364538573af"
+            },
+            "total_water_storage.bin": {
+              "bytes": 2407248,
+              "sha256": "a0bdf57ca379c3d0252446f69a8558311716224909ac656f5898993e79efc9df"
+            }
+          }
+        },
+        "muskingum-3600": {
+          "input_tree_sha256": "7bb31cad31c590021a71d03df08f7b205cd62de7bdd1b6c06ab3fc7ddf31209d",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "c04ba0f59660d00a049e8549b900eabd2de0918d5c4ebc0d6b61e910975dc2ef",
+          "all_byte_identical": true
+        },
+        "muskingum-86400": {
+          "input_tree_sha256": "10b680ffa607a5c96f362b153c413a525d211e47e190bfdfa61ec44146bba4f7",
+          "output_files": 22,
+          "output_bytes": 161216,
+          "output_tree_sha256": "085f35b967ebbf4e3c455c94e9e2af970a39d4a2b85cc137bbae1ce0189acbbe",
+          "all_byte_identical": true
+        }
+      }
+    }
+  }
+}

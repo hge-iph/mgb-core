@@ -1,10 +1,40 @@
-# Model settings validation
+# Model settings extraction validation
 
-Base: `3a20d8246ee9cc7b49e702388e1c282b668b0839` (`origin/main`).
-Environment: Debian GNU/Linux 13.7 x64, CMake 3.31.6, Intel ifx 2026.2.0;
-GNU Fortran 14.2.0 provides supplemental local coverage. GNU 13.3 and Windows
-were unavailable. Fixtures: `regression-data-v1`, archive SHA-256
+Base: unmodified `main` at `3a20d8246ee9cc7b49e702388e1c282b668b0839`.
+Environment: Debian GNU/Linux 13.7 x64, CMake 3.31.6, Intel ifx 2026.2.0
+and GNU Fortran 14.2.0. GNU 13.3 and Windows were unavailable.
+Fixture archive: `regression-data-v1`, SHA-256
 `def82c7c798642014e12de3aec472f079525164be8409dfdb6adfa13c3d41794`.
+
+Both CMake Release builds and both complete CTest suites pass (5/5 per
+compiler): architecture, nine targeted settings tests, regression harness,
+Magdalena inertial, and Magdalena Muskingum. The fixture inputs, references,
+and tolerances are unchanged. Architecture unit tests (16), Fortran format,
+strict MkDocs, and `git diff --check` also pass.
+
+Actual branch production outputs were compared byte-for-byte to production
+outputs from clean main, built with the same compiler and flags. No source
+variants or substituted formulas were used.
+
+| Cases | Comparisons | Result |
+| --- | --- | --- |
+| Full Magdalena, inertial and Muskingum, both compilers | All seven emitted binaries per compiler; 601,812 samples per file | 14/14 byte-identical |
+| Four-step hourly/daily controls, both routing modes and compilers | All 22 emitted binaries per control, with every output flag enabled | 176/176 byte-identical |
+
+The short controls use the existing basin geometry with synthetic 10 mm rain
+per step, nonzero vegetation LAI, raw soil WC=0.3, and Kint alternating between
+10 and 30 mm/day. They exercise the historical WC ceiling, derived infiltration
+below/above its 20 mm/day ceiling, and nonzero timestep-scaled interception.
+The new configuration options are omitted in both executables. Each main/branch
+pair receives identical inputs. Nondefault options are checked separately by
+`model_settings`, including multiplier=1, altered WC/infiltration ceilings,
+canopy coefficient and timestep scaling, reference-discharge coefficients,
+initial soil fraction and hotstart precedence, ET threshold, invalid settings,
+and routing counts 1/7/24/37 with bounds checking.
+
+The compact [byte-equivalence record](explicit-model-settings-byte-parity.json)
+contains executable/input/output fingerprints and comparison counts. Detailed
+local fingerprints remain in `build/default-parity/{ifx,gfortran}/byte-parity.json`.
 
 ```bash
 FC=/opt/intel/oneapi/compiler/2026.2/bin/ifx cmake -S . -B build/ifx -DCMAKE_BUILD_TYPE=Release
@@ -13,59 +43,21 @@ ctest --test-dir build/ifx --output-on-failure
 FC=gfortran cmake -S . -B build/gfortran -DCMAKE_BUILD_TYPE=Release
 cmake --build build/gfortran -j 4
 ctest --test-dir build/gfortran --output-on-failure
-python3 -m unittest discover -s tests/architecture
-python3 scripts/check_fortran_architecture.py
-python3 scripts/check_fortran_format.py
-python3 -m mkdocs build --strict
 ```
 
-Both builds, the 11 synthetic settings tests (with Fortran bounds checking),
-architecture checks, regression-harness tests, formatting, strict MkDocs, and
-`git diff --check` pass. Both Magdalena model runs complete on both compilers;
-both frozen-reference regression tests **fail**. References and tolerances
-remain unchanged. Current main reproduces all seven reference outputs exactly
-with ifx. The following ifx changes therefore apply against both main and the
-frozen references; each output contains 601,812 samples.
+The clean-main worktree was built with the same commands. Its existing
+regression runner staged the full cases beneath `build/parity/<compiler>/`.
+The byte checks used the actual executables and staged inputs:
 
-Relative L1 means `sum(abs(new-main)) / sum(abs(main))` over the full output.
-
-| Output | Maximum absolute change | Relative L1 change |
-| --- | --- | --- |
-| Inertial discharge | 2073.6123 m³/s | 13.16999% |
-| Inertial total water storage | 2271.1614 mm | 14.02486% |
-| Inertial level | 2.0691214 m | 0.037870% |
-| Inertial flooded area | 903.98422 km² | 15.37192% |
-| Muskingum discharge | 2017.4189 m³/s | 13.84695% |
-| Muskingum total water storage | 135.70477 mm | 8.37403% |
-| Muskingum runoff | 85.823273 mm | 13.14515% |
-
-Frozen comparisons use unchanged `atol=1`, `rtol=0.1`. Outside-tolerance sample
-counts are 579,952 / 601,359 / 12,352 / 75,329 for the inertial outputs above
-and 570,447 / 597,784 / 456,099 for Muskingum. GNU has the same reported maxima
-and failure counts; its outputs are not universally byte-identical to ifx.
-
-Isolated changes against main attribute the discharge changes as follows:
-
-| Change | Inertial max / relative L1 | Muskingum max / relative L1 |
-| --- | --- | --- |
-| Remove resistance ×1.5 | 2270.7515 m³/s / 14.04240% | 2017.4189 m³/s / 13.84695% |
-| Honor supplied Kinf | 412.84180 m³/s / 1.10389% | 0 / 0% |
-| Expose defaults only; remove WC cap; correct daily canopy capacity (separate runs) | Byte-identical for all compared outputs | Byte-identical for all compared outputs |
-
-The isolated inertial maximum total-water-storage changes are 1335.3999 mm
-for resistance and 1165.3655 mm for infiltration; the combined response is
-nonlinear.
-
-The fixture has 66 active subbasin/soil-HRU parameter slots across 1,970
-catchment HRUs: all use WC=0.1 and Kinf=0. Active Kint values are 2, 5, 10,
-20, and 30 mm/day. Honoring Kinf therefore disables the former derived
-infiltration. Daily canopy capacity is unchanged; synthetic hourly/daily
-tests verify the correction and test WC above the former cap.
-
-An existing conservation defect remains: river continuity clamps negative
-volume to zero without limiting the soil's requested infiltration to available
-river water. A closed, one-step synthetic case with Kinf=50 mm/day, 50% soil
-saturation, and 0.5 km² flooded area credits 12,500 m³ to soil. A river with
-500,000 m³ loses exactly 12,500 m³ (covered by the coupled test); a river with
-100 m³ ends at zero, leaving 12,400 m³ unsupported exchange. This settings
-change preserves the exchange equations and does not solve that defect.
+```bash
+python3 tests/model_settings/check_default_parity.py \
+  --main-exe ../settings-main-baseline/build/ifx/mgb_model \
+  --branch-exe build/ifx/mgb_model \
+  --main-results-dir ../settings-main-baseline/build/parity/ifx \
+  --results-dir build/default-parity/ifx
+python3 tests/model_settings/check_default_parity.py \
+  --main-exe ../settings-main-baseline/build/gfortran/mgb_model \
+  --branch-exe build/gfortran/mgb_model \
+  --main-results-dir ../settings-main-baseline/build/parity/gfortran \
+  --results-dir build/default-parity/gfortran
+```

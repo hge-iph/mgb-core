@@ -82,7 +82,6 @@ if(BUILD_TESTING)
         ${MGB_VARIABLE_SOURCES}
         src/hydrology/catchment.f90
         src/hydrology/river_muskingum.f90
-        src/hydrology/river_inertial.f90
         src/io/configuration_io.f90
         src/io/static_input_io.f90
         src/io/hotstart_io.f90

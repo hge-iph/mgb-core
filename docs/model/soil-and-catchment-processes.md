@@ -86,8 +86,9 @@ $$
 W_{bas}=w_cW_m,
 $$
 
-where $w_c$ is the supplied fractional threshold from `soil.par`, validated
-strictly between 0 and 1 for active soil HRUs. The daily percolation rate is
+where $w_c$ is the fractional threshold read from `soil.par`. The executable
+limits $w_c$ to `max_capillary_threshold_fraction` (default 0.1) before
+using it. The daily percolation rate is
 
 $$
 d_{bas}=
@@ -146,17 +147,19 @@ $A_f$ be the current flooded area and $A_c$ the catchment area, both in square
 kilometres. The implemented daily infiltration rate is
 
 $$
-d_{inf}=\frac{A_f}{A_c}K_{inf}
+d_{inf}=\frac{A_f}{A_c}K_{inf,eff}
 \left(1-\frac{W}{W_m}\right),
 $$
 
-where $K_{inf}$ is the finite, nonnegative rate supplied in `soil.par`, in
-mm/day. A supplied zero disables infiltration.
+with
 
-River continuity clamps negative river volume to zero. The soil's requested
-infiltration is not limited to available river water, so an insufficient river
-store can leave an unsupported soil-water gain. This existing conservation
-defect remains in the current exchange calculation.
+$$
+K_{inf,eff}=\min(K_{int},K_{inf,max}).
+$$
+
+`max_floodplain_infiltration` supplies $K_{inf,max}$ in mm/day (default 20).
+The calculation retains its overwrite of the legacy `Kinf` field with this
+derived rate.
 
 The timestep depth is $D_{inf}=d_{inf}\Delta t/86400$. At the same time, the
 initial ARNO surface runoff $D_{sup}^{*}$, post-interception precipitation

@@ -170,8 +170,9 @@ of current numerical behavior.
 
 ## Soil-moisture control of surface resistance
 
-The monthly HRU value read from `vegetation.par` is the minimum resistance
-$r_{s,\min}$ in s/m. With
+The monthly HRU value read from `vegetation.par` is multiplied by
+`surface_resistance_multiplier` (default 1.5) during input preparation.
+Call the resulting minimum resistance $r_{s,\min}$. With
 soil storage $W$ and maximum storage $W_m$, the current thresholds are
 
 $$
@@ -235,12 +236,13 @@ and $LAI$ the monthly leaf-area index. The maximum interception storage in the
 current executable is
 
 $$
-S_{i,\max}=c_iLAI.
+S_{i,\max}=c_iLAI\frac{\Delta t}{86400}.
 $$
 
-`canopy_storage_per_lai` supplies $c_i$ in mm per unit LAI (default 0.4).
-This storage capacity has the same value for hourly and daily timesteps.
-Evaporation demand retains its timestep scaling.
+`canopy_storage_per_lai` supplies $c_i$ (default 0.4). This expression retains
+the existing timestep factor; with the default coefficient, daily maximum
+storage is $0.4LAI$ mm and hourly maximum storage is $0.4LAI/24$ mm.
+Evaporation demand retains its existing timestep scaling.
 
 The store fills before water reaches the soil:
 

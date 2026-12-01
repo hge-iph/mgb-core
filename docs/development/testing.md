@@ -17,10 +17,10 @@ its tag, asset name, archive SHA-256, per-file hashes, and baseline provenance.
 `run_regression.py` stages and runs each case, `resolve_fixtures.py` verifies
 release data, and `compare_regression.py` compares local output files. CTest
 also runs the architecture check and regression-harness unit tests.
-`model_settings` uses synthetic one-catchment inputs with compiled production
-routines and bounds checking. It checks optional defaults, settings effects,
-invalid inputs, restart soil-water precedence, hourly/daily canopy capacity,
-rate scaling, supplied WC/Kinf, and nondefault Muskingum substeps.
+`model_settings` exercises optional defaults, nondefault settings, invalid
+configuration values, restart precedence, canopy timestep scaling, configurable
+WC/infiltration limits, and nondefault routing substeps using synthetic inputs
+and compiled production routines with bounds checking.
 
 ## Release downloads and offline fixtures
 

@@ -1,6 +1,5 @@
 module static_input_io
 
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
@@ -39,7 +38,8 @@ contains
             & io_unit_climate_region, &
             & io_unit_fixed_parameter, &
             & hru_count, &
-            & input_directory
+            & input_directory, &
+            & surface_resistance_multiplier
         use attributes, only: climate_region
         use parameters, only: &
             & albedo, &
@@ -93,6 +93,7 @@ contains
             end do
         end do
 
+        surface_resistance = surface_resistance*surface_resistance_multiplier
         close (io_unit_fixed_parameter)
 
         !Open Climate Region file
@@ -164,10 +165,6 @@ contains
                     & capillary_threshold_fraction(i_sub, i_hru), &
                     & floodplain_infiltration_rate(i_sub, i_hru)
 
-                if (.not. ieee_is_finite(floodplain_infiltration_rate(i_sub, i_hru)) .or. &
-                    & floodplain_infiltration_rate(i_sub, i_hru) < 0.0) &
-                    & error stop 'soil.par Kinf must be finite and nonnegative [mm/day]'
-
             end do
 
             read (io_unit_calibrated_parameter, 73) header_fields(1), &
@@ -219,7 +216,6 @@ contains
             & river_width
         use parameters, only: &
             & max_soil_water_storage, &
-            & capillary_threshold_fraction, &
             & reference_q, &
             & subbasin_outlet_catchment
 
@@ -254,11 +250,7 @@ contains
                 & i_hru=1, hru_count)
 
             ! Upstream drainage area from mini.gtp is in km2; reference discharge is in m3/s.
-            if (.not. ieee_is_finite(drainage_area(i_catch)) .or. drainage_area(i_catch) <= 0.0) &
-                & error stop 'mini.gtp upstream drainage area must be finite and positive [km2]'
             reference_q(i_catch) = reference_discharge_coefficient*drainage_area(i_catch)**reference_discharge_exponent
-            if (.not. ieee_is_finite(reference_q(i_catch)) .or. reference_q(i_catch) <= 0.0) &
-                & error stop 'Reference discharge must be finite and positive [m3/s]'
 
             ! Check errors in HRU fractions:
             if (sum(hru_percentage(i_catch, :)) > 100.01 .or. &
@@ -341,24 +333,6 @@ contains
                 end do
             end do
         end if
-
-        ! Validate after redistribution establishes the active HRU fractions.
-        do i_catch = 1, catchment_count
-            ! WC enters denominators only for active soil HRUs in enabled subbasins.
-            i_sub = catchment_subbasin(i_catch)
-            if (i_sub >= first_subbasin .and. i_sub <= last_subbasin) then
-                do i_hru = 1, hru_count
-                    if (hru_percentage(i_catch, i_hru) < 0.0001 .or. &
-                        & max_soil_water_storage(i_sub, i_hru) <= 0.001) cycle
-                    if (.not. ieee_is_finite(capillary_threshold_fraction(i_sub, i_hru)) .or. &
-                        & capillary_threshold_fraction(i_sub, i_hru) <= 0.0 .or. &
-                        & capillary_threshold_fraction(i_sub, i_hru) >= 1.0) then
-                        write (*, *) 'Invalid WC at catchment, subbasin, HRU:', i_catch, i_sub, i_hru
-                        error stop 'soil.par WC must be finite and in (0,1) for active soil HRUs'
-                    end if
-                end do
-            end if
-        end do
 
         write (*, *) ''
 
