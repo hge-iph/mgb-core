@@ -605,9 +605,8 @@ contains
                 if (i_down > 0) then
                     dx = real(l_chan(i_catch)*1000., real64) + real(l_chan(i_down)*1000., real64)
                     dx = dx/2.
-                    !River width
-                    b_flow = real(b_chan(i_catch), real64) + real(b_chan(i_down), real64)
-                    b_flow = b_flow/2.
+                    ! Flow through this reach uses its own channel width.
+                    b_flow = real(b_chan(i_catch), real64)
                 else
 
                     !Considering the upstream length
