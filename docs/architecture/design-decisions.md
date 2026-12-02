@@ -28,15 +28,18 @@ actual numerical methods instead of imposing one universal integration loop.
 The routing facade exposes network advancement, hydraulic substep capability,
 timestep selection, discharge advancement and continuity advancement. Concrete
 method procedures remain private to the facade's imports. The river coordinator
-preserves reservoir exchanges between those phases. The land coordinator
-receives read-only routing flags, substitution masks and flooded areas;
+evaluates general boundaries and accepts channel/connection transfers between
+those phases. The land coordinator receives read-only routing flags,
+routing methods and flooded areas;
 hydraulic work arrays remain with river routing. The physical outer step
 receives geometry and atmospheric forcing with `intent(in)`.
 
-Reservoirs form a separate process. The present prescribed-release method
-retains hydraulic storage and its existing cap. Complete reservoir balances
-and operating rules can extend this boundary with owned operation state and
-shared accepted transfer volumes.
+Prescribed discharge and external stage belong to the routing boundary
+contract. They replace the reservoir-specific release path and its bankfull
+cap. Wind and explicit lateral connections complement the existing inertial
+phases. A shared donor limit reconciles their competing withdrawals before
+continuity. Complete reservoir balances and operating rules can extend this
+boundary with owned operation state and shared accepted transfer volumes.
 
 ### Calculation versus integration
 
@@ -98,7 +101,7 @@ the application. Supported environments remain those documented in the
 flowchart LR
     SRC["Fortran sources<br/>excluding main"] --> CORE["mgb_core OBJECT target"]
     CORE --> APP["mgb_model + main"]
-    CORE --> TEST["Four scientific contract executables"]
+    CORE --> TEST["Scientific and coordinator contracts"]
     APP --> REG["Magdalena inertial<br/>and Muskingum regressions"]
     POLICY["Python architecture checker<br/>and harness tests"] --> CTEST["CTest validation"]
     TEST --> CTEST
@@ -110,10 +113,12 @@ and scientific tests. It is a build boundary, rather than a new runtime layer
 or a published library API.
 
 The Magdalena cases cover both routing paths. Focused tests cover accepted
-soil/canopy balances, ET memory isolation, and prescribed reservoir boundaries.
-Paired executable comparisons distinguish structural changes from existing
-cross-compiler differences. The cases leave reservoir-enabled basin runs,
-pseudo-2D behavior, and complete restart equivalence outside their coverage.
+soil/canopy balances, ET memory isolation, general boundaries, wind projection,
+lateral connections, donor sharing and connection restart continuation. An
+executable integration case exercises the new files and restart companion.
+Paired executable comparisons distinguish default-path changes from existing
+cross-compiler differences. Complete
+land/ET restart equivalence remain outside this coverage.
 
 ### Performance boundaries
 
@@ -122,14 +127,15 @@ pseudo-2D behavior, and complete restart equivalence outside their coverage.
 | Allocatable arrays remain separate components | Whole-owner arguments pass existing storage through the call boundary; process calls do not request copies of basin arrays |
 | Scalar HRU input/result records | Small local values make dependencies inspectable without heap allocation in HRU loops |
 | In-place hydraulic arrays | Discharge/continuity avoid allocating whole-network candidate states per substep |
-| Prepared active reservoir indices | Reservoir calculations visit enabled active nodes rather than scanning the full domain each CFL step |
+| Sparse wind references and explicit connection records | Direction files load only where stress is active; connection work scales with configured faces |
 | Ordered land traversal and hydraulic barriers | Existing numerical dependencies constrain safe parallelism and scheduling changes |
 
 Compilers can create temporaries for array expressions or noncontiguous
 sections, so explicit types alone do not guarantee allocation-free execution.
-The current kernels retain existing array layouts and avoid new per-HRU or
-per-CFL heap allocations. Runtime dispatch and additional procedure boundaries
-still require measurement. The refactor validation measured an approximately
+The established kernels retain their array layouts. New donor acceptance uses
+catchment-sized automatic scratch arrays and the connection helper traverses
+explicit faces; their cost depends on the enabled domain. Runtime dispatch and
+additional procedure boundaries still require measurement. The refactor validation measured an approximately
 3% runtime increase on its Magdalena runs; those measurements do not establish large-basin scalability.
 The [testing guide](../development/testing.md) describes numerical comparison
 and performance tooling.

@@ -310,24 +310,74 @@ ordinary tests consume the pinned data.
 
 ## Scientific process contracts
 
-`process_contracts` checks soil balance and bounds for wet, dry, saturated, and
-subdaily inputs; interception balance and energy sharing; and independent ET
-resistance memory. `reservoir_contracts` checks disabled and inactive mapped
-reservoirs, missing and zero targets, interpolation over the current interval,
-and activation of the existing storage cap. `river_coupling_contracts` exercises the actual river coordinator over multiple
-CFL intervals with defined discharge history, current lateral flow, a prescribed
-release, and the existing storage cap. These executables link the same
-scientific objects as `mgb_model`.
+The corrected river suite has 53 CTests. `process_contracts` covers soil, canopy,
+ET energy sharing and resistance memory. Dedicated boundary, wind and connection
+contracts cover strict inputs, exact series integrals, signed projections, activation,
+CFL contributions and versioned ID-keyed connection restart. The companion
+round-trips real64 geometry and discharge under whole-record reordering. Failure
+cases cover missing/duplicate/unknown IDs, reversed orientation, changed endpoints,
+mode and each numerical parameter, unsupported format, nonfinite values, list-directed
+shortcuts, trailing fields and overlong physical records.
 
-`output_independence_contracts` advances two identical cases with two active
-HRUs over three outer steps and multiple hydraulic substeps. One case packs
-records twice per step. Finite physical trajectories, ET memory and diagnostic
-accumulation remain identical to the case that performs no output packing.
+`river_extensions_contracts` checks the single inertial algorithm with no optional
+inputs, low donor storage, zero wind, reversed donors, competing channel/lateral
+withdrawals, no same-substep incoming credit, inactive domains and closed exchange.
+The vertical-deficit rejection test diagnoses exhausted water before routing.
+Combined sparse-wind, prescribed-discharge, external-stage and open/overbank tests
+check requested, accepted and absolute unmet volumes across multiple substeps,
+competing donor shortages in both directions, signed reversal, substep conservation
+and continuation after actual connection-companion serialization. Negative-outlet
+and dry-velocity cases retain coverage of issues #19 and #20.
+
+`muskingum_boundary_contracts` checks constant, instantaneous and interval-mean
+conditions, a knot inside an MC segment, additive confluences, zero and near-dry flow,
+shortage diagnostics, oversized cold-start requests, split outer intervals and exact
+requested/accepted volumes. Lower/upper admissible K bounds, X=0.5 and pulse/ramp
+inputs retain nonnegative discharge and conservative component budgets. Natural
+storage agrees with `sum(K*(X*Qin+(1-X)*Qout))`; two outer steps with evaporation
+verify the stored loss-adjusted upstream endpoint.
+
+Actual MC checkpoint write/read continuation preserves real64 component stores and
+reach history for a zero-release donor and a natural receiving reach. Separate failure
+cases cover missing companions, topology/reach/timestep mismatch, nonfinite fields,
+list-directed slash/repetition/null shortcuts and trailing numeric fields.
+
+`output_independence_contracts` advances two HRUs with a prescribed boundary and
+checks identical physical/ET trajectories with repeated output packing. Prescribed
+catchments continue land calculations. `river_extensions_runtime` exercises the actual
+executable's combined inertial inputs and restart lifecycle, then MC zero release and
+its required exact-state companion. Its MC runoff comparison verifies that a prescribed
+outgoing connection leaves land calculations active.
 
 ```bash
-ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts|output_independence_contracts"
+ctest --test-dir build/gfortran --output-on-failure
+ctest --test-dir build/ifx --output-on-failure
+ctest --test-dir build/gfortran-issues --output-on-failure
 ```
 
-Reservoir boundary tests use defined discharge history. The Magdalena fixtures
-keep reservoirs and hotstarts disabled; they do not establish reservoir startup
-or uninterrupted/restarted equivalence.
+GNU Release, Intel Release and GNU Debug with bounds checking and invalid/zero/overflow
+traps complete both Magdalena simulations. The inertial regression passes. The corrected
+MC discharge comparison against the pinned old numerical reference fails intentionally:
+maximum absolute change is 56.685546875 m3/s and p99 is 16.053603515625 m3/s; 146444 values
+exceed the unchanged strict absolute-or-relative tolerance. Runoff and terrestrial total
+water storage remain exact. Reference data and tolerances remain unchanged; a replacement
+reference requires explicit scientific review. There is no selectable old solver path.
+
+Full land/ET interrupted-run equivalence remains outside these routing checks because
+existing main restart omissions include ET memory and previous outer discharge.
+
+### Local RS routing regression
+
+The manual RS routing suite uses a locally supplied legacy dataset and a dedicated
+`rs_routing_driver` executable. It preserves the full 8,649-catchment network and
+runs seven feature cases with prescribed runoff and zero vertical exchange.
+Production static/feature input adapters, accepted directional volumes and actual
+hotstart files are exercised. Fresh-process continuation is checked at the original
+clock origin and with reloaded series at a resumed origin. This covers routing
+with prescribed exchange; land/ET and whole-model restart equivalence remain open.
+
+The local conversion, run, expected-output and report commands are recorded in
+[the implementation plan](https://github.com/hge-iph/mgb-core/blob/55ea40d777451658caf95f37f65129a0516d731d/.dev/plans/river-flux-rs-regression.md). Inputs,
+results and expectations remain in ignored scratch/build paths. The suite has no
+published fixture URL, pin change or scheduled regional CI job. Small synthetic
+contracts remain in normal CTest coverage.

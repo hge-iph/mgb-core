@@ -20,22 +20,19 @@ program output_independence_contracts
         & catchment_state, &
         & evapotranspiration_memory
     use river_types, only: &
+        & boundary_discharge, &
+        & series_constant, &
         & routing_options, &
         & river_parameters, &
         & river_boundaries, &
         & land_river_exchange, &
         & river_state
-    use reservoir_types, only: &
-        & reservoir_data
     use diagnostics_types, only: &
         & water_diagnostics
     use initialization, only: &
         & allocate_domains
     use land_step, only: &
         & initialize_catchment
-    use reservoir_operation, only: &
-        & initialize_reservoir_mapping, &
-        & prepare_reservoir_coupling
     use advance, only: &
         & advance_one_step
     use output_io, only: &
@@ -62,7 +59,6 @@ program output_independence_contracts
         type(river_boundaries) :: boundaries
         type(land_river_exchange) :: exchange
         type(river_state) :: hydraulics
-        type(reservoir_data) :: reservoirs
         type(water_diagnostics) :: diagnostics
         type(evapotranspiration_memory) :: memory
     end type simulation_case
@@ -84,6 +80,8 @@ program output_independence_contracts
         call advance_case( &
             & unrecorded, &
             & i_step)
+        recorded%io%write_discharge = 1
+        recorded%io%write_water_surface_elevation = 1
         ! Repeated serialization has no state or diagnostic side effects.
         call pack_model_outputs( &
             & recorded%basin, &
@@ -101,6 +99,11 @@ program output_independence_contracts
             & recorded%hydraulics, &
             & recorded%diagnostics, &
             & records)
+        if (any(recorded%diagnostics%river%channel_forward_volume /= unrecorded%diagnostics%river%channel_forward_volume) &
+            & .or. any(recorded%diagnostics%river%channel_reverse_volume /= unrecorded%diagnostics%river%channel_reverse_volume) &
+            & .or. any(recorded%diagnostics%river%lateral_forward_volume /= unrecorded%diagnostics%river%lateral_forward_volume) &
+            & .or. any(recorded%diagnostics%river%lateral_reverse_volume /= unrecorded%diagnostics%river%lateral_reverse_volume)) &
+            & error stop 'Packing changed accepted directional diagnostics'
         if (.not. all(ieee_is_finite(recorded%water%soil_water_storage))) error stop 'Nonfinite trajectory'
         if (any(recorded%water%soil_water_storage /= unrecorded%water%soil_water_storage)) error stop 'Serialization changed state'
         if (.not. all(ieee_is_finite(recorded%water%capillary_flux))) error stop 'Nonfinite trajectory'
@@ -177,6 +180,15 @@ contains
     subroutine prepare_case( &
         & model)
         type(simulation_case), intent(inout) :: model
+        ! A prescribed outgoing transfer still advances the full land and ET trajectory.
+        model%boundaries%prescribed%enabled = .true.
+        allocate (model%boundaries%prescribed%definitions(1))
+        allocate (model%boundaries%prescribed%series(0))
+        model%boundaries%prescribed%definitions(1)%id = 'controlled'
+        model%boundaries%prescribed%definitions(1)%catchment = 1
+        model%boundaries%prescribed%definitions(1)%condition = boundary_discharge
+        model%boundaries%prescribed%definitions(1)%mode = series_constant
+        model%boundaries%prescribed%definitions(1)%constant_value = 0.1_real64
         model%settings%model_timestep = 60
         model%settings%timestep_count = 3
         model%settings%first_subbasin = 1
@@ -201,7 +213,6 @@ contains
             & model%boundaries, &
             & model%exchange, &
             & model%hydraulics, &
-            & model%reservoirs, &
             & model%diagnostics, &
             & model%options)
         model%basin%catchment_subbasin = 1
@@ -272,15 +283,8 @@ contains
         model%hydraulics%previous_water_volume = 10000
         model%hydraulics%current_flooded_area = 0.01_real64
         model%hydraulics%stage_table_index = 1
-        model%boundaries%substitution_enabled = 0
-        call initialize_reservoir_mapping( &
-            & model%reservoirs)
-        call prepare_reservoir_coupling( &
-            & model%reservoirs, &
-            & model%basin%catchment_subbasin, &
-            & 1, &
-            & 1, &
-            & model%boundaries%reservoirs)
+
+
     end subroutine prepare_case
 
     subroutine advance_case( &
@@ -306,7 +310,6 @@ contains
             & model%boundaries, &
             & model%exchange, &
             & model%hydraulics, &
-            & model%reservoirs, &
             & model%diagnostics, &
             & model%memory, &
             & i_step)

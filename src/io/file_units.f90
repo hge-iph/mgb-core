@@ -7,7 +7,6 @@ module file_units
     public :: io_unit_calibrated_parameter
     public :: io_unit_catchment_data
     public :: io_unit_climate_region
-    public :: io_unit_substitution_flow
     public :: io_unit_flood_stage
     public :: io_unit_flood_area
     public :: io_unit_climatology
@@ -15,7 +14,6 @@ module file_units
     public :: io_unit_inertial_hotstart
     public :: io_unit_log
     public :: io_unit_stage_area
-    public :: io_unit_face_connection
     public :: io_unit_hotstart_list
     public :: io_unit_precipitation
     public :: io_unit_temperature
@@ -50,7 +48,6 @@ module file_units
     integer(int32), parameter :: io_unit_calibrated_parameter = 3
     integer(int32), parameter :: io_unit_catchment_data = 4
     integer(int32), parameter :: io_unit_climate_region = 9
-    integer(int32), parameter :: io_unit_substitution_flow = 10
     integer(int32), parameter :: io_unit_flood_stage = 14
     integer(int32), parameter :: io_unit_flood_area = 15
     integer(int32), parameter :: io_unit_climatology = 16
@@ -58,7 +55,6 @@ module file_units
     integer(int32), parameter :: io_unit_inertial_hotstart = 18
     integer(int32), parameter :: io_unit_log = 26
     integer(int32), parameter :: io_unit_stage_area = 41
-    integer(int32), parameter :: io_unit_face_connection = 42
     integer(int32), parameter :: io_unit_hotstart_list = 46
     integer(int32), parameter :: io_unit_precipitation = 50
     integer(int32), parameter :: io_unit_temperature = 51

@@ -32,7 +32,7 @@ CLASSIFICATION = {
     "catchment_routing": "hydrology", "river_muskingum": "hydrology",
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
-    "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
+    "meteorological_io": "io", "hotstart_io": "io", "output_io": "io",
     "file_units": "io", "runner": "runner", "advance": "steps", "land_step": "steps",
     "river_step": "steps", "routing": "hydrology",
     "prescribed_release": "hydrology", "water_balance": "hydrology",
@@ -45,9 +45,20 @@ PROCESS_MODULES = {
     "canopy_interception": ("canopy_storage_capacity",),
     "soil_water_balance": ("soil_single_layer",),
     "catchment_runoff_routing": ("catchment_linear_stores",),
-    "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial"),
-    "reservoir_operation": ("reservoir_prescribed_release",),
+    "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial", "river_series",
+                              "river_wind_stress", "river_prescribed_boundary",
+                              "river_lateral_connections", "river_flow_acceptance"),
 }
+
+RIVER_METHODS = {
+    "river_muskingum_cunge": "muskingum_cunge",
+    "river_local_inertial": "inertial",
+    "river_wind_stress": "inertial",
+    "river_lateral_connections": "inertial",
+    "river_flow_acceptance": "inertial",
+}
+RIVER_SHARED = frozenset({"river_series", "river_prescribed_boundary"})
+RIVER_ENTRYPOINTS = frozenset({"river_muskingum_cunge", "river_local_inertial"})
 
 PUBLIC_PROCESSES = frozenset(PROCESS_MODULES)
 
@@ -122,6 +133,13 @@ def external_procedures(items: list[Statement]) -> list[Statement]:
 
 def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
                  processes: dict[str, str], public_processes=PUBLIC_PROCESSES) -> bool:
+    if consumer in RIVER_SHARED and dependency in RIVER_METHODS:
+        return False
+    if consumer == "river_channel_routing" and dependency in RIVER_METHODS and dependency not in RIVER_ENTRYPOINTS:
+        return False
+    if consumer in RIVER_METHODS and dependency in RIVER_METHODS:
+        if RIVER_METHODS[consumer] != RIVER_METHODS[dependency]:
+            return False
     dependency_category = categories[dependency]
     if consumer == "application":
         return dependency_category == "types" or dependency in {
@@ -138,7 +156,7 @@ def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
             and dependency not in public_processes
         )
     if category == "io":
-        return dependency_category in {"types", "common"} or dependency == "file_units"
+        return dependency_category in {"types", "common"} or dependency in {"file_units", "series_io"} or (consumer == "hotstart_io" and dependency == "connection_io")
     if category in {"steps", "runner"} and dependency_category == "hydrology":
         return dependency in public_processes
     if category == "steps":

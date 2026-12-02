@@ -8,6 +8,7 @@ contains
 
     subroutine prepare_simulation( &
         & settings, &
+        & clock, &
         & io, &
         & basin, &
         & channels, &
@@ -18,22 +19,23 @@ contains
         & catchment_coefficients, &
         & routing_settings, &
         & river_coefficients, &
-        & boundaries)
+        & boundaries, &
+        & hydraulics)
         use catchment_runoff_routing, only: &
             & calculate_catchment_time_of_concentration
         use meteorological_io, only: &
             & open_meteorological_inputs, &
             & read_climatology
-        use reservoir_io, only: &
-            & read_substitution_flows
         use river_channel_routing, only: &
-            & prepare_routing
+            & prepare_routing, &
+            & validate_routing_boundaries
         use static_input_io, only: &
             & read_catchment_inputs, &
             & read_floodplain_inputs
 
         use configuration_types, only: &
             & run_settings, &
+            & simulation_clock, &
             & io_settings
         use geometry_types, only: &
             & catchment_geometry, &
@@ -48,13 +50,22 @@ contains
         use river_types, only: &
             & routing_options, &
             & river_parameters, &
-            & river_boundaries
+            & river_boundaries, &
+            & river_state
         use file_units, only: &
             & io_unit_log
+
+        use boundary_io, only: &
+            & read_boundary_data
+        use wind_io, only: &
+            & read_wind_data
+        use connection_io, only: &
+            & read_connection_table
 
         implicit none
 
         type(run_settings), intent(in) :: settings
+        type(simulation_clock), intent(in) :: clock
         type(io_settings), intent(in) :: io
         type(catchment_geometry), intent(inout) :: basin
         type(river_geometry), intent(inout) :: channels
@@ -66,9 +77,9 @@ contains
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(inout) :: river_coefficients
         type(river_boundaries), intent(inout) :: boundaries
+        type(river_state), intent(inout) :: hydraulics
 
         associate ( &
-            & n_subst => boundaries%substitution_count, &    ! substitution count [1]
             & route_mode => routing_settings%routing_mode, &
             & river_method => river_coefficients%routing_method, &
             & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
@@ -83,11 +94,6 @@ contains
                 & catchment_coefficients, &
                 & routing_settings, &
                 & river_coefficients)
-            if (n_subst > 0) call read_substitution_flows( &
-                & settings, &
-                & io, &
-                & boundaries)
-            write (io_unit_log, *) 'Substitution flows loaded'
             call read_climatology( &
                 & io, &
                 & basin, &
@@ -132,6 +138,37 @@ contains
                 & channels, &
                 & river_coefficients, &
                 & routing_settings)
+            if (routing_settings%boundaries_enabled == 1) then
+                boundaries%prescribed%enabled = .true.
+                call read_boundary_data( &
+                    & io, &
+                    & settings, &
+                    & clock, &
+                    & basin, &
+                    & channels, &
+                    & river_coefficients, &
+                    & boundaries%prescribed)
+                call validate_routing_boundaries( &
+                    & river_coefficients, &
+                    & boundaries%prescribed)
+            end if
+            if (routing_settings%wind_stress_enabled == 1) then
+                call read_wind_data( &
+                    & io, &
+                    & settings, &
+                    & clock, &
+                    & basin, &
+                    & river_coefficients%wind)
+            end if
+            if (routing_settings%lateral_connections_enabled == 1) then
+                call read_connection_table( &
+                    & io, &
+                    & settings, &
+                    & basin, &
+                    & channels, &
+                    & river_coefficients%connections, &
+                    & hydraulics%connections)
+            end if
             write (io_unit_log, *) 'Routing parameters prepared'
             write (*, *) 'Routing parameters prepared'
 
@@ -168,7 +205,6 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics)
         use configuration_types, only: &
             & run_settings, &
@@ -190,8 +226,6 @@ contains
             & river_boundaries, &
             & land_river_exchange, &
             & river_state
-        use reservoir_types, only: &
-            & reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics
         use land_step, only: &
@@ -200,11 +234,6 @@ contains
             & read_hotstart
         use river_channel_routing, only: &
             & initialize_routing
-        use reservoir_io, only: &
-            & read_reservoir_data
-        use reservoir_operation, only: &
-            & prepare_reservoir_coupling, &
-            & initialize_reservoir_mapping
         use file_units, only: &
             & io_unit_log
 
@@ -223,48 +252,12 @@ contains
         type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(inout) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
 
-        ! Check options for reservoir and substitution flows, currently only working with
-        ! inertial module
         associate ( &
             & river_method => river_coefficients%routing_method, &
             & n_inertial => river_coefficients%inertial_catchment_count, &    ! inertial catchment count [1]
-            & use_res => reservoir_inputs%reservoir_substitution_enabled, &
-            & sub_of_catch => basin%catchment_subbasin, &
-            & sub_first => settings%first_subbasin, &
-            & sub_last => settings%last_subbasin, &
-            & res_bc => boundaries%reservoirs, &
             & hot_read => io%hotstart_read_mode)
-
-            if (river_method(1) == 1) then
-                call initialize_reservoir_mapping( &
-                    & reservoir_inputs)
-                !! SIN_RESERV
-                if (use_res == 1) then
-                    write (*, *) 'READING SUBSTITUTION FLOW DATA'
-                    !! SIN_RESERV
-                    call read_reservoir_data( &
-                        & settings, &
-                        & clock, &
-                        & io, &
-                        & basin, &
-                        & channels, &
-                        & river_coefficients, &
-                        & reservoir_inputs)
-                    !! SIN_RESERV
-                end if
-            end if
-
-            if (n_inertial > 0) then
-                call prepare_reservoir_coupling( &
-                    & reservoir_inputs, &
-                    & sub_of_catch, &
-                    & sub_first, &
-                    & sub_last, &
-                    & res_bc)
-            end if
 
             ! Model initial conditions
             write (io_unit_log, *) 'Calling initial conditions...'
@@ -293,6 +286,7 @@ contains
                     & clock, &
                     & io, &
                     & basin, &
+                    & channels, &
                     & weather, &
                     & soil_storage, &
                     & canopy, &
@@ -320,7 +314,6 @@ contains
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & routing_settings)
         use configuration_types, only: &
@@ -355,12 +348,8 @@ contains
             & land_river_exchange, &
             & river_state, &
             & allocate_river_parameters, &
-            & allocate_river_boundaries, &
             & allocate_land_river_exchange, &
             & allocate_river_state
-        use reservoir_types, only: &
-            & reservoir_data, &
-            & allocate_reservoir_data
         use diagnostics_types, only: &
             & water_diagnostics, &
             & allocate_water_diagnostics
@@ -381,7 +370,6 @@ contains
         type(river_boundaries), intent(inout) :: boundaries
         type(land_river_exchange), intent(inout) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_data), intent(inout) :: reservoir_inputs
         type(water_diagnostics), intent(inout) :: diagnostics
 
         call allocate_io_settings( &
@@ -435,11 +423,7 @@ contains
             & river_coefficients, &
             & basin%catchment_count)
 
-        call allocate_river_boundaries( &
-            & boundaries, &
-            & basin%catchment_count, &
-            & boundaries%substitution_count, &
-            & settings%timestep_count)
+
 
         call allocate_land_river_exchange( &
             & exchange, &
@@ -450,9 +434,6 @@ contains
             & basin%catchment_count, &
             & routing_settings%muskingum_substep_count)
 
-        call allocate_reservoir_data( &
-            & reservoir_inputs, &
-            & basin%catchment_count)
 
         call allocate_water_diagnostics( &
             & diagnostics, &

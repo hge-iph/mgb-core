@@ -41,12 +41,6 @@ module geometry_types
         integer(int32), allocatable :: floodplain_elevation(:, :)
         real(real64), allocatable :: floodplain_area(:, :)
         real(real64), allocatable :: bankfull_depth(:)
-        real(real64), allocatable :: face_catchment_1(:)
-        real(real64), allocatable :: face_catchment_2(:)
-        real(real64), allocatable :: first_face_elevation(:)
-        real(real64), allocatable :: second_face_elevation(:)
-        real(real64), allocatable :: face_distance(:)
-        integer(int32) :: face_count = 0
     end type river_geometry
 
 contains
@@ -94,11 +88,6 @@ contains
         allocate (data%floodplain_elevation(100, catchment_count))
         allocate (data%floodplain_area(100, catchment_count))
         allocate (data%bankfull_depth(catchment_count))
-        allocate (data%face_catchment_1(catchment_count))
-        allocate (data%face_catchment_2(catchment_count))
-        allocate (data%first_face_elevation(catchment_count))
-        allocate (data%second_face_elevation(catchment_count))
-        allocate (data%face_distance(catchment_count))
     end subroutine allocate_river_geometry
 
 end module geometry_types

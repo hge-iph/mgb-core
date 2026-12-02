@@ -37,6 +37,28 @@ class ArchitectureCheckerTests(unittest.TestCase):
     def type_module(name: str, body: str = "integer, parameter :: value = 1") -> str:
         return f"module {name}\nimplicit none\nprivate\npublic :: value\n{body}\nend module\n"
 
+    def test_river_method_isolation(self) -> None:
+        for consumer, dependency in (
+            ("river_muskingum_cunge", "river_wind_stress"),
+            ("river_local_inertial", "river_muskingum_cunge"),
+            ("river_series", "river_local_inertial"),
+            ("river_prescribed_boundary", "river_flow_acceptance"),
+            ("river_channel_routing", "river_lateral_connections"),
+        ):
+            with self.subTest(consumer=consumer, dependency=dependency):
+                self.write(f"hydrology/{dependency}.f90", self.behavior_module(dependency))
+                self.write(f"hydrology/{consumer}.f90", self.behavior_module(consumer, f"use {dependency}, only: value"))
+                self.assertTrue(any("forbidden dependency" in error for error in self.check()))
+                (self.src / f"hydrology/{consumer}.f90").unlink()
+                (self.src / f"hydrology/{dependency}.f90").unlink()
+
+    def test_river_facade_method_entrypoints_and_shared_boundary(self) -> None:
+        for name in ("river_muskingum_cunge", "river_local_inertial", "river_prescribed_boundary"):
+            self.write(f"hydrology/{name}.f90", self.behavior_module(name))
+        body = "use river_muskingum_cunge, only: value\nuse river_local_inertial, only: value\nuse river_prescribed_boundary, only: value"
+        self.write("hydrology/channel_routing.f90", self.behavior_module("river_channel_routing", body))
+        self.assertEqual([], self.check())
+
     def test_mixed_case_keywords_and_names(self) -> None:
         module = self.behavior_module("DaTe_TiMe").replace("module", "MoDuLe")
         self.write("common/date_time.f90", module)

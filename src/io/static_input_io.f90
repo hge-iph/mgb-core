@@ -70,8 +70,8 @@ contains
             & soil_coefficients, &
             & routing_settings, &
             & river_coefficients)
-        write (*, *) 'Reading observed discharge, substitution flows, and climate data...'
-        write (io_unit_log, *) 'Reading observed discharge, substitution flows, and climate data...'
+        write (*, *) 'Reading catchment parameters and climate data...'
+        write (io_unit_log, *) 'Reading catchment parameters and climate data...'
     end subroutine read_catchment_inputs
 
     subroutine read_floodplain_inputs( &
@@ -502,7 +502,6 @@ contains
         use river_types, only: &
             & routing_options
         use file_units, only: &
-            & io_unit_face_connection, &
             & io_unit_flood_area, &
             & io_unit_flood_stage
 
@@ -530,13 +529,8 @@ contains
             & z_bed => channels%floodplain_bottom_elevation, &    ! floodplain bottom elevation [m]
             & z_flood => channels%floodplain_elevation, &         ! floodplain elevation [m]
             & a_flood_table => channels%floodplain_area, &        ! floodplain area [km2]
-            & face_up => channels%face_catchment_1, &
-            & face_down => channels%face_catchment_2, &
-            & dx_face => channels%face_distance, &                ! face distance [m]
-            & n_face => channels%face_count, &                    ! face count [1]
             & in_dir => io%input_directory, &
-            & n_catch => basin%catchment_count, &    ! catchment count [1]
-            & use_2d => routing_settings%pseudo_2d_enabled)
+            & n_catch => basin%catchment_count)    ! catchment count [1]
 
             n_flood = standard_floodplain_point_count
             !Setting the number of floodplain elevations
@@ -584,21 +578,6 @@ contains
             close (io_unit_flood_area)
             !Close floodplain area binary file
 
-            ! Read lateral face connections when pseudo-2D routing is enabled.
-            if (use_2d == 1) then
-                open (io_unit_face_connection, file=in_dir//'floodplain_connections.txt', status='OLD', action='READ')
-
-                ! Records contain the two catchment indices and their separation in metres.
-                data_index = 0
-                do
-                    read (io_unit_face_connection, *, iostat=io_status) face_up(data_index + 1), &
-                        & face_down(data_index + 1), dx_face(data_index + 1)
-                    if (io_status .ne. 0) exit
-                    data_index = data_index + 1
-                end do
-                close (io_unit_face_connection)
-                n_face = data_index
-            end if
         end associate
     end subroutine read_floodplain_binary_data
 
@@ -611,7 +590,6 @@ contains
         use geometry_types, only: &
             & river_geometry
         use file_units, only: &
-            & io_unit_face_connection, &
             & io_unit_stage_area
 
         implicit none
@@ -619,7 +597,6 @@ contains
         type(io_settings), intent(in) :: io
         type(river_geometry), intent(inout) :: channels
 
-        integer(int32) :: connection_index
         integer(int32) :: i_catch
         integer(int32) :: io_status
 
@@ -629,13 +606,7 @@ contains
             & n_flood => channels%floodplain_point_count, &       ! floodplain point count [1]
             & z_bed => channels%floodplain_bottom_elevation, &    ! floodplain bottom elevation [m]
             & z_flood => channels%floodplain_elevation, &         ! floodplain elevation [m]
-            & a_flood_table => channels%floodplain_area, &        ! floodplain area [km2]
-            & face_up => channels%face_catchment_1, &
-            & z_face_up => channels%first_face_elevation, &       ! first face elevation [m]
-            & face_down => channels%face_catchment_2, &
-            & z_face_down => channels%second_face_elevation, &    ! second face elevation [m]
-            & dx_face => channels%face_distance, &                ! face distance [m]
-            & n_face => channels%face_count)                      ! face count [1]
+            & a_flood_table => channels%floodplain_area)        ! floodplain area [km2]
 
             open (io_unit_stage_area, file=in_dir//'floodplain_stage_area.txt', status='OLD', action='READ')
 
@@ -651,21 +622,6 @@ contains
             end do
             close (io_unit_stage_area)
 
-            ! This text face-connection branch remains disabled.
-            if (1 == 0) then
-                open (io_unit_face_connection, file=in_dir//'floodplain_connections.txt', status='OLD', action='READ')
-
-                ! Records contain face ID, two catchments, boundary elevations, and distance.
-                connection_index = 0
-                do
-                    read (io_unit_face_connection, *, iostat=io_status) connection_index, face_up(connection_index), &
-                        & z_face_up(connection_index), face_down(connection_index), &
-                        & z_face_down(connection_index), dx_face(connection_index)
-                    if (io_status .ne. 0) exit
-                end do
-                close (io_unit_face_connection)
-                n_face = connection_index
-            end if
         end associate
     end subroutine read_floodplain_text_data
 

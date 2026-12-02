@@ -14,20 +14,16 @@ program river_coupling_contracts
         & land_river_exchange, &
         & river_state, &
         & allocate_river_parameters, &
-        & allocate_river_boundaries, &
         & allocate_land_river_exchange, &
         & allocate_river_state
-    use reservoir_types, only: &
-        & reservoir_data, &
-        & allocate_reservoir_data
     use diagnostics_types, only: &
         & water_diagnostics, &
         & allocate_water_diagnostics
-    use reservoir_operation, only: &
-        & initialize_reservoir_mapping, &
-        & prepare_reservoir_coupling
     use river_step, only: &
         & advance_river_system
+    use river_types, only: &
+        & boundary_discharge, &
+        & series_constant
     use advance, only: advance_one_step
     use configuration_types, only: simulation_clock
     use meteorology_types, only: &
@@ -60,7 +56,6 @@ program river_coupling_contracts
     type(river_boundaries) :: boundaries
     type(land_river_exchange) :: exchange
     type(river_state) :: hydraulics
-    type(reservoir_data) :: reservoir_inputs
     type(water_diagnostics) :: diagnostics
 
     call allocate_catchment_geometry( &
@@ -74,11 +69,6 @@ program river_coupling_contracts
     call allocate_river_parameters( &
         & coefficients, &
         & 1)
-    call allocate_river_boundaries( &
-        & boundaries, &
-        & 1, &
-        & 0, &
-        & 1)
     call allocate_land_river_exchange( &
         & exchange, &
         & 1)
@@ -86,15 +76,11 @@ program river_coupling_contracts
         & hydraulics, &
         & 1, &
         & options%muskingum_substep_count)
-    call allocate_reservoir_data( &
-        & reservoir_inputs, &
-        & 1)
     call allocate_water_diagnostics( &
         & diagnostics, &
         & 1, &
         & 1)
-    call initialize_reservoir_mapping( &
-        & reservoir_inputs)
+
     settings%first_subbasin = 1
     settings%last_subbasin = 1
     settings%model_timestep = 4
@@ -132,17 +118,18 @@ program river_coupling_contracts
     diagnostics%total_water_storage = 0
     diagnostics%et%total = 0
     diagnostics%et%open_water = 0
-    reservoir_inputs%reservoir_count = 1
-    reservoir_inputs%reservoir_index_by_catchment = 1
-    reservoir_inputs%reservoir_start_timestep = 1
-    allocate (reservoir_inputs%reservoir_outflow(1, 1))
-    reservoir_inputs%reservoir_outflow = 4
-    call prepare_reservoir_coupling( &
-        & reservoir_inputs, &
-        & basin%catchment_subbasin, &
-        & 1, &
-        & 1, &
-        & boundaries%reservoirs)
+    options%boundaries_enabled = 1
+    boundaries%prescribed%enabled = .true.
+    allocate (boundaries%prescribed%definitions(1))
+    allocate (boundaries%prescribed%series(0))
+    allocate (diagnostics%river%requested_volume(1))
+    allocate (diagnostics%river%accepted_volume(1))
+    allocate (diagnostics%river%unmet_volume(1))
+    boundaries%prescribed%definitions(1)%id = 'release'
+    boundaries%prescribed%definitions(1)%catchment = 1
+    boundaries%prescribed%definitions(1)%condition = boundary_discharge
+    boundaries%prescribed%definitions(1)%mode = series_constant
+    boundaries%prescribed%definitions(1)%constant_value = 4
 
     ! Known outer-step history supplies a reproducible boundary across multiple CFL intervals.
     call advance_river_system( &
@@ -154,40 +141,12 @@ program river_coupling_contracts
         & boundaries, &
         & exchange, &
         & hydraulics, &
-        & reservoir_inputs, &
         & diagnostics, &
         & 1)
     if (hydraulics%inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
-    if (hydraulics%current_water_volume(1) /= 100._real64) error stop 'Prescribed volume cap'
-    if (hydraulics%water_surface_elevation(1) /= 1._real64) error stop 'Stage interpolation preceded volume cap'
+    if (abs(hydraulics%current_water_volume(1) - 124._real64) > 1.e-10_real64) error stop 'Release lost stored water'
+    if (abs(hydraulics%water_surface_elevation(1) - 1.24_real64) > 1.e-10_real64) error stop 'Stage/storage inconsistency'
     if (hydraulics%previous_outer_discharge(1) /= 8) error stop 'Substep changed outer-step history'
     if (exchange%catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 
-    ! Skip prescribed land input and exercise the entire outer interval without file output.
-    boundaries%substitution_enabled = 1
-    allocate (weather%precipitation(1))
-    weather%precipitation = 0
-    call advance_one_step( &
-        & settings, &
-        & clock, &
-        & basin, &
-        & channels, &
-        & weather_options, &
-        & weather, &
-        & soil, &
-        & vegetation, &
-        & catchment, &
-        & water, &
-        & canopy, &
-        & stores, &
-        & options, &
-        & coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & reservoir_inputs, &
-        & diagnostics, &
-        & memory, &
-        & 1)
-    if (hydraulics%previous_outer_discharge(1) /= 4) error stop 'Outer step did not record discharge'
 end program river_coupling_contracts

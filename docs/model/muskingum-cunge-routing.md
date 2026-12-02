@@ -28,8 +28,7 @@ $$
 
 The upstream boundary is interpolated between the preceding and current
 catchment inflows over the substeps. Open-water evaporation associated with a
-water HRU is removed there, and each calculated discharge is limited to be
-nonnegative.
+water HRU is bounded by available trace inflow and removed there. Material negative discharge is a numerical error.
 
 ## Celerity and reach parameters
 
@@ -47,6 +46,11 @@ routing substeps, $N_r$ (default 24):
 $$
 \Delta t_r=\frac{\Delta t_{model}}{N_r}.
 $$
+
+The derived routing timestep uses `real64` in coefficient preparation,
+volume integration, and restart configuration. This preserves their shared
+duration when the configured count does not divide the model timestep exactly.
+
 
 The default gives hourly routing for a daily model timestep. The same
 configured count controls routing endpoints and the discretization below.
@@ -80,11 +84,47 @@ K=\frac{\Delta t_r}{3.125X^{1.25}}.
 $$
 
 When $X\geq0.5$, it sets $X=0.5$ and $K=\Delta t_r$. Catchments whose network
-order does not exceed one are not subdivided and pass their accumulated flow
-directly downstream.
+order does not exceed one are not subdivided and pass their accumulated flow directly downstream.
+
+After those rules, K is constrained to
+
+$$
+\frac{\Delta t_r}{2(1-X)}\le K\le\frac{\Delta t_r}{2X}.
+$$
+
+This makes all three coefficients nonnegative and preserves their unit sum. Adjusting K changes the effective travel time relative to the unbounded estimate.
 
 ## Initial state
 
 Muskingum-Cunge reach states are initialized from the terrestrial baseflow
-propagated through the network. A requested hotstart is loaded after this
-initializer and replaces the routing state.
+propagated through the network. Component water stores are seeded from
+$K N Q$ for a uniform steady profile with N reaches. Initial component proportions
+include upstream and local runoff. Prescribed requests start with the first advanced
+interval and do not supply extra cold-start water. A requested hotstart replaces this
+state using the required exact MC companion described in the [I/O reference](../architecture/io-reference.md#hotstarts).
+
+## Conservative storage and discontinuous forcing
+
+Each natural reach stores $S=K[X Q_{in}+(1-X)Q_{out}]$. Segment inflow is the
+trapezoidal integral of its left/right traces L and R. If the prior stored upstream
+node U differs from L, the first-reach recurrence includes
+
+$$
+\Delta Q=\frac{2KX(U-L)}{2K(1-X)+\Delta t_r}.
+$$
+
+This term preserves the storage equation when an interval mean or bounded evaporation
+changes at a segment boundary. It vanishes for a continuous trace. The final upstream
+node stores the actual bounded trace after evaporation. Raw endpoint history would
+reintroduce water removed by that loss at the next outer interval.
+
+Natural component stores add assigned input after bounded evaporation and debit the
+trapezoidal output volume. Their total is checked against the reach storage equation
+each segment. A reconciliation is allowed only within
+`128*epsilon*max(1 m3, pre-transfer component magnitude, assigned inflow m3)`.
+Signed, absolute and maximum reconciliations and cumulative face-transfer volume are
+reported in the model log. Material discrepancies stop the run.
+
+[Prescribed boundaries](river-boundaries.md#muskingum-cunge-transfer-contract) use
+accepted exact segment volumes as the component-store budget. Their endpoint/reach
+histories describe flow and never debit the store a second time.

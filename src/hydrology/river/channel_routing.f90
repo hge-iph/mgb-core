@@ -3,17 +3,29 @@ module river_channel_routing
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use river_muskingum_cunge, only: &
         & calculate_muskingum_cunge_parameters, &
+        & validate_muskingum_boundaries, &
         & initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
     use river_local_inertial, only: &
+        & update_routing_geometry => restore_inertial_geometry, &
         & prepare_inertial_routing, &
         & initialize_inertial_routing, &
         & calculate_inertial_timestep, &
         & calculate_inertial_discharge, &
         & update_inertial_continuity
+    use river_prescribed_boundary, only: &
+        & evaluate_boundary_conditions
+    use river_local_inertial, only: &
+        & prepare_routing_interval => prepare_inertial_interval, &
+        & constrain_routing_timestep => constrain_inertial_timestep, &
+        & propose_routing_transfers => propose_inertial_transfers, &
+        & accept_routing_transfers => accept_inertial_transfers
     implicit none
     private
-    public :: prepare_routing
+    public :: evaluate_boundary_conditions
+    public :: prepare_routing_interval, constrain_routing_timestep, propose_routing_transfers, accept_routing_transfers
+    public :: prepare_routing, update_routing_geometry
+    public :: validate_routing_boundaries
     public :: initialize_routing
     public :: uses_hydraulic_substeps
     public :: advance_network_routing
@@ -43,6 +55,8 @@ contains
         type(river_geometry), intent(in) :: channels
         type(river_parameters), intent(inout) :: river_coefficients
 
+        river_coefficients%routing_downstream_catchment = basin%downstream_catchment
+
         ! Reference discharge from Muskingum preparation also initializes the inertial method.
         associate ( &
             & river_method => river_coefficients%routing_method)
@@ -61,6 +75,26 @@ contains
             end if
         end associate
     end subroutine prepare_routing
+
+    subroutine validate_routing_boundaries( &
+        & coefficients, &
+        & data)
+        use river_types, only: &
+            & river_parameters, &
+            & boundary_data
+        type(river_parameters), intent(in) :: coefficients
+        type(boundary_data), intent(in) :: data
+        integer :: index
+        integer :: method
+        if (.not. data%enabled) return
+        do index = 1,size(data%definitions)
+            method = coefficients%routing_method(data%definitions(index)%catchment)
+            if (method /= 0 .and. method /= 1) error stop 'Unsupported boundary routing method'
+        end do
+        call validate_muskingum_boundaries( &
+            & coefficients, &
+            & data)
+    end subroutine validate_routing_boundaries
 
     subroutine initialize_routing( &
         & basin, &
@@ -91,8 +125,12 @@ contains
         associate ( &
             & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
 
+            call validate_routing_boundaries( &
+                & river_coefficients, &
+                & boundaries%prescribed)
             call initialize_muskingum_cunge_routing( &
                 & basin, &
+                & channels, &
                 & river_coefficients, &
                 & boundaries, &
                 & exchange, &
@@ -215,8 +253,9 @@ contains
         & routing_settings, &
         & river_coefficients, &
         & hydraulics, &
-        & reservoirs, &
-        & dt_route)
+        & conditions, &
+        & dt_route, &
+        & wind_source)
         use configuration_types, only: &
             & run_settings
         use geometry_types, only: &
@@ -225,8 +264,9 @@ contains
         use river_types, only: &
             & routing_options, &
             & river_parameters, &
-            & river_state, &
-            & reservoir_boundary
+            & river_state
+        use river_types, only: &
+            & river_boundary_conditions
 
         type(run_settings), intent(in) :: settings
         type(catchment_geometry), intent(in) :: basin
@@ -234,8 +274,9 @@ contains
         type(routing_options), intent(in) :: routing_settings
         type(river_parameters), intent(in) :: river_coefficients
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
+        type(river_boundary_conditions), intent(in) :: conditions
         real(real64), intent(in) :: dt_route
+        real(real64), intent(in), optional :: wind_source(:)
 
         call calculate_inertial_discharge( &
             & settings, &
@@ -244,8 +285,9 @@ contains
             & routing_settings, &
             & river_coefficients, &
             & hydraulics, &
-            & reservoirs, &
-            & dt_route)
+            & conditions, &
+            & dt_route, &
+            & wind_source)
     end subroutine advance_hydraulic_discharge
 
     subroutine advance_hydraulic_continuity( &
@@ -256,7 +298,6 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics, &
-        & reservoirs, &
         & diagnostics, &
         & dt_route, &
         & dt_elapsed, &
@@ -270,8 +311,7 @@ contains
             & routing_options, &
             & river_parameters, &
             & land_river_exchange, &
-            & river_state, &
-            & reservoir_boundary
+            & river_state
         use diagnostics_types, only: &
             & water_diagnostics
 
@@ -282,7 +322,6 @@ contains
         type(river_parameters), intent(in) :: river_coefficients
         type(land_river_exchange), intent(in) :: exchange
         type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
         type(water_diagnostics), intent(inout) :: diagnostics
         real(real64), intent(in) :: dt_route
         real(real64), intent(in) :: dt_elapsed
@@ -296,7 +335,6 @@ contains
             & river_coefficients, &
             & exchange, &
             & hydraulics, &
-            & reservoirs, &
             & diagnostics, &
             & dt_route, &
             & dt_elapsed, &

@@ -14,8 +14,7 @@ contains
         & io, &
         & basin, &
         & weather_options, &
-        & routing_settings, &
-        & reservoir_inputs)
+        & routing_settings)
         use date_time, only: &
             & calculate_julian_day, &
             & calculate_timestep_count
@@ -30,8 +29,6 @@ contains
             & meteorological_options
         use river_types, only: &
             & routing_options
-        use reservoir_types, only: &
-            & reservoir_data
         use file_units, only: &
             & io_unit_config
 
@@ -43,7 +40,6 @@ contains
         type(catchment_geometry), intent(inout) :: basin
         type(meteorological_options), intent(inout) :: weather_options
         type(routing_options), intent(inout) :: routing_settings
-        type(reservoir_data), intent(inout) :: reservoir_inputs
 
         real(real32) :: initial_soil_water_fraction
         real(real32) :: unrestricted_et_soil_water_fraction
@@ -53,7 +49,10 @@ contains
         real(real32) :: reference_discharge_exponent
         ! A real adapter rejects fractional tokens even when a compiler coerces integers.
         real(real64) :: muskingum_substep_count
-        integer(int32) :: reservoir_method
+        character(4096) :: config_line
+        integer :: config_status
+        integer :: config_index
+        integer :: config_code
         integer(int32) :: et_method
         integer(int32) :: soil_method
         real(real32) :: model_timestep
@@ -65,8 +64,6 @@ contains
         integer(int32) :: hru_count
         integer(int32) :: subbasin_count
         integer(int32) :: climate_region_count
-        integer(int32) :: reservoir_substitution_enabled
-        integer(int32) :: reservoir_count
         integer(int32) :: use_temperature_timeseries
         integer(int32) :: use_radiation_timeseries
         integer(int32) :: use_humidity_timeseries
@@ -74,6 +71,9 @@ contains
         integer(int32) :: use_pressure_timeseries
         integer(int32) :: monthly_radiation_option
         integer(int32) :: routing_mode
+        integer(int32) :: boundaries_enabled
+        integer(int32) :: wind_stress_enabled
+        integer(int32) :: lateral_connections_enabled
         integer(int32) :: thread_count
         real(real64) :: courant_alpha
         integer(int32) :: write_discharge
@@ -115,10 +115,10 @@ contains
 
         ! Namelist adapters retain bare keys while domain objects own the values.
 
-        namelist /model/ reservoir_method, et_method, soil_method, simulation_start, simulation_end, model_timestep, &
+        namelist /model/ et_method, soil_method, simulation_start, simulation_end, model_timestep, &
             & hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
-            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
+            & subbasin_count, climate_region_count, &
             & initial_soil_water_fraction, unrestricted_et_soil_water_fraction, canopy_storage_per_lai, &
             & subsurface_drainage_timescale
 
@@ -127,7 +127,8 @@ contains
             & monthly_radiation_option
 
         namelist /routing/ routing_mode, thread_count, downstream_boundary_slope, courant_alpha, &
-            & reference_discharge_coefficient, reference_discharge_exponent, muskingum_substep_count
+            & reference_discharge_coefficient, reference_discharge_exponent, muskingum_substep_count, &
+            & boundaries_enabled, wind_stress_enabled, lateral_connections_enabled
 
         namelist /output/ write_discharge, write_water_surface_elevation, write_flooded_level, &
             & write_runoff, write_soil_water, write_soil_saturation, write_total_water_storage, &
@@ -140,9 +141,6 @@ contains
 
         ! Local adapters preserve the published namelist keys and configured defaults.
         associate ( &
-            & method => reservoir_inputs%method, &
-            & use_res => reservoir_inputs%reservoir_substitution_enabled, &
-            & n_res => reservoir_inputs%reservoir_count, &    ! reservoir count [1]
             & et_model => settings%et_method, &
             & soil_model => settings%soil_method, &
             & dt_model => settings%model_timestep, &    ! model timestep [s]
@@ -187,9 +185,6 @@ contains
             & route_mode => routing_settings%routing_mode, &
             & n_threads => routing_settings%thread_count, &                     ! thread count [1]
             & alpha_cfl => routing_settings%courant_alpha, &                    ! courant alpha [1]
-            & use_2d => routing_settings%pseudo_2d_enabled, &
-            & b_overland => routing_settings%overland_flow_width, &             ! overland flow width [m]
-            & n_overland => routing_settings%overland_manning_n, &              ! overland manning n [s/m^(1/3)]
             & s_outlet => routing_settings%downstream_water_surface_slope, &    ! downstream water surface slope [1]
             & year => clock%year, &
             & month => clock%month, &
@@ -198,7 +193,6 @@ contains
             & minute => clock%minute, &
             & jday => clock%julian_day)
 
-            reservoir_method = method
             et_method = et_model
             soil_method = soil_model
             model_timestep = dt_model
@@ -210,8 +204,6 @@ contains
             hru_count = n_hru
             subbasin_count = n_sub
             climate_region_count = n_climate
-            reservoir_substitution_enabled = use_res
-            reservoir_count = n_res
             use_temperature_timeseries = use_t_series
             use_radiation_timeseries = use_rad_series
             use_humidity_timeseries = use_rh_series
@@ -219,6 +211,9 @@ contains
             use_pressure_timeseries = use_p_series
             monthly_radiation_option = rad_option
             routing_mode = route_mode
+            boundaries_enabled = routing_settings%boundaries_enabled
+            wind_stress_enabled = routing_settings%wind_stress_enabled
+            lateral_connections_enabled = routing_settings%lateral_connections_enabled
             thread_count = n_threads
             courant_alpha = alpha_cfl
             write_discharge = save_q
@@ -253,6 +248,21 @@ contains
             muskingum_substep_count = real(routing_settings%muskingum_substep_count, real64)
 
             open (io_unit_config, file=in_dir//'config.nml', status='old', action='read')
+            do
+                read(io_unit_config,'(a)',iostat=config_status) config_line
+                if (config_status /= 0) exit
+                config_index = index(config_line,'!')
+                if (config_index > 0) config_line = config_line(:config_index-1)
+                do config_index = 1,len_trim(config_line)
+                    config_code = iachar(config_line(config_index:config_index))
+                    if (config_code >= iachar('A') .and. config_code <= iachar('Z')) &
+                        & config_line(config_index:config_index) = achar(config_code+32)
+                end do
+                if (index(config_line,'reservoir_method') > 0 .or. index(config_line,'reservoir_count') > 0 .or. &
+                    & index(config_line,'reservoir_substitution_enabled') > 0) &
+                    & error stop 'Retired reservoir keys: remove them and use boundaries_enabled with boundaries.txt'
+            end do
+            rewind(io_unit_config)
             read (io_unit_config, nml=model)
             if (.not. ieee_is_finite(initial_soil_water_fraction) .or. &
                 & initial_soil_water_fraction < 0.0 .or. initial_soil_water_fraction > 1.0) &
@@ -271,7 +281,6 @@ contains
             settings%unrestricted_et_soil_water_fraction = unrestricted_et_soil_water_fraction
             settings%canopy_storage_per_lai = canopy_storage_per_lai
             settings%subsurface_drainage_timescale = subsurface_drainage_timescale
-            method = reservoir_method
             et_model = et_method
             soil_model = soil_method
             dt_model = model_timestep
@@ -283,8 +292,6 @@ contains
             n_hru = hru_count
             n_sub = subbasin_count
             n_climate = climate_region_count
-            use_res = reservoir_substitution_enabled
-            n_res = reservoir_count
 
             ! Parse start and end simulation dates from strings
             call parse_date_string( &
@@ -316,9 +323,6 @@ contains
             rad_option = monthly_radiation_option
 
             ! Pseudo-2D routing remains disabled by the current runtime interface.
-            use_2d = 0
-            b_overland = 10.0
-            n_overland = 0.1
 
             read (io_unit_config, nml=routing)
             if (.not. ieee_is_finite(reference_discharge_coefficient) .or. reference_discharge_coefficient <= 0.0) &
@@ -337,6 +341,15 @@ contains
             routing_settings%reference_discharge_coefficient = reference_discharge_coefficient
             routing_settings%reference_discharge_exponent = reference_discharge_exponent
             route_mode = routing_mode
+            routing_settings%boundaries_enabled = boundaries_enabled
+            routing_settings%wind_stress_enabled = wind_stress_enabled
+            routing_settings%lateral_connections_enabled = lateral_connections_enabled
+            if (boundaries_enabled < 0 .or. boundaries_enabled > 1 .or. &
+                & wind_stress_enabled < 0 .or. wind_stress_enabled > 1 .or. &
+                & lateral_connections_enabled < 0 .or. lateral_connections_enabled > 1) &
+                & error stop 'River extension flags must be zero or one'
+            if (max(wind_stress_enabled, lateral_connections_enabled) > 0 .and. route_mode /= 1) &
+                & error stop 'Wind stress and lateral connections require local-inertial routing_mode=1'
             n_threads = thread_count
             alpha_cfl = courant_alpha
 

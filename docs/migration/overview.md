@@ -31,6 +31,10 @@ comparison uses that revision's readers, writers, namelists, and regression
 fixtures. Current destinations follow the source tree in the same revision as
 this documentation.
 
+The river extensions retire reservoir-specific initialization and substitution.
+Their mappings are marked retired; general prescribed boundaries replace that
+runtime contract. See the [current I/O reference](../architecture/io-reference.md).
+
 ## How to use the tables
 
 The tables record correspondence for reading and migration work. “Split” means one legacy file or variable now has owners in more than one module. “Consolidated” means multiple legacy routines or files now share one current owner. “Removed” means the old interface or calculation has no current counterpart. An item marked “absorbed” remains part of a larger current procedure but no longer has a separate entry point.

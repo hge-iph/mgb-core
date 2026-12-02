@@ -123,13 +123,14 @@ V_i'=V_i+\Delta t_rQ_{net}
 \frac{10^6A_f}{1000}.
 $$
 
-Volume is constrained to be nonnegative. The factor $10^6/1000$ converts a
+Joint donor acceptance preserves nonnegative volume. Material negative volume is a water-budget error. The factor $10^6/1000$ converts a
 millimetre over a square kilometre to cubic metres. The resulting volume is
 converted back to stage and flooded area before the next inertial substep.
 
-`Q_face` belongs to the pseudo-two-dimensional lateral-connection path. That
-path remains in the source, but the current configuration reader always
-disables it, so $Q_{face}=0$ for runs exposed through `config.nml`.
+`Q_face` is the net accepted exchange through additional
+[lateral connections](lateral-connections.md) when
+`lateral_connections_enabled=1`. Each connection contributes equal and opposite
+flows at its endpoints. The explicit implementation replaces the dormant pseudo-two-dimensional solver.
 
 ## Stage-area-volume representation
 
@@ -197,10 +198,21 @@ At an ordinary local-inertial outlet:
   per kilometre to metres per metre and used to extend bed and water-surface
   elevation downstream;
 - a zero or negligible configured slope uses a fixed downstream water level at
-  the upstream catchment's bankfull elevation; and
-- a reservoir-dam marker uses a fixed fall of $0.1\ \mathrm{m\,km^{-1}}$.
+  the upstream catchment's bankfull elevation.
 
-When reservoir outflow substitution is active, target discharge is interpolated
-over the inertial substeps at the existing routing point, and reservoir volume
-may be capped at the bankfull-channel table volume after its configured start
-timestep.
+[Prescribed boundaries](river-boundaries.md) optionally replace outgoing
+connection discharge or supply external downstream stage. Discharge requests
+use exact substep-integrated series volumes; stage is evaluated at the substep
+start. These conditions replace reservoir-specific substitution without
+resetting internal stage, altering geometry or capping bankfull storage.
+
+[Wind stress](wind-stress.md) optionally adds a projected source to the
+main-channel momentum numerator. Every substep uses the same joint donor limit for competing channel and connection withdrawals before continuity. Incoming routed water enters storage at the
+end of that explicit substep. Existing land/river vertical-flux accounting and
+initialization retain their core formulations.
+
+Material negative storage is a water-budget error. The only zeroing permitted is a
+roundoff residual bounded by `128*epsilon` times the substep storage/flux scale, with a
+1 m3 minimum scale. Local vertical fluxes that exhaust stored water and runoff are
+reported before transfer acceptance, even when outgoing candidates are zero. The model
+does not silently revise land/floodplain vertical fluxes to satisfy this check.
