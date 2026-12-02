@@ -10,13 +10,22 @@ checks and pull-request expectations are maintained in
 The tracked case manifests and configurations are in
 `tests/regression/magdalena_inertial/` and
 `tests/regression/magdalena_muskingum/`. Both cases use the shared inputs from
-the [Magdalena regression data v1 release](https://github.com/hge-iph/mgb-core/releases/tag/regression-data-v1).
+the [Magdalena regression data v2 release](https://github.com/hge-iph/mgb-core/releases/tag/regression-data-v2).
 The release contains the inputs and expected outputs; `fixtures.json` pins
 its tag, asset name, archive SHA-256, per-file hashes, and baseline provenance.
 
 `run_regression.py` stages and runs each case, `resolve_fixtures.py` verifies
 release data, and `compare_regression.py` compares local output files. CTest
 also runs the architecture check and regression-harness unit tests.
+`model_settings` exercises optional defaults, nondefault settings, invalid
+configuration values, restart precedence, canopy timestep scaling, configurable
+subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
+and compiled production routines with bounds checking.
+
+The v2 parameter files supply final absolute resistance, WC, and Kinf values.
+The model reads these inputs directly. Tests stage the released inputs with
+the tracked configuration overrides and compare seven freshly generated
+reference outputs using the existing tolerances.
 
 ## Release downloads and offline fixtures
 
@@ -38,9 +47,8 @@ before retrying. `--cache-dir` selects another cache directory.
 
 An offline fixture directory contains `magdalena_inertial/input/`,
 `magdalena_inertial/expected/`, and `magdalena_muskingum/expected/`, extracted
-from the release archive. Its contents match the tracked inventory, including
-legacy empty products. Configurations remain in Git and are applied during
-staging. The explicit offline directory takes precedence over the cache and
+from the release archive. Its contents match the tracked inventory.
+Configurations remain in Git and are applied during staging. The explicit offline directory takes precedence over the cache and
 network:
 
 ```bash
@@ -278,20 +286,19 @@ provides a downloadable report; it has no Pages deployment.
 
 ## Baseline versions
 
-Release `regression-data-v1` records model state after PR #22, source commit
-`51e3813a7a9dc417ecb96ead0948670abe5c7445`. Intel `ifx` 2026.2.0 on Debian 13
-x64 produced the compared references using CMake 3.31.6, Release optimization,
-and the tracked configurations. Output records remain `float32`; the model
-state uses `real64`. Existing tolerances remain `atol = 1.0`, `rtol = 0.1`.
+Release `regression-data-v2` records source commit
+`771bc41989a360fbb91333e27b9881e0129b4d19`. Intel `ifx` 2026.2.0 on Debian 13
+x64 produced all seven compared references using CMake 3.31.6, Release
+optimization, OpenMP, and the tracked configurations. Output records remain
+`float32`; parameter arrays use `real32` and model state uses `real64`.
+Existing tolerances remain `atol = 1.0`, `rtol = 0.1`.
 
-Relative to the previous references, inertial discharge has four values
-outside tolerance, with maximum absolute drift of 2.5754776 m3/s and maximum
-relative drift of 0.0439895. All other compared products remain within the
-previous tolerances. The release includes `baseline-drift.json` with p99,
-maximum errors, locations, and counts for all seven comparisons. These
-statistics document the precision change and its accepted reference update.
-Unused legacy expected products retain their previous bytes; the release
-metadata lists them separately from refreshed comparisons.
+The release supplies the former effective resistance, WC, and Kinf values as
+concrete input data. All other input bytes, 458 catchments, and 1,314 daily
+records remain unchanged. Its expected directories contain only the seven
+compared products. Release notes record parameter changes and numerical
+differences against v1. The immutable `regression-data-v1` release remains
+available for earlier source revisions.
 
 Each baseline update receives a new release tag and archive. Earlier source
 revisions retain their pinned release. Release preparation records the source

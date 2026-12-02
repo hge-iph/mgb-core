@@ -21,6 +21,7 @@ program mgb_model
         & io_unit_log, &
         & max_hru_count, &
         & max_muskingum_reach_count, &
+        & muskingum_substep_count, &
         & max_subbasin_count, &
         & model_timestep, &
         & monthly_radiation_option, &
@@ -115,7 +116,8 @@ program mgb_model
     call allocate_state( &
         & catchment_count, &
         & hru_count, &
-        & max_muskingum_reach_count)
+        & max_muskingum_reach_count, &
+        & muskingum_substep_count)
 
     call prepare_simulation
 

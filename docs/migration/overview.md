@@ -4,6 +4,20 @@ This reference maps the flat Fortran source tree and runtime interface before
 the architecture refactor to the current modules and names. It helps readers
 follow older code notes, papers, local patches, and model datasets.
 
+## Absolute parameter inputs
+
+The model consumes supplied vegetation resistance, WC, and Kinf directly.
+The former resistance multiplier of 1.5, WC ceiling of 0.1, and replacement
+of Kinf with `min(Kint,20)` have been removed. Input values now express the
+intended physical parameters. Existing parameter files and regression
+references require review and updates for this input contract.
+
+Optional model settings retain the former scientific coefficients and
+state-dependent controls, including canopy storage's timestep factor. The
+[I/O reference](../architecture/io-reference.md#configuration) lists their
+defaults and bounds. Hotstart soil storage retains precedence over the initial
+soil-water fraction.
+
 ## Reference versions
 
 | Reference | Revision | Meaning |

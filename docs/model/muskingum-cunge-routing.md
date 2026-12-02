@@ -41,15 +41,15 @@ c_0=\frac{1.67S_0^{0.3}}{n^{0.6}}
 \left(\frac{Q_0}{B}\right)^{0.4}.
 $$
 
-Each meteorological timestep is divided into 24 Muskingum routing substeps:
+Each meteorological timestep is divided into `muskingum_substep_count`
+routing substeps, $N_r$ (default 24):
 
 $$
-\Delta t_r=\frac{\Delta t_{model}}{24}.
+\Delta t_r=\frac{\Delta t_{model}}{N_r}.
 $$
 
-This gives hourly routing for a daily model timestep. The implemented rule
-always divides by 24; it does not use a fixed one-hour interval for other model
-timestep lengths.
+The default gives hourly routing for a daily model timestep. The same
+configured count controls routing endpoints and the discretization below.
 
 The target subreach length is
 

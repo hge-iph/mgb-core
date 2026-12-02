@@ -74,7 +74,7 @@ The global `routing_mode` selects one method for all catchments in a run:
 | Capability | Muskingum-Cunge | Local-inertial |
 | --- | --- | --- |
 | Main representation | Hydrological wave routing | Reduced Saint-Venant momentum and continuity equations |
-| Internal timestep | 24 routing substeps per meteorological timestep | Stability-controlled substeps |
+| Internal timestep | Configured substeps per meteorological timestep (default 24) | Stability-controlled substeps |
 | Reverse and backwater flow | Not represented | Represented by signed discharge and water-surface gradients |
 | Dynamic floodplain storage | Not represented | Stage-area-volume tables couple channel and floodplain storage |
 | Open-water interaction | Water-HRU evaporation is removed during routing | Precipitation, evaporation, and infiltration act on flooded area |

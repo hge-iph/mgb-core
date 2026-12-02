@@ -41,6 +41,10 @@ groups.
 | climate_region_count | Number of climate regions |
 | reservoir_substitution_enabled | Enables reservoir substitution |
 | reservoir_count | Number of reservoir records |
+| initial_soil_water_fraction | Initial soil storage / WM; default 0.15, finite [0,1]. Hotstart soil storage takes precedence. |
+| unrestricted_et_soil_water_fraction | Soil storage / WM for unrestricted ET; default 0.80, finite (0.1,1]. The wilting threshold remains 0.1 WM. |
+| subsurface_drainage_timescale | Minimum subsurface drainage timescale in days; default 10.0, finite and positive. The daily rate is limited by current soil storage / timescale before timestep conversion. |
+| canopy_storage_per_lai | Coefficient in `capacity_mm = coefficient * LAI * (model_timestep/86400.)`; default 0.4, finite and nonnegative. The existing timestep scaling is retained. |
 
 ### forcing
 
@@ -61,6 +65,9 @@ groups.
 | thread_count | OpenMP thread count |
 | downstream_boundary_slope | Downstream slope in m/km |
 | courant_alpha | CFL stability factor |
+| reference_discharge_coefficient | Coefficient in `Qref = coefficient * upstream_area_km2 ** exponent`; default 0.333, finite and positive. Qref is in m3/s and uses total upstream drainage area from `mini.gtp`, including the current catchment. Coefficient units are (m3/s)/(km2)^exponent. |
+| reference_discharge_exponent | Exponent in the reference-discharge law; default 0.7, finite and positive. |
+| muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
 
 ### output
 
@@ -82,7 +89,7 @@ write_flooded_area are the complete output key set.
 
 | File | Format and ordering |
 | --- | --- |
-| vegetation.par | Four parameter blocks. Each HRU row has a 10-character identifier, 12 monthly values with F5.2 precision, 12 monthly names/labels, and four fixed fields. |
+| vegetation.par | Four parameter blocks. Each HRU row has a 10-character identifier, 12 monthly values in five-character numeric fields read with F5.2, 12 monthly names/labels, and four fixed fields. |
 | hru.def | Reference dictionary for HRU labels. The Fortran reader does not open it; parameter row order in vegetation.par and soil.par defines the runtime correspondence. The current fixture lists blc_01 through blc_09. |
 | climate.reg | Header followed by one two-integer climate-region record per catchment. |
 | mini.gtp | Header followed by catchment records in input order. The fixed legacy fields are catchment sequence/id, area and drainage geometry, network/subbasin fields, routing parameters, and six geometry/parameter values, followed by the HRU percentages. |
@@ -94,6 +101,16 @@ write_flooded_area are the complete output key set.
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
 | reservoir_config.txt | Reservoir-to-catchment and lake configuration records when reservoir substitution is enabled. |
 | reservoir_outflow.txt | Time-indexed reservoir outflow records when reservoir substitution is enabled. |
+
+Surface resistance is supplied as an absolute value in s/m. `soil.par` supplies
+WC directly: active soil HRUs (WM > 0.001 mm and HRU percentage >= 0.0001 in an
+enabled catchment, after redistribution) require finite 0 < WC < 1 to keep the
+threshold denominators defined. Kinf is the finite, nonnegative floodplain
+infiltration rate in mm/day; zero disables infiltration. Flooded-area and soil
+saturation factors and timestep conversion are applied to that supplied rate.
+
+Existing parameter files require review against this
+[absolute-parameter input contract](../migration/overview.md#absolute-parameter-inputs).
 
 Numeric text fields and row ordering are preserved. The descriptive HRU labels
 blc_01 through blc_09 replace the old labels without changing any numeric row

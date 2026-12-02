@@ -10,7 +10,8 @@ contains
     subroutine initialize_catchment
         use config, only: &
             & catchment_count, &
-            & hru_count
+            & hru_count, &
+            & initial_soil_water_fraction
         use forcing, only: air_temperature
         use attributes, only: &
             & catchment_area, &
@@ -54,7 +55,7 @@ contains
         do i_catch = 1, catchment_count
             i_sub = catchment_subbasin(i_catch)
             do i_hru = 1, hru_count
-                soil_water_storage(i_catch, i_hru) = max_soil_water_storage(i_sub, i_hru)*0.15
+                soil_water_storage(i_catch, i_hru) = max_soil_water_storage(i_sub, i_hru)*initial_soil_water_fraction
             end do
         end do
         do i_catch = 1, catchment_count
@@ -631,7 +632,10 @@ contains
         & lambda_e, &
         & r_top, &
         & r_short)
-        use config, only: model_timestep
+        use config, only: &
+            & model_timestep, &
+            & unrestricted_et_soil_water_fraction, &
+            & canopy_storage_per_lai
 
         implicit none
 
@@ -750,7 +754,7 @@ contains
         z = min(z_veg, 12.5)
         r_a = ((log((10.-z*0.67)/(z*0.123)))*(log((10.-z*0.67)/(z*0.0123))))/(0.41*0.41*u10)
         r_aw = (4.72*(log(2./0.00137))**2.)/(1.+0.536*u2)
-        w_u = 0.8*wm
+        w_u = unrestricted_et_soil_water_fraction*wm
         w_w = 0.1*wm
 
         if (wm < 0.1) then
@@ -767,7 +771,7 @@ contains
             rs = f_rs*rs
         end if
 
-        si_m = 0.4*lai*(model_timestep/86400.)
+        si_m = canopy_storage_per_lai*lai*(model_timestep/86400.)
         si_a = min(si + p, si_m)
         p = p - (si_a - si)
         et_int_pot = ((s_e*r_net + rho_a*c_p*e_d/r_a)/(s_e + gamma*(1.0 + 0.0/r_a)))*((1000.0*model_timestep)/(lambda_e*rho_w))
@@ -904,7 +908,9 @@ contains
         & area_catch, &
         & k_inf)
 
-        use config, only: routing_method
+        use config, only: &
+            & routing_method, &
+            & subsurface_drainage_timescale
         use state, only: current_flooded_area
 
         implicit none
@@ -945,8 +951,8 @@ contains
         real(real64), intent(inout) :: w
         real(real64), intent(inout) :: et_soil
         real(real64), intent(inout) :: cap
-        real(real64), intent(inout) :: wc
-        real(real64), intent(inout) :: k_inf
+        real(real64), intent(in) :: wc
+        real(real64), intent(in) :: k_inf
         real(real64), intent(out) :: d_sup
         real(real64), intent(out) :: d_int
         real(real64), intent(out) :: d_bas
@@ -961,10 +967,6 @@ contains
 
         ! The Brooks-Corey pore-size index controls subsurface drainage; typical
         ! values range from 0.165 for clay to 0.694 for sand (Rawls).
-
-        !limiters
-        if (wc > 0.1) wc = 0.1
-        !High values of w_cap can lead groundwater_storage getting dry
 
         w_bas = wc*wm
 
@@ -1022,7 +1024,7 @@ contains
         end if
 
         ! Limits drainage to avoid negative storage
-        d_int = min(d_int, w/10.0)
+        d_int = min(d_int, w/subsurface_drainage_timescale)
         ! this assumptions are ok cause
         d_int = max(d_int, 0.0)
         ! hydr. conductivy can drop fast
@@ -1036,9 +1038,7 @@ contains
             d_infil = 0.0
             !Inertial module is disabled
         else
-            ! Limit floodplain infiltration to the subsurface rate or 20 mm/day.
-            k_inf = min(k_int, 20.0)
-            !Infilttration rate when Inertial module is enabled !in mm/day
+            ! Supplied infiltration rate [mm/day]; convert to depth below.
             d_infil = (current_flooded_area(i_catch)/area_catch)*k_inf*(1 - w/wm)**1
 
             !Correcting fluxes due to flooded area

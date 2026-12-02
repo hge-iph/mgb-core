@@ -98,6 +98,7 @@ contains
         use config, only: &
             & catchment_count, &
             & max_muskingum_reach_count, &
+            & muskingum_substep_count, &
             & model_timestep
         use attributes, only: &
             & catchment_order, &
@@ -149,7 +150,7 @@ contains
                 roughness = n_manning(i_catch)
                 l_total = river_length(i_catch)*1000.
                 dt_model = model_timestep
-                n_step = 24.
+                n_step = muskingum_substep_count
                 dt_route = dt_model/n_step
 
                 c_factor = 1.67*slope**0.3/roughness**0.6
@@ -188,6 +189,7 @@ contains
             & first_subbasin, &
             & last_subbasin, &
             & model_timestep, &
+            & muskingum_substep_count, &
             & routing_method, &
             & substitution_count, &
             & substitution_enabled
@@ -349,7 +351,7 @@ contains
 
         if (muskingum_timestep(catchment_count) < 0.00001) stop &
             & 'Something wrong in time-step on rede.f90'
-        n_route_steps = model_timestep/muskingum_timestep(catchment_count)
+        n_route_steps = muskingum_substep_count
 
         !Initial conditions: initialize_model_state.f90
 
@@ -459,7 +461,7 @@ contains
 
                 q_prev = outgoing_q_previous(i_catch)
                 n_reach = muskingum_reach_count(i_catch)
-                n_step = model_timestep/muskingum_timestep(i_catch)
+                n_step = muskingum_substep_count
 
                 call route_muskingum_cunge( &
                     & i_catch, &
