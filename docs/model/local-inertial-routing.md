@@ -49,10 +49,11 @@ $$
 S_y=-\frac{y_{up}-y_{down}}{\Delta x}.
 $$
 
-$h_f$ is constrained to be nonnegative. For internal connections,
-$\Delta x$ and channel width $B_f$ are the respective averages of the two
-catchments' lengths and widths. At the ordinary basin outlet, the upstream
-catchment length and width are used.
+$h_f$ is constrained to be nonnegative. For internal connections, $\Delta x$
+is the average of the two catchment lengths, and channel width $B_f$ is the
+width of the upstream reach. This assigns each tributary its own width at a
+junction. At the ordinary basin outlet, the upstream catchment length and width
+are used.
 
 Let $q^n=Q^n/B_f$ be discharge per unit width at the preceding inertial
 substep. The update is
