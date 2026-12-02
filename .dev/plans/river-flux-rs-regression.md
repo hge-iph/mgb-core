@@ -1,5 +1,14 @@
 # Integrated river fluxes and local RS routing regression
 
+Current scope: the 2026-12-02 scientific rollback supersedes the conservative
+MC, donor-limit, added-connection and companion-restart work recorded below.
+The [current plan](river-extensions.md) defines retained general prescriptions and wind.
+Magdalena v3 remains the proposed next reference release; its inertial
+reference must include the separate junction-width fix. The restored MC
+method uses the existing upstream reference. Historical measurements and
+commands below describe the pre-rollback investigation.
+
+
 Status: implemented locally for PR #28. Public output flags/products, immutable
 RS release promotion, fixture pin changes and a regional CI job remain deferred.
 The existing Magdalena fixture and tolerances remain unchanged.

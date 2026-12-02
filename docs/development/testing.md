@@ -331,36 +331,14 @@ ctest --test-dir build/gfortran --output-on-failure
 ctest --test-dir build/ifx --output-on-failure
 ```
 
-The inertial comparison passes. The corrected MC discharge comparison currently
-exceeds the pinned v2 numerical reference: maximum absolute change is
-56.685546875 m3/s and p99 is 16.053603515625 m3/s; 146444 values exceed the
-unchanged strict absolute-or-relative tolerance. Runoff and terrestrial total
-water storage remain exact. The proposed v3 reference requires scientific review
-and a new immutable release. The active fixture pin and tolerances retain their
-current values.
+The restored MC equations pass the existing v2 numerical reference. The
+inherited junction-width fix changes inertial results and requires reviewed
+inertial reference updates after merge. Existing pins and tolerances remain
+unchanged; Magdalena v3 remains the proposed next immutable release.
 
-Full land/ET interrupted-run equivalence remains outside these routing checks because
-existing main restart omissions include ET memory and previous outer discharge.
-
-### Local RS routing regression
-
-The manual RS routing suite uses a locally supplied legacy dataset and a dedicated
-`rs_routing_driver` executable. The driver is built explicitly and the regional
-suite runs separately from CTest:
-
-```bash
-cmake --build build/gfortran --target rs_routing_driver
-```
-
-The suite preserves the full 8,649-catchment network and runs seven feature cases
-with prescribed runoff and zero vertical exchange.
-Production static/feature input adapters, accepted directional volumes and actual
-hotstart files are exercised. Fresh-process continuation is checked at the original
-clock origin and with reloaded series at a resumed origin. This covers routing
-with prescribed exchange; land/ET and whole-model restart equivalence remain open.
-
-The local conversion, run, expected-output and report commands are recorded in
-[the implementation plan](https://github.com/hge-iph/mgb-core/blob/55ea40d777451658caf95f37f65129a0516d731d/.dev/plans/river-flux-rs-regression.md). Inputs,
-results and expectations remain in ignored runs/build paths. The suite has no
-published fixture URL, pin change or scheduled regional CI job. The inherited
-process and coordinator checks remain in normal CTest coverage.
+Full land/ET interrupted-run equivalence remains outside these routing checks
+because existing main restart omissions include ET memory and previous outer
+discharge. Disposable full-domain RS comparisons, scripts, adapters, outputs
+and interactive reports belong in ignored `runs/`. Their local legacy data
+are separate from the pinned regression fixture. The removed manual RS test
+driver and connection suites are outside the current branch scope.

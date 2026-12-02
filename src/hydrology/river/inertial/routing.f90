@@ -20,10 +20,6 @@ module river_local_inertial
         & series_constant
     use river_series, only: series_value
     use river_wind_stress, only: compute_wind_source
-    use river_lateral_connections, only: &
-        & compute_connection_discharge, &
-        & compute_connection_timestep
-    use river_flow_acceptance, only: accept_river_transfers
     implicit none
     private
     public :: prepare_inertial_routing, initialize_inertial_routing, restore_inertial_geometry
@@ -110,11 +106,6 @@ contains
             & alpha, &
             & time, &
             & duration)
-        call compute_connection_timestep( &
-            & coefficients%connections, &
-            & hydraulics%water_surface_elevation, &
-            & alpha, &
-            & duration)
     end subroutine constrain_inertial_timestep
 
     subroutine propose_inertial_transfers( &
@@ -146,13 +137,6 @@ contains
             & conditions, &
             & duration, &
             & source)
-        call compute_connection_discharge( &
-            & coefficients%connections, &
-            & channels%bankfull_depth, &
-            & hydraulics%water_depth, &
-            & hydraulics%water_surface_elevation, &
-            & duration, &
-            & hydraulics%connections)
     end subroutine propose_inertial_transfers
 
     subroutine accept_inertial_transfers( &
@@ -172,15 +156,27 @@ contains
         type(river_boundaries), intent(in) :: boundaries
         type(river_diagnostics), intent(inout) :: diagnostics
         real(real64), intent(in) :: duration
-        call accept_river_transfers( &
-            & settings, &
-            & basin, &
-            & coefficients, &
-            & exchange, &
-            & hydraulics, &
-            & boundaries%prescribed, &
-            & diagnostics, &
-            & duration)
+        integer :: index, i_catch
+        real(real64) :: volume
+
+        ! Prescribed releases remain exact, including when continuity clips donor storage.
+        do i_catch = 1, basin%catchment_count
+            if (basin%catchment_subbasin(i_catch) < settings%first_subbasin .or. &
+                & basin%catchment_subbasin(i_catch) > settings%last_subbasin) cycle
+            volume = hydraulics%inertial_q(i_catch)*duration
+            diagnostics%channel_forward_volume(i_catch) = &
+                & diagnostics%channel_forward_volume(i_catch) + max(volume, 0.0_real64)
+            diagnostics%channel_reverse_volume(i_catch) = &
+                & diagnostics%channel_reverse_volume(i_catch) + max(-volume, 0.0_real64)
+        end do
+        if (.not. boundaries%prescribed%enabled) return
+        do index = 1, size(boundaries%prescribed%definitions)
+            i_catch = boundaries%prescribed%definitions(index)%catchment
+            volume = hydraulics%inertial_q(i_catch)*duration
+            if (boundaries%prescribed%definitions(index)%condition == boundary_stage) &
+                & diagnostics%requested_volume(index) = diagnostics%requested_volume(index) + volume
+            diagnostics%accepted_volume(index) = diagnostics%accepted_volume(index) + volume
+        end do
     end subroutine accept_inertial_transfers
 
     subroutine prepare_inertial_routing( &
@@ -677,6 +673,7 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics, &
+        & conditions, &
         & diagnostics, &
         & dt_route, &
         & dt_elapsed, &
@@ -706,6 +703,7 @@ contains
         type(river_parameters), intent(in) :: river_coefficients
         type(land_river_exchange), intent(in) :: exchange
         type(river_state), intent(inout) :: hydraulics
+        type(river_boundary_conditions), intent(in) :: conditions
         type(water_diagnostics), intent(inout) :: diagnostics
 
         real(real64), intent(in) :: dt_route
@@ -798,17 +796,11 @@ contains
                 d_vertical = d_et + d_infil - p
                 q_net = q_up + r - q + q_neighbor
                 v = v_prev + dt_route*q_net - d_vertical*dt_route*a_flood*1000000.0/(dt_model*1000.)
-                ! Only roundoff at the scale of the substep water budget may be removed.
-                if (v < -128*epsilon(v)*max(1.0_real64, abs(v_prev), abs(dt_route*q_net), &
-                    & abs(d_vertical*dt_route*a_flood*1000000.0/(dt_model*1000.)))) then
-                    write (*, *) 'River water-budget error: catchment, storage, routing net, vertical loss, new storage', &
-                        & i_catch, v_prev, dt_route*q_net, &
-                        & d_vertical*dt_route*a_flood*1000000.0/(dt_model*1000.), v
-                    error stop 'Material negative river storage'
+                ! Retain the legacy prescribed-release storage corrections.
+                v_river(i_catch) = max(v, 0.0_real64)
+                if (conditions%discharge_active(i_catch)) then
+                    v_river(i_catch) = min(v_river(i_catch), v_table(2, i_catch))
                 end if
-                if (v < 0) v = 0
-                v_river(i_catch) = v
-
 
                 !!Added to include evaporation of open waters from floodplain dynamics
                 d_et_output = ((d_et*dt_route*a_flood*1000000.0/(dt_model*1000.))/(a_catch*1000))

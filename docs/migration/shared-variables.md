@@ -22,7 +22,7 @@ and dimensions are retained.
 | `FILUSO` | `io_unit_calibrated_parameter` | File-unit constant |
 | `FILHIG` | `io_unit_catchment_data` | File-unit constant |
 | `FILCLIREG` | `io_unit_climate_region` | File-unit constant |
-| `FILSUBS` | — | Removed with substitution-flow I/O |
+| `FILSUBS` | `io_unit_substitution_flow` | File-unit constant |
 | `FILSTAGE` | `io_unit_flood_stage` | File-unit constant |
 | `FILAREA` | `io_unit_flood_area` | File-unit constant |
 | `FILCLIMATEbin` | `io_unit_climatology` | File-unit constant |
@@ -30,7 +30,7 @@ and dimensions are retained.
 | `FILHOTSTART_Inert` | `io_unit_inertial_hotstart` | File-unit constant |
 | `FILLOG` | `io_unit_log` | File-unit constant |
 | `FILCOTAREA` | `io_unit_stage_area` | File-unit constant |
-| `FILFACE` | — | Removed; explicit connection I/O uses local file units |
+| `FILFACE` | `io_unit_face_connection` | File-unit constant |
 | `FILHOTLIST` | `io_unit_hotstart_list` | File-unit constant |
 | `FILPLU` | `io_unit_precipitation` | File-unit constant |
 | `FILTEMP` | `io_unit_temperature` | File-unit constant |
@@ -203,7 +203,7 @@ and dimensions are retained.
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
-| `nFACE` | `connection_geometry%count` | Number of explicit lateral connections |
+| `nFACE` | `river_geometry%face_count` | Number of pseudo-2D face connections |
 | `SRIO(:)` | `river_geometry%river_length(:)` | Main river length, km; current reader enforces a 2.5 km minimum |
 | `DECL(:)` | `river_geometry%river_slope(:)` | Main river slope; input m/km converted to m/m during loading |
 | `BRIO(:)` | `river_geometry%river_width(:)` | Channel width, m |
@@ -214,11 +214,11 @@ and dimensions are retained.
 | `ZFUNDOFL(:)` | `river_geometry%floodplain_bottom_elevation(:)` | Floodplain bottom elevation, m |
 | `ZFL(:,:)` | `river_geometry%floodplain_elevation(:,:)` | Floodplain point elevations, m; `(point, catchment)` |
 | `AFL(:,:)` | `river_geometry%floodplain_area(:,:)` | Floodplain area, km²; `(point, catchment)` |
-| `nFACECAT1(:)` | `connection_geometry%from_catchment(:)` | Catchment indices at each face endpoint |
-| `nFACECAT2(:)` | `connection_geometry%to_catchment(:)` | Catchment indices at each face endpoint |
-| `nFACEY1(:)` | — | Removed; explicit connections use one sill elevation |
-| `nFACEY2(:)` | — | Removed; explicit connections use one sill elevation |
-| `nFACEDX(:)` | `connection_geometry%distance(:)` | Distance between face endpoints, m |
+| `nFACECAT1(:)` | `river_geometry%face_catchment_1(:)` | Catchment indices at each face endpoint |
+| `nFACECAT2(:)` | `river_geometry%face_catchment_2(:)` | Catchment indices at each face endpoint |
+| `nFACEY1(:)` | `river_geometry%first_face_elevation(:)` | Face endpoint elevations, m |
+| `nFACEY2(:)` | `river_geometry%second_face_elevation(:)` | Face endpoint elevations, m |
+| `nFACEDX(:)` | `river_geometry%face_distance(:)` | Distance between face endpoints, m |
 
 ## canopy_state — `src/common/types/land.f90`
 
@@ -313,21 +313,15 @@ and dimensions are retained.
 | `flag_IN_WIND` | `meteorological_options%use_wind_timeseries` | Forcing or output selection flag |
 | `flag_IN_PRES` | `meteorological_options%use_pressure_timeseries` | Forcing or output selection flag |
 
-## Retired reservoir_data
+## reservoir_data — `src/common/types/reservoir.f90`
 
-The reservoir-specific owner and its source file were removed. General
-prescribed boundaries use `river_boundaries%prescribed`, with types in
-`src/common/types/river.f90`. The
-[boundary formulation](../model/river-boundaries.md) and
-[I/O reference](../architecture/io-reference.md) define the replacement.
-
-| Legacy identifier | Status | Migration note |
+| Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
-| `nSIN` | Retired | Boundary definitions determine the new count. |
-| `flag_RES_SUB` | Retired | `boundaries_enabled` enables general conditions. |
-| `Ind_Reserv(:)` | Retired | Each boundary definition identifies its catchment. |
-| `iTini_Reserv(:)` | Retired | Series use dated full-run coverage. |
-| `Qdefl(:,:)` | Retired | Discharge series live in per-ID files and support explicit time semantics. |
+| `nSIN` | `reservoir_data%reservoir_count` | Number of reservoir records |
+| `flag_RES_SUB` | `reservoir_data%reservoir_substitution_enabled` | Reservoir substitution switch |
+| `Ind_Reserv(:)` | `reservoir_data%reservoir_index_by_catchment(:)` | Reservoir index associated with a catchment |
+| `iTini_Reserv(:)` | `reservoir_data%reservoir_start_timestep(:)` | First simulation timestep for a reservoir series |
+| `Qdefl(:,:)` | `reservoir_data%reservoir_outflow(:,:)` | Reservoir outflow series; `(timestep, reservoir)`, m³/s |
 
 ## land_river_exchange — `src/common/types/river.f90`
 
@@ -345,9 +339,9 @@ prescribed boundaries use `river_boundaries%prescribed`, with types in
 
 | Legacy identifier | Current component | Meaning and migration note |
 | --- | --- | --- |
-| `NUMSUBST` | — | Removed; shared boundary definitions carry their own count |
-| `ISUBST(:)` | `boundary_definition%catchment` | One outgoing connection per boundary |
-| `QLIDO(:,:)` | `boundary_data%series` | Shared series with explicit instantaneous or interval-mean interpretation |
+| `NUMSUBST` | `boundary_data%definitions` | Number of substituted catchment flow series |
+| `ISUBST(:)` | `river_boundaries%substitution_catchment(:)` | Catchment indices associated with substitution records |
+| `QLIDO(:,:)` | `river_boundaries%substituted_q(:,:)` | Substituted discharge; `(substitution series, timestep)`, m³/s |
 
 ## river_parameters — `src/common/types/river.f90`
 
@@ -398,7 +392,7 @@ prescribed boundaries use `river_boundaries%prescribed`, with types in
 | `Area2(:)` | `river_state%current_flooded_area(:)` | Current flooded area, km² |
 | `Hfl(:)` | `river_state%water_depth(:)` | Water depth above the channel/floodplain datum, m |
 | `Yfl(:)` | `river_state%water_surface_elevation(:)` | Water-surface elevation, m |
-| `Q2face(:)` | — | Removed dormant solver state; main restart retains a reserved zero slot |
+| `Q2face(:)` | `river_state%face_q(:)` | Discharge at pseudo-2D faces, m³/s |
 | `Q2viz(:)` | `river_state%neighbor_q(:)` | Net neighboring-face discharge by catchment, m³/s |
 | `jtab(:)` | `river_state%stage_table_index(:)` | Current stage-volume lookup index |
 
@@ -410,9 +404,9 @@ prescribed boundaries use `river_boundaries%prescribed`, with types in
 | `thread_count` | `routing_options%thread_count` | OpenMP thread count |
 | `flag_opt_rout` | `routing_options%routing_mode` | Global routing selection: 0 Muskingum-Cunge, 1 local inertial |
 | `hdFLAG0` | `routing_options%routing_mode` | Global routing selection: 0 Muskingum-Cunge, 1 local inertial |
-| `flag_pseudo_two_d` | `routing_options%lateral_connections_enabled` | Enables explicit connection definitions |
-| `bflow_overland` | `connection_geometry%width` | Width per explicit connection, m |
-| `xMan_overland` | `connection_geometry%manning_n` | Roughness per explicit connection |
+| `flag_pseudo_two_d` | `routing_options%pseudo_2d_enabled` | Pseudo-2D option; current configuration reader sets it to 0 |
+| `bflow_overland` | `routing_options%overland_flow_width` | Overland connection width; current reader initializes it to 10.0 m |
+| `xMan_overland` | `routing_options%overland_manning_n` | Overland Manning roughness; current reader initializes it to 0.1 |
 | `WSslope` | `routing_options%downstream_water_surface_slope` | Downstream boundary slope; input is m/km and current code stores the converted m/m value |
 
 ## Local scratch and historical names
@@ -423,3 +417,11 @@ without a successor remain listed for source translation.
 | Legacy identifier | Current identifier | Meaning and migration note |
 | --- | --- | --- |
 | `NCLI` | — | Legacy temporary alias set equal to `NC`; current code sizes climate station coordinates by catchment and has no separate station count |
+
+## General prescription migration
+
+The historical reservoir and substitution rows above document upstream names.
+The general boundary interface replaces their runtime input owners with
+`boundary_data` and evaluated `river_boundary_conditions`. Reservoir operating
+rules and geometry changes remain outside this branch. The legacy
+`river_state%face_q` slot remains in the binary restart payload.

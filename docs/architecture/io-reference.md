@@ -7,7 +7,7 @@ and GNU compilers retain the established physical record layouts.
 
 Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `static_input_io` owns static parameter, catchment, and floodplain inputs,
-`boundary_io`, `wind_io`, and `connection_io` own the optional river extensions,
+`boundary_io` and `wind_io` own the optional river extensions,
 `meteorological_io` owns climatology and forcing streams,
 `hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
 and `output_io` owns model output streams. `boundary_output_io` writes accepted
@@ -71,9 +71,8 @@ groups.
 | muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
 | boundaries_enabled | 0 default, 1 enables prescribed discharge and external stage |
 | wind_stress_enabled | 0 default, 1 enables directional wind momentum |
-| lateral_connections_enabled | 0 default, 1 enables additional open or overbank connections |
 
-Each switch accepts 0 or 1. Wind and additional connections require `routing_mode=1`;
+Each switch accepts 0 or 1. Wind requires `routing_mode=1`;
 boundaries support both routing methods. Disabled inputs require no files.
 The retired `/model/` keys `reservoir_method`, `reservoir_substitution_enabled` and
 `reservoir_count` produce a migration error even at their old disabled values.
@@ -107,7 +106,6 @@ write_flooded_area are the complete output key set.
 | floodplain_stage_area.txt | Text stage-area records: catchment index, bottom/elevation value, stage/elevation, and area. |
 | boundaries.txt | General outgoing discharge and external downstream stage definitions; layout below. |
 | wind_parameters.txt | Sparse catchment wind coefficients and direction references; layout below. |
-| floodplain_connections.txt | Explicit additional connection geometry; layout below. |
 | observed_discharge.dat | Observed discharge fixture used by regression and performance tooling; the Fortran model reader does not open it. |
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
 
@@ -184,8 +182,8 @@ until the next timestamp; the last sample closes coverage. Stage is linearly
 interpolated at each substep start. A numeric constant requires no series file.
 Several definitions may reference a common series ID.
 
-The [boundary formulation](../model/river-boundaries.md) describes donor
-limiting and volume diagnostics. Rating curves, datum offsets and reservoir
+The [boundary formulation](../model/river-boundaries.md) describes legacy storage
+corrections and transfer diagnostics. Rating curves, datum offsets and reservoir
 operating decisions remain external.
 
 ### Wind parameters and direction
@@ -227,31 +225,6 @@ speed and holds the resulting source at the outer-interval start. Active stress 
 finite nonnegative speed. There is no additional direction binary stream.
 The [wind formulation](../model/wind-stress.md) defines projection and units.
 
-### Additional connection geometry
-
-`input/floodplain_connections.txt` contains exactly eight columns:
-
-```text
-# connection_id from to mode width_m distance_m manning_n sill_elevation_m
-branch_a 42 43 open 40.0 1500.0 0.035 98.0
-spill_a 42 51 overbank 120.0 500.0 0.060 103.0
-```
-
-| Field | Meaning |
-| --- | --- |
-| connection_id | Unique connection ID, also used in restart |
-| from, to | Distinct active inertial catchment indices |
-| mode | `open` or `overbank` |
-| width_m, distance_m | Positive connection width and flow-path distance in metres |
-| manning_n | Positive Manning roughness, s/m^(1/3) |
-| sill_elevation_m | Sill in the water-surface elevation datum, metres |
-
-Positive discharge follows `from` to `to`. The donor must be above the sill;
-`overbank` also requires donor depth above bankfull. Enabled connections require
-at least one record. Their number can exceed the catchment count. This table
-belongs to the explicit connection implementation; the dormant pseudo-2D solver and switch have been removed. See the
-[connection formulation](../model/lateral-connections.md).
-
 ### Binary forcing inputs
 
 precipitation.bin and the optional meteorological series are direct-access,
@@ -286,7 +259,7 @@ other water-balance values. The inertial file stores nine successive
 double-precision arrays, each containing `catchment_count` values in catchment
 index order. The field order is inertial discharge, water depth, water-surface
 elevation, previous volume, current volume, flooded area, stage table index,
-reserved zero face-discharge slot, and neighbor discharge.
+legacy face discharge, and neighbor discharge.
 
 `hotstart_schedule.txt` is loaded for write mode 2; the current writer does
 not consult that schedule. Modes 2 and 3 call the writer at each timestep
@@ -296,39 +269,10 @@ Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
 
-When additional connections are enabled, every checkpoint also includes
-`hotstart/connection_state_DATE.txt`:
-
-```text
-MGB_CONNECTION_STATE_V1
-# connection_id from to mode width_m distance_m manning_n sill_elevation_m discharge_m3_s
-branch_a 12 19 1 4.00000000000000000e+00 8.00000000000000000e+02 2.99999999999999989e-02 1.02000000000000000e+02 1.23456789012345669e+00
-spill_a 12 27 2 1.80000000000000000e+01 2.50000000000000000e+02 5.00000000000000028e-02 1.03500000000000000e+02 0.00000000000000000e+00
-```
-
-The required first data record identifies the version. Each subsequent record
-stores one connection's ordered endpoints, mode (`1` open, `2` overbank), numerical
-geometry and authoritative accepted discharge. Real64 values use 17 digits after
-the decimal in scientific notation and round-trip at full precision. Restart
-requires an exact match to the configured ID set and each ID's ordered endpoints,
-mode, width, distance, Manning roughness and sill elevation. Whole connection
-records may be reordered. Reversing the endpoints or changing geometry requires
-a fresh simulation. Missing companions, unsupported versions, missing or unknown
-IDs, duplicates, incompatible geometry, malformed or overlong records and
-nonfinite values stop initialization. New runs start these flows at zero.
-The main binary layout retains its catchment-sized face slot as serialization-only zeros. Additional connections have one authoritative accepted history in the ID-keyed companion.
-
-MC checkpoints also require `hotstart/muskingum_state_DATE.txt`. The first line is
-`MGB_MC_STATE_V1`; the second is the catchment count. Four records follow for each
-catchment in order: catchment/downstream/reach-count/method; seven routing and geometry
-configuration values; three component water stores plus current incoming/outgoing/local
-Q; and the complete `reach_count+1` discharge profile. Numeric records have exact field
-counts, finite values and 17-digit real64 serialization. Configuration values are
-Muskingum timestep, wave celerity, reference Q, river length, width, slope and roughness.
-The reader verifies ordering, topology, method, reach count and configuration. Missing,
-malformed, nonfinite or incompatible companions stop initialization. These exact stores
-and histories replace the rounded MC values in the unchanged main binary payload.
-Land/ET restart equivalence remains a separate issue.
+The existing binary payloads remain authoritative. The catchment-sized face
+discharge slot round-trips its legacy state. MC and connection text companions
+are absent from this branch. Complete land/ET restart equivalence remains a
+separate issue.
 
 ## Output files
 
@@ -380,7 +324,7 @@ record per boundary and outer model interval:
 
 Requested and accepted volumes are signed. Unmet volume sums absolute
 substep shortages, so reversals cannot cancel them. For stage conditions,
-requested volume accumulates the unconstrained momentum candidate before donor limiting. These
+requested volume equals the momentum-derived transfer. These
 diagnostics describe the river transfer; existing land/river vertical-flux
 accounting retains its core formulation.
 

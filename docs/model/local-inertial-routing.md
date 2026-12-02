@@ -123,14 +123,13 @@ V_i'=V_i+\Delta t_rQ_{net}
 \frac{10^6A_f}{1000}.
 $$
 
-Joint donor acceptance preserves nonnegative volume. Material negative volume is a water-budget error. The factor $10^6/1000$ converts a
-millimetre over a square kilometre to cubic metres. The resulting volume is
-converted back to stage and flooded area before the next inertial substep.
-
-`Q_face` is the net accepted exchange through additional
-[lateral connections](lateral-connections.md) when
-`lateral_connections_enabled=1`. Each connection contributes equal and opposite
-flows at its endpoints. The explicit implementation replaces the dormant pseudo-two-dimensional solver.
+Negative volume is clipped to zero. At a catchment with prescribed discharge,
+storage is also capped at the bankfull table volume before interpolation.
+These legacy corrections can add or remove water. The factor $10^6/1000$
+converts a millimetre over a square kilometre to cubic metres. The corrected
+volume determines stage and flooded area before the next hydraulic substep.
+The retained neighbor-flow state belongs to the legacy binary restart layout;
+this branch introduces no additional lateral-connection solver.
 
 ## Stage-area-volume representation
 

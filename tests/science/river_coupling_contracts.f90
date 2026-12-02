@@ -144,8 +144,8 @@ program river_coupling_contracts
         & diagnostics, &
         & 1)
     if (hydraulics%inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
-    if (abs(hydraulics%current_water_volume(1) - 124._real64) > 1.e-10_real64) error stop 'Release lost stored water'
-    if (abs(hydraulics%water_surface_elevation(1) - 1.24_real64) > 1.e-10_real64) error stop 'Stage/storage inconsistency'
+    if (abs(hydraulics%current_water_volume(1) - 100._real64) > 1.e-10_real64) error stop 'Legacy release storage cap changed'
+    if (abs(hydraulics%water_surface_elevation(1) - 1._real64) > 1.e-10_real64) error stop 'Stage/storage inconsistency'
     if (hydraulics%previous_outer_discharge(1) /= 8) error stop 'Substep changed outer-step history'
     if (exchange%catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 

@@ -100,9 +100,7 @@ program output_independence_contracts
             & recorded%diagnostics, &
             & records)
         if (any(recorded%diagnostics%river%channel_forward_volume /= unrecorded%diagnostics%river%channel_forward_volume) &
-            & .or. any(recorded%diagnostics%river%channel_reverse_volume /= unrecorded%diagnostics%river%channel_reverse_volume) &
-            & .or. any(recorded%diagnostics%river%lateral_forward_volume /= unrecorded%diagnostics%river%lateral_forward_volume) &
-            & .or. any(recorded%diagnostics%river%lateral_reverse_volume /= unrecorded%diagnostics%river%lateral_reverse_volume)) &
+            & .or. any(recorded%diagnostics%river%channel_reverse_volume /= unrecorded%diagnostics%river%channel_reverse_volume)) &
             & error stop 'Packing changed accepted directional diagnostics'
         if (.not. all(ieee_is_finite(recorded%water%soil_water_storage))) error stop 'Nonfinite trajectory'
         if (any(recorded%water%soil_water_storage /= unrecorded%water%soil_water_storage)) error stop 'Serialization changed state'

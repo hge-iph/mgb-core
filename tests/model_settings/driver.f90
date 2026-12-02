@@ -59,7 +59,7 @@ program model_settings_driver
     coefficients%muskingum_reach_count = 0
     if (mode == 'routing') call calculate_muskingum_cunge_parameters(settings, basin, channels, coefficients, options)
     if (mode == 'restart') coefficients%routing_method = 1
-    call initialize_muskingum_cunge_routing(basin, channels, coefficients, boundaries, exchange, hydraulics)
+    call initialize_muskingum_cunge_routing(basin, coefficients, boundaries, exchange, hydraulics)
     if (mode == 'restart') then
         call read_hotstart(clock, io, basin, channels, weather, water, canopy, stores, coefficients, exchange, hydraulics)
         write (*, '(*(g0,1x))') 'RESULT', initial_water, water%soil_water_storage(1,1)

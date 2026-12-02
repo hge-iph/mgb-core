@@ -1,5 +1,14 @@
 # Regression fixture release assessment
 
+Current scope: the 2026-12-02 scientific rollback supersedes the conservative
+MC, donor-limit, added-connection and companion-restart work recorded below.
+The [current plan](../plans/river-extensions.md) defines retained general prescriptions and wind.
+Magdalena v3 remains the proposed next reference release; its inertial
+reference must include the separate junction-width fix. The restored MC
+method uses the existing upstream reference. Historical measurements and
+commands below describe the pre-rollback investigation.
+
+
 Assessment date: 2026-11-30; proposal revised 2026-12-01 after the upstream rebase.
 RS remains local and Magdalena v3 is proposed. The tracked
 `tests/regression/fixtures.json` pins the published `regression-data-v2` release

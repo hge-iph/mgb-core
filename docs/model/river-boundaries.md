@@ -23,10 +23,16 @@ flow, including backwater or reverse flow. The catchment's own stage and
 storage continue to evolve through the
 [local-inertial continuity calculation](local-inertial-routing.md).
 
-Boundary forcing replaces the retired reservoir-specific prescribed-release
-path. It introduces no storage reset, automatic bankfull storage cap, or
-lake geometry adjustment. Rating curves and reservoir operating rules remain
-outside this boundary formulation.
+Boundary forcing replaces the reservoir-specific input and release interface.
+Prescribed discharge retains the legacy release behavior: it overrides the
+momentum result, including its Froude limit, and remains exact when simulated
+water is insufficient. Continuity clips negative storage to zero and caps
+storage at the bankfull table volume at discharge-controlled catchments.
+These corrections can add or remove water implicitly. The cap applies to the
+target catchment for signed as well as nonnegative prescriptions. External
+stage conditions retain the ordinary storage calculation and zero clipping.
+Rating-curve stage resets, reservoir geometry changes and operating rules
+remain outside this interface. Catchments continue their land calculations.
 
 ## Time interpretation and coverage
 
@@ -62,52 +68,35 @@ advances two intervals and requires coverage through 02:00. The final sample
 closes coverage; an interval-mean value attached to that final timestamp has
 no interval within the covered run.
 
-## Accepted transfers and shortage diagnostics
+## Enforced transfers and diagnostics
 
-The requested discharge enters the current hydraulic substep before
-continuity updates storage. Ordinary channel transfers and lateral
-connections share the donor's available water. When their aggregate
-withdrawal exceeds that water, one proportional factor reduces all outgoing
-transfers from the donor. Available water includes local runoff and net
-vertical fluxes during the substep; incoming network transfers become
-available after the explicit substep. External inflow draws on the external
-boundary supply.
+The requested discharge becomes the outgoing connection flow directly. The same
+signed internal transfer leaves one catchment and enters its neighbor. Reverse
+flow uses the same connection with the opposite sign. External inflow enters
+through the prescribed outlet connection.
 
-An accepted internal transfer leaves the donor and enters the receiver with
-the same signed volume. The boundary request can therefore exceed the
-accepted transfer when donor water is limited.
+`output/boundary_fluxes.txt` records signed requested and accepted cubic metres
+for every outer interval. Both volumes agree for discharge prescriptions, and
+unmet volume is zero. Stage boundaries record the momentum-derived transfer.
+These diagnostics describe transfers; the legacy storage clips and caps are
+implicit corrections and are excluded from those records.
 
-`output/boundary_fluxes.txt` records diagnostics for each boundary and outer
-model interval. Requested and accepted volumes are signed cubic metres.
-Unmet volume sums `abs(requested_discharge - accepted_discharge) * substep_duration`
-over the substeps, so flow reversals do not cancel shortages. For stage
-boundaries, requested volume accumulates the unconstrained momentum candidate before donor
-limiting; accepted volume denotes the resulting transfer. The diagnostic
-record layouts are listed in the [I/O reference](../architecture/io-reference.md).
+Inertial discharge output represents the mean over the final hydraulic
+substep. Boundary diagnostics integrate every hydraulic substep. Neither
+the final substep value nor an MC endpoint is the outer-interval mean.
 
-The discharge output depends on the routing method. MC reports Q at the final
-segment endpoint; inertial routing reports the accepted mean Q of the last
-hydraulic substep. Neither is the mean over the outer model interval. Boundary
-volume diagnostics integrate every segment or substep in that interval.
+## Muskingum-Cunge prescription
 
-## Muskingum-Cunge transfer contract
+MC retains the upstream coefficient rules, reach recurrence, nonnegative-flow
+clipping, component bookkeeping and binary restart payloads. A prescribed
+outgoing discharge replaces the natural outlet result after its reach solve.
+The natural interior reach history continues to evolve.
 
-MC integrates requested discharge exactly over each routing segment, including knots
-inside the segment. A prescribed contribution enters both downstream segment traces as
-its accepted volume divided by segment duration. Independent tributaries remain additive.
-The receiving recurrence uses these traces to preserve assigned inflow volume at jumps.
-
-MC component routing stores own donor water. Each segment adds its assigned upstream and
-local component volumes after actual bounded upstream evaporation, accepts at most the
-available stock, and debits the accepted transfer proportionally. Requested, accepted and
-unmet diagnostics use these volumes. A zero release retains water in the donor store.
-Cold start uses the natural network state; a large request does not create initial water.
-
-Reported outgoing Q and the outgoing-face endpoint history use the prescribed point
-sample at segment end multiplied by the segment acceptance fraction. They describe an
-endpoint and can differ from the accepted segment mean. For a zero-volume segment the
-fraction is one; a knot at its endpoint can change the point sample without transferring
-water in the preceding interval. Interior reach history advances through the natural
-recurrence, with the controlled last-face endpoint replaced once. Component stores are
-debited only by accepted volume; interior discharge/routing history has no second water debit.
-The [MC formulation](muskingum-cunge-routing.md) defines storage and restart handling.
+For each MC substep, the controlled outlet supplies its exact prescribed
+mean to both ends of that interval in the receiving recurrence. Separate left
+values represent discontinuous intervals without replacing other tributary
+contributions. The shared series integral handles every crossed knot.
+Reported outgoing Q is the prescribed point value at the outer interval end.
+The release remains exact independently of the legacy component water stores.
+The method therefore retains its original component clipping rather than
+imposing the branch's former conservative storage reconciliation.

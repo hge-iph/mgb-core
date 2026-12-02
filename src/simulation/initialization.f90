@@ -59,8 +59,6 @@ contains
             & read_boundary_data
         use wind_io, only: &
             & read_wind_data
-        use connection_io, only: &
-            & read_connection_table
 
         implicit none
 
@@ -159,15 +157,6 @@ contains
                     & clock, &
                     & basin, &
                     & river_coefficients%wind)
-            end if
-            if (routing_settings%lateral_connections_enabled == 1) then
-                call read_connection_table( &
-                    & io, &
-                    & settings, &
-                    & basin, &
-                    & channels, &
-                    & river_coefficients%connections, &
-                    & hydraulics%connections)
             end if
             write (io_unit_log, *) 'Routing parameters prepared'
             write (*, *) 'Routing parameters prepared'

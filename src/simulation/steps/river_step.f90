@@ -75,8 +75,7 @@ contains
         call reset_river_interval_diagnostics( &
             & diagnostics%river, &
             & basin%catchment_count, &
-            & boundary_count, &
-            & river_coefficients%connections%count)
+            & boundary_count)
         call advance_network_routing( &
             & settings, &
             & basin, &
@@ -140,6 +139,7 @@ contains
                 & river_coefficients, &
                 & exchange, &
                 & hydraulics, &
+                & conditions, &
                 & diagnostics, &
                 & dt_route, &
                 & dt_elapsed, &

@@ -51,14 +51,12 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/soil/water_balance.f90
     src/hydrology/soil/single_layer.f90
     src/hydrology/catchment/linear_stores.f90
-    src/hydrology/river/inertial/flow_acceptance.f90
     src/hydrology/river/series.f90
     src/hydrology/river/boundary_conditions.f90
     src/hydrology/river/channel_routing.f90
     src/hydrology/river/muskingum_cunge/routing.f90
     src/hydrology/river/inertial/routing.f90
     src/hydrology/river/inertial/wind_stress.f90
-    src/hydrology/river/inertial/lateral_connections.f90
 )
 
 set(MGB_IO_SOURCES
@@ -66,7 +64,6 @@ set(MGB_IO_SOURCES
     src/io/series_io.f90
     src/io/boundary_io.f90
     src/io/wind_io.f90
-    src/io/connection_io.f90
     src/io/file_units.f90
     src/io/configuration_io.f90
     src/io/log_io.f90
@@ -101,11 +98,6 @@ mgb_configure_fortran_target(mgb_model)
 
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-
-    # Manual RS validation uses explicit local data and an explicitly built driver.
-    add_executable(rs_routing_driver EXCLUDE_FROM_ALL tests/regression/rs_routing_driver.f90)
-    target_link_libraries(rs_routing_driver PRIVATE mgb_core)
-    mgb_configure_fortran_target(rs_routing_driver)
 
     add_executable(process_contracts tests/science/process_contracts.f90)
     target_link_libraries(process_contracts PRIVATE mgb_core)

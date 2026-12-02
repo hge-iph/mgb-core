@@ -20,15 +20,11 @@ module river_types
     public :: boundary_data
     public :: river_boundary_conditions
     public :: wind_data
-    public :: connection_geometry
-    public :: connection_state
     public :: boundary_discharge
     public :: boundary_stage
     public :: series_constant
     public :: series_instantaneous
     public :: series_interval_mean
-    public :: connection_open
-    public :: connection_overbank
     public :: allocate_boundary_conditions
 
     integer(int32), parameter :: boundary_discharge = 1
@@ -36,8 +32,6 @@ module river_types
     integer(int32), parameter :: series_constant = 1
     integer(int32), parameter :: series_instantaneous = 2
     integer(int32), parameter :: series_interval_mean = 3
-    integer(int32), parameter :: connection_open = 1
-    integer(int32), parameter :: connection_overbank = 2
 
     type :: time_series
         character(64) :: id = ''
@@ -75,29 +69,12 @@ module river_types
         type(time_series), allocatable :: direction_series(:)
     end type wind_data
 
-    type :: connection_geometry
-        integer(int32) :: count = 0
-        character(64), allocatable :: connection_id(:)
-        integer(int32), allocatable :: from_catchment(:)
-        integer(int32), allocatable :: to_catchment(:)
-        integer(int32), allocatable :: mode(:)
-        real(real64), allocatable :: width(:)          ! m
-        real(real64), allocatable :: distance(:)       ! m
-        real(real64), allocatable :: manning_n(:)      ! s/m**(1/3)
-        real(real64), allocatable :: sill_elevation(:) ! m in the geometry datum.
-    end type connection_geometry
-
-    type :: connection_state
-        real(real64), allocatable :: discharge(:) ! Accepted signed connection flow [m3/s].
-    end type connection_state
-
     type :: routing_options
         real(real32) :: reference_discharge_coefficient = 0.333
         real(real32) :: reference_discharge_exponent = 0.7
         integer(int32) :: muskingum_substep_count = 24
         integer(int32) :: boundaries_enabled = 0
         integer(int32) :: wind_stress_enabled = 0
-        integer(int32) :: lateral_connections_enabled = 0
         integer(int32) :: routing_mode = 0
         integer(int32) :: thread_count = 0
         real(real64) :: courant_alpha = 0
@@ -106,12 +83,10 @@ module river_types
 
     type :: river_parameters
         type(wind_data) :: wind
-        type(connection_geometry) :: connections
         integer(int32) :: inertial_catchment_count = 0
         integer(int32), allocatable :: routing_method(:)
         integer(int32), allocatable :: muskingum_reach_count(:)
-        ! Keep the same substep duration in coefficient and integrated-volume calculations.
-        real(real64), allocatable :: muskingum_timestep(:)
+        real(real32), allocatable :: muskingum_timestep(:)
         real(real32), allocatable :: wave_celerity(:)
         real(real32), allocatable :: reference_q(:)
         integer(int32), allocatable :: upstream_topology(:, :)
@@ -140,7 +115,6 @@ module river_types
     end type land_river_exchange
 
     type :: river_state
-        type(connection_state) :: connections
         real(real64), allocatable :: incoming_q_previous(:)
         real(real64), allocatable :: outgoing_q_previous(:)
         real(real64), allocatable :: incoming_q_current(:)
@@ -171,6 +145,7 @@ module river_types
         real(real64), allocatable :: current_flooded_area(:)
         real(real64), allocatable :: water_depth(:)
         real(real64), allocatable :: water_surface_elevation(:)
+        real(real64), allocatable :: face_q(:)
         real(real64), allocatable :: neighbor_q(:)
         integer(int32), allocatable :: stage_table_index(:)
         real(real32), allocatable :: previous_outer_discharge(:)
@@ -275,6 +250,8 @@ contains
         allocate (data%current_flooded_area(catchment_count))
         allocate (data%water_depth(catchment_count))
         allocate (data%water_surface_elevation(catchment_count))
+        allocate (data%face_q(catchment_count))
+        data%face_q = 0
         allocate (data%neighbor_q(catchment_count))
         allocate (data%stage_table_index(catchment_count))
         allocate (data%previous_outer_discharge(catchment_count))

@@ -19,14 +19,13 @@ src/
     channel_routing.f90, boundary_conditions.f90, series.f90
     muskingum_cunge/routing.f90
     inertial/routing.f90, inertial/wind_stress.f90
-    inertial/lateral_connections.f90, inertial/flow_acceptance.f90
   hydrology/soil/
     single_layer.f90, water_balance.f90
   hydrology/surface_energy/
     evapotranspiration.f90, penman_monteith.f90, radiation.f90, surface_radiation_balance.f90
   io/
     configuration_io.f90, file_units.f90, hotstart_io.f90, log_io.f90, meteorological_io.f90, output_io.f90
-    static_input_io.f90, boundary_io.f90, boundary_output_io.f90, wind_io.f90, connection_io.f90, series_io.f90
+    static_input_io.f90, boundary_io.f90, boundary_output_io.f90, wind_io.f90, series_io.f90
   simulation/
     initialization.f90, main.f90, runner.f90
   simulation/steps/
@@ -49,7 +48,6 @@ flowchart TD
     R -. "Flooded area available to the next land step" .-> H
     P["Prescribed discharge and external stage"] --> R
     W["Directional wind momentum"] --> R
-    X["Additional open and overbank connections"] <--> R
 ```
 
 Solid arrows carry values within an outer timestep. The dashed arrow carries
@@ -76,7 +74,7 @@ flowchart TD
     S --> L[advance_land]
     S --> H[advance_river_system]
     L --> LP["Surface energy, canopy, soil and catchment"]
-    H --> HP["River routing, boundaries, wind and connections"]
+    H --> HP["River routing, boundaries and wind"]
 ```
 
 The runner schedules the whole run. Each call to `advance_one_step` evaluates land,

@@ -117,15 +117,14 @@ For an inertial catchment, water volume is advanced from the previous volume by
 the internal timestep. The balance includes upstream discharge, local
 catchment lateral inflow, outgoing channel discharge, precipitation,
 floodplain infiltration, and open-water evaporation. It also contains a term
-for net accepted exchange through optional explicit lateral connections. The
-explicit implementation replaces the dormant pseudo-two-dimensional path. The continuity update is
-repeated until the model timestep is consumed.
+for the retained legacy neighbor-flow contribution. Additional lateral
+connection solvers remain outside this branch.
 
 Stage, depth, and flooded area are updated after the volume step. Optional
 [prescribed boundaries](river-boundaries.md), [wind stress](wind-stress.md),
-and [lateral connections](lateral-connections.md) enter the inertial phases
-before continuity. Shared donor acceptance reconciles competing withdrawals
-on every inertial substep; prescribed releases apply no storage cap.
+enter the inertial phases
+before continuity. Prescribed discharge remains exact. Continuity retains
+zero clipping and the legacy bankfull cap at discharge-controlled catchments.
 
 ## Stage-area extrapolation
 

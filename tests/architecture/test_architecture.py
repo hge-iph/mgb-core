@@ -42,8 +42,8 @@ class ArchitectureCheckerTests(unittest.TestCase):
             ("river_muskingum_cunge", "river_wind_stress"),
             ("river_local_inertial", "river_muskingum_cunge"),
             ("river_series", "river_local_inertial"),
-            ("river_prescribed_boundary", "river_flow_acceptance"),
-            ("river_channel_routing", "river_lateral_connections"),
+            ("river_prescribed_boundary", "river_wind_stress"),
+            ("river_channel_routing", "river_wind_stress"),
         ):
             with self.subTest(consumer=consumer, dependency=dependency):
                 self.write(f"hydrology/{dependency}.f90", self.behavior_module(dependency))

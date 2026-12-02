@@ -33,15 +33,9 @@ module diagnostics_types
     end type land_diagnostics
 
     type :: river_diagnostics
-        real(real64) :: routing_transferred_volume = 0     ! Cumulative MC face transfers [m3].
-        real(real64) :: routing_roundoff_volume = 0       ! Signed component reconciliation [m3].
-        real(real64) :: routing_absolute_roundoff_volume = 0
-        real(real64) :: maximum_routing_roundoff_volume = 0
         ! Accepted transfer magnitudes [m3], reset before either method advances an outer interval.
         real(real64), allocatable :: channel_forward_volume(:)
         real(real64), allocatable :: channel_reverse_volume(:)
-        real(real64), allocatable :: lateral_forward_volume(:)
-        real(real64), allocatable :: lateral_reverse_volume(:)
         real(real64), allocatable :: requested_volume(:) ! Signed boundary m3 per outer interval.
         real(real64), allocatable :: accepted_volume(:)
         real(real64), allocatable :: unmet_volume(:)     ! Absolute curtailed boundary m3.
@@ -64,12 +58,10 @@ contains
     subroutine reset_river_interval_diagnostics( &
         & data, &
         & catchment_count, &
-        & boundary_count, &
-        & connection_count)
+        & boundary_count)
         type(river_diagnostics), intent(inout) :: data
         integer, intent(in) :: catchment_count
         integer, intent(in) :: boundary_count
-        integer, intent(in) :: connection_count
 
         call reset_volume( &
             & data%channel_forward_volume, &
@@ -77,12 +69,6 @@ contains
         call reset_volume( &
             & data%channel_reverse_volume, &
             & catchment_count)
-        call reset_volume( &
-            & data%lateral_forward_volume, &
-            & connection_count)
-        call reset_volume( &
-            & data%lateral_reverse_volume, &
-            & connection_count)
         call reset_volume( &
             & data%requested_volume, &
             & boundary_count)

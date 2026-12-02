@@ -1,10 +1,6 @@
 module hotstart_io
 
-    use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64, iostat_eor, file_storage_size
-    use series_io, only: count_tokens
-    use connection_io, only: &
-        & read_connection_state, &
-        & write_connection_state
+    use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64, file_storage_size
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use geometry_types, only: &
         & catchment_geometry, &
@@ -110,9 +106,6 @@ contains
         character(len=10) :: hotstart_filename
         logical :: file_exists
 
-        real(real64) :: reserved_face_q(basin%catchment_count)
-
-        reserved_face_q = 0
         associate ( &
             & n_catch => basin%catchment_count, &    ! catchment count [1]
             & n_hru => basin%hru_count, &            ! hru count [1]
@@ -305,7 +298,7 @@ contains
 
             do i_catch = 1, n_catch
                 state_index = state_index + 1
-                reserved_face_q(i_catch) = inertial_state_vector(state_index)
+                hydraulics%face_q(i_catch) = inertial_state_vector(state_index)
                 !Streamflow coming (or leaving) the catchment through connections
             end do
 
@@ -318,19 +311,6 @@ contains
             deallocate (inertial_state_vector)
             close (io_unit_inertial_hotstart)
         end associate
-        call read_mc_state( &
-            & io%hotstart_input_directory, &
-            & hotstart_filename, &
-            & basin, &
-            & channels, &
-            & river_coefficients, &
-            & exchange, &
-            & hydraulics)
-        call read_connection_state( &
-            & io%hotstart_input_directory, &
-            & hotstart_filename, &
-            & river_coefficients%connections, &
-            & hydraulics%connections)
     end subroutine read_hotstart
 
     subroutine write_hotstart( &
@@ -392,9 +372,6 @@ contains
         real(real64), allocatable :: inertial_state_vector(:)
         character(len=10) :: hotstart_filename
 
-        real(real64) :: reserved_face_q(basin%catchment_count)
-
-        reserved_face_q = 0
         associate ( &
             & n_catch => basin%catchment_count, &    ! catchment count [1]
             & n_hru => basin%hru_count, &            ! hru count [1]
@@ -599,7 +576,7 @@ contains
 
             do i_catch = 1, n_catch
                 state_index = state_index + 1
-                inertial_state_vector(state_index) = reserved_face_q(i_catch)
+                inertial_state_vector(state_index) = hydraulics%face_q(i_catch)
                 !Streamflow coming (or leaving) the catchment through connections
             end do
 
@@ -616,178 +593,7 @@ contains
             deallocate (inertial_state_vector)
             close (io_unit_inertial_hotstart)
         end associate
-        call write_mc_state( &
-            & io%hotstart_input_directory, &
-            & hotstart_filename, &
-            & basin, &
-            & channels, &
-            & river_coefficients, &
-            & exchange, &
-            & hydraulics)
-        call write_connection_state( &
-            & io%hotstart_input_directory, &
-            & hotstart_filename, &
-            & river_coefficients%connections, &
-            & hydraulics%connections)
     end subroutine write_hotstart
-
-    function mc_configuration( &
-        & channels, &
-        & coefficients, &
-        & catchment) result(values)
-        type(river_geometry), intent(in) :: channels
-        type(river_parameters), intent(in) :: coefficients
-        integer, intent(in) :: catchment
-        real(real64) :: values(7)
-        values = [real(real64) :: coefficients%muskingum_timestep(catchment), coefficients%wave_celerity(catchment), &
-            & coefficients%reference_q(catchment), channels%river_length(catchment), channels%river_width(catchment), &
-            & channels%river_slope(catchment), channels%n_manning(catchment)]
-    end function mc_configuration
-
-    subroutine write_mc_state( &
-        & directory, &
-        & date_text, &
-        & basin, &
-        & channels, &
-        & coefficients, &
-        & exchange, &
-        & hydraulics)
-        character(*), intent(in) :: directory
-        character(*), intent(in) :: date_text
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(river_parameters), intent(in) :: coefficients
-        type(land_river_exchange), intent(in) :: exchange
-        type(river_state), intent(in) :: hydraulics
-        integer :: unit
-        integer :: catchment
-        integer :: reaches
-        if (.not. any(coefficients%routing_method == 0)) return
-        open(newunit=unit,file=trim(directory)//'muskingum_state_'//date_text//'.txt',status='replace',action='write')
-        write(unit,'(a)') 'MGB_MC_STATE_V1'
-        write(unit,'(i0)') basin%catchment_count
-        do catchment = 1,basin%catchment_count
-            reaches = coefficients%muskingum_reach_count(catchment)
-            write(unit,'(4(i0,1x))') catchment,basin%downstream_catchment(catchment),reaches, &
-                & coefficients%routing_method(catchment)
-            write(unit,'(*(es26.17e3,1x))') mc_configuration(channels,coefficients,catchment)
-            write(unit,'(*(es26.17e3,1x))') hydraulics%groundwater_routing_volume(catchment), &
-                & hydraulics%subsurface_routing_volume(catchment),hydraulics%surface_routing_volume(catchment), &
-                & hydraulics%incoming_q_current(catchment),hydraulics%outgoing_q_current(catchment), &
-                & exchange%catchment_q_current(catchment)
-            write(unit,'(*(es26.17e3,1x))') hydraulics%initial_river_q(catchment,1:reaches+1)
-        end do
-        close(unit)
-    end subroutine write_mc_state
-
-    subroutine read_mc_record( &
-        & unit, &
-        & expected, &
-        & line)
-        integer, intent(in) :: unit
-        integer, intent(in) :: expected
-        character(*), intent(out) :: line
-        integer :: status
-        read(unit,'(a)',advance='no',iostat=status) line
-        if (status == 0) error stop 'Overlong Muskingum-Cunge restart numeric record'
-        if (status /= iostat_eor) error stop 'Missing Muskingum-Cunge restart numeric record'
-        if (count_tokens(line) /= expected .or. scan(line,',/*'//achar(39)//achar(34)) /= 0) &
-            & error stop 'Malformed Muskingum-Cunge restart numeric record'
-    end subroutine read_mc_record
-
-    subroutine read_mc_state( &
-        & directory, &
-        & date_text, &
-        & basin, &
-        & channels, &
-        & coefficients, &
-        & exchange, &
-        & hydraulics)
-        character(*), intent(in) :: directory
-        character(*), intent(in) :: date_text
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(river_parameters), intent(in) :: coefficients
-        type(land_river_exchange), intent(inout) :: exchange
-        type(river_state), intent(inout) :: hydraulics
-        integer :: unit
-        integer :: status
-        integer :: catchment
-        integer :: count
-        integer :: saved_catchment
-        integer :: downstream
-        integer :: reaches
-        integer :: method
-        character(128) :: header
-        character(16384) :: line
-        real(real64) :: configuration(7)
-        real(real64) :: values(6)
-        if (.not. any(coefficients%routing_method == 0)) return
-        open(newunit=unit,file=trim(directory)//'muskingum_state_'//date_text//'.txt', status='old',action='read',iostat=status)
-        if (status /= 0) error stop 'Missing required Muskingum-Cunge restart companion'
-        read(unit,'(a)',iostat=status) header
-        if (status /= 0 .or. trim(header) /= 'MGB_MC_STATE_V1') error stop 'Invalid Muskingum-Cunge restart header'
-        call read_mc_record( &
-            & unit, &
-            & 1, &
-            & line)
-        read(line,*,iostat=status) count
-        if (status /= 0 .or. count /= basin%catchment_count) error stop 'Muskingum-Cunge restart catchment count mismatch'
-        do catchment = 1,count
-            call read_mc_record( &
-                & unit, &
-                & 4, &
-                & line)
-            read(line,*,iostat=status) saved_catchment,downstream,reaches,method
-            if (status /= 0) error stop 'Malformed Muskingum-Cunge restart topology'
-            if (saved_catchment /= catchment .or. downstream /= basin%downstream_catchment(catchment) .or. &
-                & reaches /= coefficients%muskingum_reach_count(catchment) .or. &
-                & method /= coefficients%routing_method(catchment)) error stop 'Muskingum-Cunge restart topology mismatch'
-            call read_mc_record( &
-                & unit, &
-                & 7, &
-                & line)
-            read(line,*,iostat=status) configuration
-            if (status /= 0) error stop 'Malformed Muskingum-Cunge restart configuration'
-            if (.not. all(ieee_is_finite(configuration))) error stop 'Nonfinite Muskingum-Cunge restart configuration'
-            if (any(configuration /= mc_configuration(channels,coefficients,catchment))) &
-                & error stop 'Muskingum-Cunge restart routing configuration mismatch'
-            call read_mc_record( &
-                & unit, &
-                & 6, &
-                & line)
-            read(line,*,iostat=status) values
-            if (status /= 0) error stop 'Malformed Muskingum-Cunge restart water state'
-            if (.not. all(ieee_is_finite(values))) error stop 'Nonfinite Muskingum-Cunge restart water state'
-            if (any(values < 0)) error stop 'Invalid Muskingum-Cunge restart water state'
-            call read_mc_record( &
-                & unit, &
-                & reaches+1, &
-                & line)
-            read(line,*,iostat=status) hydraulics%initial_river_q(catchment,1:reaches+1)
-            if (status /= 0) error stop 'Malformed Muskingum-Cunge restart reach state'
-            if (.not. all(ieee_is_finite(hydraulics%initial_river_q(catchment,1:reaches+1)))) &
-                & error stop 'Nonfinite Muskingum-Cunge restart reach state'
-            if (any(hydraulics%initial_river_q(catchment,1:reaches+1) < 0)) &
-                & error stop 'Invalid Muskingum-Cunge restart reach state'
-            hydraulics%groundwater_routing_volume(catchment) = values(1)
-            hydraulics%subsurface_routing_volume(catchment) = values(2)
-            hydraulics%surface_routing_volume(catchment) = values(3)
-            hydraulics%incoming_q_current(catchment) = values(4)
-            hydraulics%outgoing_q_current(catchment) = values(5)
-            hydraulics%incoming_q_previous(catchment) = values(4)
-            hydraulics%outgoing_q_previous(catchment) = values(5)
-            hydraulics%inertial_q(catchment) = values(5)
-            exchange%catchment_q_current(catchment) = values(6)
-            exchange%catchment_q_previous(catchment) = values(6)
-        end do
-        do
-            read(unit,'(a)',iostat=status) header
-            if (status /= 0) exit
-            if (len_trim(header) > 0) error stop 'Unexpected Muskingum-Cunge restart trailing record'
-        end do
-        close(unit)
-    end subroutine read_mc_state
 
     function format_date_string( &
         & year, &

@@ -130,7 +130,6 @@ contains
                 & boundaries%prescribed)
             call initialize_muskingum_cunge_routing( &
                 & basin, &
-                & channels, &
                 & river_coefficients, &
                 & boundaries, &
                 & exchange, &
@@ -298,6 +297,7 @@ contains
         & river_coefficients, &
         & exchange, &
         & hydraulics, &
+        & conditions, &
         & diagnostics, &
         & dt_route, &
         & dt_elapsed, &
@@ -311,7 +311,8 @@ contains
             & routing_options, &
             & river_parameters, &
             & land_river_exchange, &
-            & river_state
+            & river_state, &
+            & river_boundary_conditions
         use diagnostics_types, only: &
             & water_diagnostics
 
@@ -322,6 +323,7 @@ contains
         type(river_parameters), intent(in) :: river_coefficients
         type(land_river_exchange), intent(in) :: exchange
         type(river_state), intent(inout) :: hydraulics
+        type(river_boundary_conditions), intent(in) :: conditions
         type(water_diagnostics), intent(inout) :: diagnostics
         real(real64), intent(in) :: dt_route
         real(real64), intent(in) :: dt_elapsed
@@ -335,6 +337,7 @@ contains
             & river_coefficients, &
             & exchange, &
             & hydraulics, &
+            & conditions, &
             & diagnostics, &
             & dt_route, &
             & dt_elapsed, &

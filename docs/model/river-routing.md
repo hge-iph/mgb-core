@@ -41,8 +41,7 @@ Three switches, disabled by default, extend the existing local-inertial phases:
   external downstream stage, including prescribed releases.
 - [Wind stress](wind-stress.md): direction projected onto downstream river
   bearing, using the existing core wind speed.
-- [Lateral connections](lateral-connections.md): open or overbank exchange
-  through explicitly configured paths, with persistent accepted flow history.
+
 
 Channel and connection withdrawals share donor-water availability. Requested,
 accepted and unmet boundary volumes are recorded per outer step. The
