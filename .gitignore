@@ -10,7 +10,7 @@ src/x64/
 /site/
 /Testing/
 /CMakeFiles/
-/scratch/
+/runs/
 
 # CMake files
 /CMakeCache.txt

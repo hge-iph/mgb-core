@@ -39,10 +39,12 @@ specific to the workflow run and attempt. Archive and per-file hashes are
 verified before the build and model execution.
 
 The workflow configures `build/gfortran`, builds the executable, and runs the
-complete eight-test CTest suite: four scientific contract executables,
-architecture, regression-harness unit tests, and both Magdalena routing
-regressions. The [scientific process contracts](testing.md#scientific-process-contracts)
-cover land processes, reservoirs, river coupling, and output independence.
+complete eight-test CTest suite: three inherited process/coordinator contract
+executables, model-settings checks, architecture, regression-harness unit tests,
+and both Magdalena routing regressions. The
+[registered validation coverage](testing.md#registered-validation-coverage)
+focuses on architecture enforcement and regression checks while retaining
+upstream process, river-coupling and output-independence coverage.
 The model runs use the verified downloaded
 archive. Public fixture downloads permit fork pull requests to use the same
 path without repository secrets. Failed runs upload the CTest logs and

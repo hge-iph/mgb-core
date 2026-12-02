@@ -4,6 +4,11 @@ Status: implemented locally for PR #28. Public output flags/products, immutable
 RS release promotion, fixture pin changes and a regional CI job remain deferred.
 The existing Magdalena fixture and tolerances remain unchanged.
 
+Current validation scope: architecture enforcement and regression checks, with
+only the upstream CTest registrations retained. The RS driver remains a manual,
+explicit build target. Earlier standalone feature-contract suites have been
+removed; references to their results below describe historical evidence.
+
 ## Accepted transfer diagnostics
 
 `river_diagnostics` owns real64 `channel_forward_volume`,
@@ -22,15 +27,16 @@ independent of output flags and packing; no interval accumulator enters restart
 state. Public binary products and output-namelist additions are optional future
 work. The local driver writes the internal diagnostics directly.
 
-Focused contracts independently close per-catchment MC confluence budgets and
-inertial competing-donor budgets. They cover zero flow, shortage, signed reversal,
-external-stage inflow, interval reset, inactive channels and repeated packing.
+Earlier focused contracts independently closed per-catchment MC confluence budgets
+and inertial competing-donor budgets. They covered zero flow, shortage, signed
+reversal, external-stage inflow, interval reset, inactive channels and repeated
+packing. Those branch-specific suites are outside the current registered scope.
 
 ## Local data and production path
 
 `tests/regression/prepare_rs_routing.py` converts an explicitly supplied local
 `Input`/`Output` source directory into a fresh destination. It never overwrites a
-source or existing bundle. All generated data/results live under ignored scratch
+source or existing bundle. All generated data/results live under ignored runs
 or build directories. Each bundle contains a checksummed exact file inventory,
 source input/output hashes, conversion/driver/runner hashes, case identity and
 controlled-forcing assumptions. There is no download URL or published oracle.
@@ -84,10 +90,10 @@ vertical land/floodplain coupling correctness.
 
 Coverage checks require observable feature responses, both external outlet flow
 directions, active and closed overbank paths, and nonzero connection momentum at
-every lateral checkpoint. A window that misses required coverage fails. Focused
-`river_extensions_contracts`/`muskingum_boundary_contracts` supply controlled zero,
-signed and shortage-Q events; `wind_contracts` supplies zero, reversed and
-quarter-turn wind checks. Recorded regional Q/wind samples remain intact.
+every lateral checkpoint. A window that misses required coverage fails. Earlier
+focused contracts supplied controlled zero, signed and shortage-Q events and
+zero, reversed and quarter-turn wind evidence. Those tests have been removed;
+the regional runner retains its recorded Q/wind samples and coverage checks.
 
 ## Restart and independent budgets
 
@@ -134,14 +140,14 @@ no regional cross-compiler trajectory tolerance has been selected.
 From the repository root, with the legacy data available locally:
 
 ```bash
-cmake --build build/gfortran -j4
+cmake --build build/gfortran --target rs_routing_driver -j4
 python3 tests/regression/prepare_rs_routing.py \
   --source /workspace/mgb_rs_legacy/mgb-hora \
-  --destination scratch/rs-routing-local-6h --hours 6
+  --destination runs/rs-routing-local-6h --hours 6
 python3 tests/regression/run_rs_routing.py \
-  --bundle scratch/rs-routing-local-6h --runs scratch/rs-routing-local-6h-gnu \
+  --bundle runs/rs-routing-local-6h --runs runs/rs-routing-local-6h-gnu \
   --exe build/gfortran/rs_routing_driver --compiler /usr/bin/gfortran \
-  --write-expected scratch/rs-routing-local-6h-expected-gnu
+  --write-expected runs/rs-routing-local-6h-expected-gnu
 ```
 
 A repeated run uses a fresh `--runs` path and `--expected` with the existing local
@@ -150,8 +156,8 @@ results receive independent exact restart checks and a descriptive compiler
 comparison; cross-compiler expectations require review. Each run writes
 `report.json`, an offline interactive `report.html`, real64 state/flux/forcing/boundary
 records, channel/lateral/boundary maps, budgets and actual checkpoints. Expected outputs
-bind the bundle hash, dimensions, layout and inventory. Local fixture integrity
-unit tests cover modified/missing/extra files, traversal and file/directory links.
+bind the bundle hash, dimensions, layout and inventory. The runner verifies the
+bundle inventory before execution.
 
 For 48 hours, repeat conversion/run with fresh destinations and `--hours 48`.
 Time shortening preserves the full network. A spatial subset would require explicit
@@ -166,6 +172,7 @@ The separate full coupled RS pilot retains its failure at catchment 738 and the
 for those issues, legacy rating laws, forecasts or operating rules enter this work.
 
 RS release promotion, pinned fixture metadata and regional CI remain deferred to
-reviewed coverage/runtime/storage evidence. Existing Magdalena v1 outputs and
-tolerances remain unchanged. The known old MC comparison remains visibly failing;
-new MC expected discharge requires scientific review.
+reviewed coverage/runtime/storage evidence. The active Magdalena v2 fixture pin
+and tolerances remain unchanged. The MC discharge comparison remains visibly
+failing; the [proposed v3 release](../pr/fixture-release-assessment.md#magdalena-v3)
+requires scientific review and preparation from the published v2 inputs.

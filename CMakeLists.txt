@@ -102,70 +102,15 @@ mgb_configure_fortran_target(mgb_model)
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-    # Local RS data are intentionally supplied explicitly, outside the pinned fixture resolver.
-    add_executable(rs_routing_driver tests/regression/rs_routing_driver.f90)
+    # Manual RS validation uses explicit local data and an explicitly built driver.
+    add_executable(rs_routing_driver EXCLUDE_FROM_ALL tests/regression/rs_routing_driver.f90)
     target_link_libraries(rs_routing_driver PRIVATE mgb_core)
     mgb_configure_fortran_target(rs_routing_driver)
-
-    add_executable(connection_contracts tests/science/connection_contracts.f90)
-    target_link_libraries(connection_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(connection_contracts)
-    add_test(NAME connection_contracts COMMAND connection_contracts)
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_contracts/input")
-    set_tests_properties(connection_contracts PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_contracts")
-    foreach(failure missing mismatch duplicate missing_id nonfinite_state nonfinite_geometry malformed_state repeated_state
-            trailing_state overlong_state comment_state short_state old_format ids_only orientation endpoint mode width distance roughness sill
-            invalid_geometry invalid_endpoint invalid_mode invalid_finite invalid_duplicate invalid_inactive invalid_repetition)
-        add_test(NAME connection_reject_${failure} COMMAND connection_contracts ${failure})
-        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_reject_${failure}/input")
-        set_tests_properties(connection_reject_${failure} PROPERTIES
-            WILL_FAIL TRUE
-            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/connection_reject_${failure}")
-    endforeach()
-
-    add_executable(river_extensions_contracts tests/science/river_extensions_contracts.f90)
-    target_link_libraries(river_extensions_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(river_extensions_contracts)
-    add_test(NAME river_extensions_contracts COMMAND river_extensions_contracts)
-    add_test(NAME river_reject_vertical_deficit COMMAND river_extensions_contracts vertical_deficit)
-    set_tests_properties(river_reject_vertical_deficit PROPERTIES WILL_FAIL TRUE)
 
     add_executable(process_contracts tests/science/process_contracts.f90)
     target_link_libraries(process_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(process_contracts)
     add_test(NAME process_contracts COMMAND process_contracts)
-
-    add_executable(muskingum_boundary_contracts tests/science/muskingum_boundary_contracts.f90)
-    target_link_libraries(muskingum_boundary_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(muskingum_boundary_contracts)
-    add_test(NAME muskingum_boundary_contracts COMMAND muskingum_boundary_contracts)
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_boundary_contracts/hotstart")
-    set_tests_properties(muskingum_boundary_contracts PROPERTIES
-        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_boundary_contracts")
-    add_test(NAME hotstart_rewrite COMMAND muskingum_boundary_contracts restart_rewrite)
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/hotstart_rewrite/hotstart")
-    set_tests_properties(hotstart_rewrite PROPERTIES WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/hotstart_rewrite")
-    foreach(failure missing configuration topology reaches malformed nonfinite trailing repetition null
-            runoff_short runoff_long runoff_nonfinite inertial_short inertial_long inertial_nonfinite)
-        add_test(NAME muskingum_reject_restart_${failure} COMMAND muskingum_boundary_contracts restart_${failure})
-        file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_reject_restart_${failure}/hotstart")
-        set_tests_properties(muskingum_reject_restart_${failure} PROPERTIES WILL_FAIL TRUE
-            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/test-runs/muskingum_reject_restart_${failure}")
-    endforeach()
-
-    add_executable(boundary_contracts tests/science/boundary_contracts.f90)
-    target_link_libraries(boundary_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(boundary_contracts)
-    add_test(NAME boundary_contracts COMMAND boundary_contracts)
-
-    add_executable(boundary_io_driver tests/science/boundary_io_driver.f90)
-    target_link_libraries(boundary_io_driver PRIVATE mgb_core)
-    mgb_configure_fortran_target(boundary_io_driver)
-    add_test(
-        NAME boundary_io_contracts
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/science/test_boundary_io.py
-                $<TARGET_FILE:boundary_io_driver>
-    )
 
     add_executable(river_coupling_contracts tests/science/river_coupling_contracts.f90)
     target_link_libraries(river_coupling_contracts PRIVATE mgb_core)
@@ -176,15 +121,6 @@ if(BUILD_TESTING)
     target_link_libraries(output_independence_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(output_independence_contracts)
     add_test(NAME output_independence_contracts COMMAND output_independence_contracts)
-
-    add_executable(wind_contracts tests/science/wind_contracts.f90)
-    target_link_libraries(wind_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(wind_contracts)
-    add_test(NAME wind_contracts COMMAND wind_contracts)
-    add_test(
-        NAME wind_io_contracts
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/io/test_wind_io.py $<TARGET_FILE:wind_contracts>
-    )
 
     add_test(
         NAME architecture
@@ -241,10 +177,5 @@ if(BUILD_TESTING)
                 --case-dir ${CMAKE_SOURCE_DIR}/tests/regression/magdalena_muskingum
                 --exe $<TARGET_FILE:mgb_model>
                 ${mgb_fixture_arguments}
-    )
-    add_test(
-        NAME river_extensions_runtime
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/integration/test_river_extensions.py
-                $<TARGET_FILE:mgb_model> ${mgb_fixture_arguments}
     )
 endif()

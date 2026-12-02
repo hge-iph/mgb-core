@@ -1,5 +1,14 @@
 # River correction validation — 2026-11-30
 
+Historical report: the compiler results and standalone contract checks below
+describe the pre-rebase validation snapshot. Current test development focuses on
+architecture enforcement and regression checks. The branch-specific standalone
+suites have been removed; eight upstream CTests remain after removal of the
+retired reservoir test. The current pin is published Magdalena v2, and the
+[release assessment](../pr/fixture-release-assessment.md#magdalena-v3) proposes v3
+for the corrected MC reference. Historical v1 and local-candidate identifiers
+below retain their original meaning.
+
 Environment: Debian GNU/Linux 13 x64, CMake 3.31.6, GNU Fortran 14.2.0,
 Intel ifx 2026.2.0. Builds use the existing Release flags; GNU Debug additionally
 uses `-fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow`.
@@ -187,23 +196,23 @@ Throughfall, ET and infiltration are zero, so regional budgets cover routing,
 prescribed runoff and external exchange without claiming vertical-coupling fixes.
 
 Retained finished short reports are under
-`scratch/rs-routing-local-6h-validated-{gnu,debug,ifx}/report.{json,html}`. The
-48-hour report is `scratch/rs-routing-local-48h-gnu/report.json`. Commands and
+`runs/rs-routing-local-6h-validated-{gnu,debug,ifx}/report.{json,html}`. The
+48-hour report is `runs/rs-routing-local-48h-gnu/report.json`. Commands and
 scope are in [the local implementation plan](river-flux-rs-regression.md).
 `/tmp/rs_local_6h_validated_{gnu,debug,ifx}.log` records the finished short runs;
 `/tmp/rs_local_48h_gnu.log` records the long run. The driver/runner keep actual
 checkpoints, native real64 products and channel/lateral/boundary maps beside each
-report. `scratch/rs-routing-compiler-comparison.json` contains compiler drift.
+report. `runs/rs-routing-compiler-comparison.json` contains compiler drift.
 These pre-commit bundles record the base revision plus source snapshots/diff;
-the final `scratch/rs-routing-55ea40d-6h/` bundle records clean implementation
+the final `runs/rs-routing-55ea40d-6h/` bundle records clean implementation
 revision `55ea40d777451658caf95f37f65129a0516d731d`. Its GNU run passes all seven
 feature cases; the explicit replay matches their expected products exactly.
 Both runs pass nine restart checks and nine intended checkpoint rejections. Reports are under
-`scratch/rs-routing-55ea40d-6h-{gnu,replay}/report.{json,html}`.
+`runs/rs-routing-55ea40d-6h-{gnu,replay}/report.{json,html}`.
 
 The [fixture release assessment](../pr/fixture-release-assessment.md) recommends a
-six-hour full-network RS sample and a minimal Magdalena v2 candidate. Both remain
-local; published assets and tracked fixture pins are unchanged.
+six-hour full-network RS sample and a Magdalena v3 release prepared from published
+v2 inputs. RS remains local and v3 remains proposed; the active v2 pin is unchanged.
 
 ## Local sample storage and timing
 
@@ -222,7 +231,7 @@ No spatial subset, release upload, fixture pin change or regional CI job was mad
 One common static set is `9,655,605` bytes and one seed is `326,535` bytes;
 seven repeated common sets use `69,874,980` bytes in either bundle. Case overlays
 and checkpoint sizes are recorded individually in
-`scratch/rs-routing-sample-assessment.json`, alongside restart coverage and raw
+`runs/rs-routing-sample-assessment.json`, alongside restart coverage and raw
 artifact sizes. Common geometry can be stored once for future release packaging.
 
 Timings include static/seed/checkpoint I/O and shared-host/cache effects. The first

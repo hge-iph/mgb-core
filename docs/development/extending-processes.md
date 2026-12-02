@@ -148,20 +148,18 @@ evidence; extracting modules alone does not establish conservation.
 
 ```mermaid
 flowchart LR
-    UNIT["Method contracts<br/>bounds, accepted balance,<br/>dry/wet and limiting cases"] --> COUPLED["Coordinator contracts<br/>same-step values, history,<br/>substeps and boundary ordering"]
-    COUPLED --> BASIN["Both Magdalena routing cases<br/>paired same-compiler output comparison"]
+    ARCH["Architecture enforcement<br/>module ownership and dependencies"] --> BASIN["Both Magdalena routing cases<br/>paired same-compiler output comparison"]
     BASIN --> PERF["Representative runtime<br/>and allocation/threading checks"]
 ```
 
-`tests/science/process_contracts.f90` covers soil, interception and ET memory;
-`boundary_contracts.f90`, `wind_contracts.f90`, and
-`connection_contracts.f90` cover the new helpers. `river_coupling_contracts.f90`
-and `river_extensions_contracts.f90` exercise the actual coordinator across
-hydraulic substeps, joint donor limits and connection restart continuation.
-The executable integration test covers all new input adapters and restart
-lifecycle. Complete land/ET restart equivalence
-behavior remain separate requirements. The [testing guide](../development/testing.md)
-provides commands and the supported validation workflow.
+Architecture enforcement and regression checks are the current validation focus.
+`tests/science/process_contracts.f90`, `river_coupling_contracts.f90` and
+`output_independence_contracts.f90` retain the upstream process, coordinator and
+output-packing coverage. `model_settings` checks configuration behavior. The
+manual RS runner supplies local routing and restart evidence with prescribed land
+exchange. Complete land/ET restart equivalence remains a separate requirement.
+The [testing guide](../development/testing.md) describes the registered suite,
+manual runner and supported validation environments.
 
 ## Two additions at different scales
 

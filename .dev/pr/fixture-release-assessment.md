@@ -1,8 +1,12 @@
 # Regression fixture release assessment
 
-Assessment date: 2026-11-30. Both candidates remain local. The tracked
-`tests/regression/fixtures.json` still pins Magdalena v1; no release asset or RS CI
-job was created.
+Assessment date: 2026-11-30; proposal revised 2026-12-01 after the upstream rebase.
+RS remains local and Magdalena v3 is proposed. The tracked
+`tests/regression/fixtures.json` pins the published `regression-data-v2` release
+from source `771bc41989a360fbb91333e27b9881e0129b4d19`. That release supplies
+absolute model parameters and retains the earlier MC equations. The corrected
+MC reference belongs in a new `regression-data-v3` release. This proposal leaves
+the active pin unchanged; no v3 release asset or RS CI job has been created.
 
 ## RS sample
 
@@ -16,9 +20,10 @@ conditions and separate coverage evidence.
 Seven cases exercise natural routing, prescribed discharge, external stage, wind,
 open connections, controlled overbank connections and their combination. The
 regional checks require feature response, both outlet flow directions, active and
-closed lateral paths, and nonzero lateral momentum at checkpoints. Focused CTest
-contracts supply controlled zero, signed/shortage discharge and cardinal wind
-events. Source wind speed is controlled numeric forcing because its measurement
+closed lateral paths, and nonzero lateral momentum at checkpoints. Earlier focused
+contracts supplied controlled zero, signed/shortage discharge and cardinal wind
+evidence; those branch-specific tests have since been removed. Source wind speed
+is controlled numeric forcing because its measurement
 height is unverified. Controlled stage, overbank sills and prescribed runoff are
 identified in each bundle manifest.
 
@@ -73,42 +78,62 @@ the fixture contract is settled.
 
 Local RS reports and commands are documented in
 [the implementation plan](../plans/river-flux-rs-regression.md).
-The final bundle `scratch/rs-routing-55ea40d-6h/` records clean implementation
+The final bundle `runs/rs-routing-55ea40d-6h/` records clean implementation
 revision `55ea40d777451658caf95f37f65129a0516d731d`, exact source hashes and an
 integrity-checked inventory. Its GNU report and explicit expected-output replay
-use `scratch/rs-routing-55ea40d-6h-{gnu,replay}/report.{json,html}`.
+use `runs/rs-routing-55ea40d-6h-{gnu,replay}/report.{json,html}`.
 
-## Magdalena v2
+## Magdalena v3
 
-Recommend a v2 fixture for the corrected Muskingum–Cunge equations. Preserve the
-v1 release and its historical source revision. The local candidate keeps all 35
-archive paths; 34 files are byte-identical. Only
-`magdalena_muskingum/expected/discharge.bin` changes. Its corrected ifx reference
-has SHA-256
+Propose `regression-data-v3` with asset `magdalena-fixtures-v3.tar.gz` for the
+corrected Muskingum–Cunge equations. Releases v1 and v2 retain their published
+assets and historical source revisions. The new candidate starts from the pinned
+v2 archive, SHA-256
+`6bb3196ec6c68f3a42cdc038a4afccda5a8940d299f6cb0d51534145e0e3150a`,
+and preserves its absolute parameter inputs, 458 catchments, 1,314 daily records
+and existing comparison tolerances (`atol = 1.0`, `rtol = 0.1`). The current v2
+inventory contains 17 paths, including seven compared outputs.
+
+The intended numerical change is MC discharge, following review of constrained K,
+segment-integrated storage and loss-adjusted endpoint history. GNU 14.2 and ifx
+2026.2 Release runs of the rebased implementation complete both Magdalena cases.
+The inertial comparison passes; MC discharge exceeds the v2 tolerance at 146444
+values, with maximum absolute difference 56.685546875 m3/s. MC runoff and
+terrestrial TWS match the v2 references exactly. These results establish the
+current drift; final release generation verifies every retained reference and
+records any changes explicitly.
+
+The current corrected ifx discharge has SHA-256
 `12d8909fc205a7a202e27c5ee2da3b9d7b023362d3d2c4f702cf51cdcb61dcb3`.
-Muskingum runoff/TWS and every inertial reference remain unchanged. Tracked case
-configurations remove two disabled retired keys; physical parameters and comparison
-tolerances are unchanged.
+This is an output-file hash. The v3 archive size, archive hash and complete
+per-file inventory remain to be generated from the reviewed final source.
 
-The reproducibly packed local `magdalena-fixtures-v2.tar.gz` is 33,601,887 bytes,
-with SHA-256
-`5d1e2e55fe5d0e76c52060ec2e83d00387eb8e5df65bb077537d6df334cd8a97`.
-An extraction/read-back check verifies its complete inventory. Both basin cases
-pass against the candidate under GNU Release, trapped GNU Debug and Intel ifx:
-six successful comparisons. MC discharge is exact for ifx; GNU maximum absolute
-difference is `0.001953125 m3/s`, with no values outside the existing tolerances.
-The final integrated-flux implementation's MC discharge, runoff and TWS are also
-byte-identical to the preceding corrected outputs on each compiler.
+### Historical candidate evidence
 
-Candidate archive, local-only metadata, provenance, six comparison reports and the
-final-implementation output comparison are retained under
-`scratch/magdalena-v2-candidate/`. The candidate was constructed from the retained
-corrected ifx output and independently built source snapshot `f96d521`; the later
-implementation comparison verifies the unchanged MC results.
+The pre-rebase local candidate was stored under
+`runs/magdalena-v2-candidate/`, with an archive historically named
+`magdalena-fixtures-v2.tar.gz`. It used the older 35-path v1 layout and had
+SHA-256 `5d1e2e55fe5d0e76c52060ec2e83d00387eb8e5df65bb077537d6df334cd8a97`
+and size 33,601,887 bytes. Those identifiers describe that historical artifact;
+they are neither the published v2 archive nor the proposed v3 archive.
 
-Publication and the tracked pin change belong together after the final source
-revision and scientific reference review. Validate the new accessible asset with a
-cold resolver download and the supported CI matrix. Local GNU 14.2 and ifx 2026.2
-results supplement the documented GNU 13.3 baseline; Windows was unavailable.
-The unchanged v1 MC comparison remains the sole failure in the current 60-test
-suite, making the intentional reference change visible.
+The earlier candidate retained corrected ifx output and source snapshot `f96d521`.
+Its extraction check and six basin/compiler comparisons supplied local evidence:
+ifx MC discharge was exact and GNU maximum absolute difference was
+`0.001953125 m3/s`. That evidence predates the upstream rebase and the current
+test-registration scope.
+
+### Release preparation
+
+V3 preparation records the reviewed source revision, exact compiler environment,
+input provenance, complete inventory and new archive SHA-256. The local staging
+destination is `runs/magdalena-v3-candidate/`. Scientific review covers the
+changed MC hydrograph before reference acceptance. Publication and the tracked
+pin change occur together after extraction/read-back validation, both routing
+comparisons, a cold resolver download and the supported CI matrix. Local GNU
+14.2 and ifx 2026.2 results supplement the documented GNU 13.3 baseline; Windows
+was unavailable for the local checks.
+
+The registered suite retains eight upstream tests, with the retired reservoir
+test removed. The MC discharge comparison against published v2 remains its sole
+failure while the v3 proposal awaits review and preparation.

@@ -104,6 +104,12 @@ duplicate or unknown IDs, malformed or overlong records and nonfinite values abo
 
 ## Validation and outstanding scientific review
 
+Current test development focuses on architecture enforcement and regression
+checks. The registered suite retains eight upstream tests from
+`refactor/modularity`, with the retired reservoir test removed. Branch-specific
+feature and checkpoint-rejection suites have been removed. The local RS runner
+remains available through an explicitly built driver.
+
 The [integrated flux and local RS regression increment](river-flux-rs-regression.md)
 adds internal accepted directional volumes and a local RS-derived routing suite
 with production hotstart coverage. Public products and regional release/CI
@@ -119,7 +125,13 @@ p99 16.053603515625 m3/s and 146444 values outside unchanged tolerance. Runoff a
 terrestrial TWS remain exact. No fixture data or tolerance was refreshed. New MC
 reference outputs require explicit scientific review before merge.
 
-Issues #19 and #20 retain negative-outlet and dry-velocity contracts. Initial
+The active fixture is published Magdalena v2. The
+[release assessment](../pr/fixture-release-assessment.md#magdalena-v3) proposes
+Magdalena v3 for the corrected MC reference while preserving the v2 inputs and
+existing tolerances.
+
+Earlier contracts supplied negative-outlet and dry-velocity evidence for issues
+#19 and #20. Those standalone suites have been removed. Initial
 flooded-area behavior, land/floodplain vertical fluxes, ET restart omissions,
 channel-width averaging and stage-area-volume defects remain separate issues.
 Windows was unavailable during this validation.
