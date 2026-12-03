@@ -120,11 +120,9 @@ floodplain infiltration, and open-water evaporation. It also contains a term
 for the retained legacy neighbor-flow contribution. Additional lateral
 connection solvers remain outside this branch.
 
-Stage, depth, and flooded area are updated after the volume step. Optional
-[prescribed boundaries](river-boundaries.md), [wind stress](wind-stress.md),
-enter the inertial phases
-before continuity. Prescribed discharge remains exact. Continuity retains
-zero clipping and the legacy bankfull cap at discharge-controlled catchments.
+Continuity applies any [local observation correction](river-boundaries.md)
+before updating stage, depth and flooded area. Optional
+[wind stress](wind-stress.md) enters momentum on each inertial substep.
 
 ## Stage-area extrapolation
 

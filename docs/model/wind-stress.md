@@ -28,9 +28,8 @@ N=q^n-g\Delta t_r h_fS_y+\Delta t_rS_w.
 $$
 
 The solver applies its existing friction denominator and Froude limiter to
-this numerator. A prescribed discharge boundary sets the outgoing discharge
-at its catchment after the momentum calculation. Continuity retains its legacy zero-storage clipping and the bankfull cap at
-discharge-controlled catchments.
+this numerator. The resulting discharge enters continuity and the discharge
+assimilation residual at active observation sites.
 
 $C$ is entered as its actual dimensionless value: `2e-5` represents
 $2\times10^{-5}$. A zero coefficient contributes exactly zero momentum and

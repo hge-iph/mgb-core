@@ -17,9 +17,9 @@ module river_muskingum
         & model_timestep, &
         & muskingum_substep_count, &
         & routing_method, &
-        & series_instantaneous, &
         & series_constant
     use forcing, only: &
+        & boundary_index_by_catchment, &
         & boundary_catchment, &
         & boundary_condition, &
         & boundary_constant_value, &
@@ -35,7 +35,7 @@ module river_muskingum
         & reference_q, &
         & wave_celerity
     use state, only: &
-        & accepted_volume, &
+        & assimilation_flow, &
         & catchment_q_current, &
         & catchment_q_previous, &
         & flow_velocity, &
@@ -64,7 +64,6 @@ module river_muskingum
         & outgoing_subsurface_fraction_previous, &
         & outgoing_surface_fraction_current, &
         & outgoing_surface_fraction_previous, &
-        & requested_volume, &
         & subsurface_q, &
         & subsurface_routing_volume, &
         & surface_q, &
@@ -72,9 +71,8 @@ module river_muskingum
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use river_prescribed_boundary, only: &
-        & boundary_is_active, &
-        & boundary_value, &
-        & boundary_integral
+        & discharge_correction_volume, &
+        & boundary_is_active
     implicit none
     private
     public :: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, &
@@ -268,21 +266,21 @@ contains
         !To compute velocities
 
         !Counters
-        integer :: index
-        integer :: prescription(catchment_count)
+        integer :: site
         logical :: forced_inflow(catchment_count + 1)
         real(real64) :: left_adjust(catchment_count + 1, muskingum_substep_count)
         real(real64) :: forced_left(muskingum_substep_count)
         real(real64) :: outer_start
         real(real64) :: segment_duration
-        real(real64) :: segment_start
-        real(real64) :: segment_mean
-        real(real64) :: prescribed_volume
+        real(real64) :: left
+        real(real64) :: right
+        real(real64) :: correction
+        real(real64) :: available_q
+        real(real64) :: local_input_volume
+        real(real64) :: routed_volume
         integer(int32) :: n_route_steps               ! model-step routing-substep count [1]
         integer(int32) :: i_step                      ! routing-substep index [1]
 
-        if (muskingum_timestep(catchment_count) < 0.00001) stop &
-            & 'Something wrong in time-step on rede.f90'
         n_route_steps = muskingum_substep_count
 
         !Initial conditions: initialize_model_state.f90
@@ -303,17 +301,10 @@ contains
         end do
         incoming_q_boundary = 0.0
         outgoing_q_boundary = 0.0
-        prescription = 0
         forced_inflow = .false.
         left_adjust = 0
         outer_start = real(i_model_step - 1, real64)*real(model_timestep, real64)
         segment_duration = real(model_timestep, real64)/n_route_steps
-        if (boundaries_enabled == 1) then
-            do index = 1, size(boundary_id)
-                if (boundary_is_active(index, outer_start)) prescription(boundary_catchment(index)) = index
-            end do
-        end if
-
         do i_catch = 1, catchment_count
 
             i_sub = catchment_subbasin(i_catch)
@@ -336,10 +327,22 @@ contains
             ! Flag used to HD model:
             if (routing_method(i_catch) == 1) cycle
 
+            site = 0
+            if (boundaries_enabled == 1) site = boundary_index_by_catchment(i_catch)
+
+            if (site > 0) then
+                if (.not. boundary_is_active(site, outer_start)) then
+                    ! A headwater needs a one-sided inlet at the first gap after a correction.
+                    if (muskingum_reach_count(i_catch) > 0 .or. assimilation_flow(i_catch) == 0) site = 0
+                    assimilation_flow(i_catch) = 0
+                end if
+            end if
+
             !Catchment with river
             if (muskingum_reach_count(i_catch) .gt. 0) then
 
                 dt_route = muskingum_timestep(i_catch)
+                if (dt_route <= 0) error stop 'Nonpositive Muskingum-Cunge routing timestep'
                 dx = river_length(i_catch)*1000./muskingum_reach_count(i_catch)
                 k_musk = dx/wave_celerity(i_catch)
                 q_ref = reference_q(i_catch)
@@ -399,38 +402,37 @@ contains
                 incoming_subsurface_fraction_current(i_catch) = f_subsurface
                 incoming_surface_fraction_current(i_catch) = f_surface
 
-                !Update volume proportions
-                v_groundwater = groundwater_routing_volume(i_catch) + f_groundwater*q*model_timestep
-                v_subsurface = subsurface_routing_volume(i_catch) + f_subsurface*q*model_timestep
-                v_surface = surface_routing_volume(i_catch) + f_surface*q*model_timestep
-
                 q_prev = outgoing_q_previous(i_catch)
                 n_reach = muskingum_reach_count(i_catch)
                 n_step = muskingum_substep_count
 
-                if (forced_inflow(i_catch)) then
-                    call route_muskingum_cunge( &
-                        & i_catch, &
-                        & q_prev, &
-                        & q, &
-                        & n_reach, &
-                        & n_step, &
-                        & c_up_prev, &
-                        & c_up_curr, &
-                        & c_down_prev, &
-                        & left_adjust(i_catch, :))
+                call route_muskingum_cunge( &
+                    & i_catch, &
+                    & q_prev, &
+                    & q, &
+                    & n_reach, &
+                    & n_step, &
+                    & c_up_prev, &
+                    & c_up_curr, &
+                    & c_down_prev, &
+                    & forced_inflow(i_catch), &
+                    & left_adjust(i_catch, :), &
+                    & site, &
+                    & outer_start, &
+                    & local_input_volume)
+                routed_volume = q*model_timestep
+                if (site == 0) then
+                    v_groundwater = groundwater_routing_volume(i_catch) + f_groundwater*incoming_q_current(i_catch)*model_timestep
+                    v_subsurface = subsurface_routing_volume(i_catch) + f_subsurface*incoming_q_current(i_catch)*model_timestep
+                    v_surface = surface_routing_volume(i_catch) + f_surface*incoming_q_current(i_catch)*model_timestep
                 else
-                    call route_muskingum_cunge( &
-                        & i_catch, &
-                        & q_prev, &
-                        & q, &
-                        & n_reach, &
-                        & n_step, &
-                        & c_up_prev, &
-                        & c_up_curr, &
-                        & c_down_prev)
+                    ! Use the same integrated input and output hydrographs as the corrected recurrence.
+                    v_groundwater = groundwater_routing_volume(i_catch) + f_groundwater*local_input_volume
+                    v_subsurface = subsurface_routing_volume(i_catch) + f_subsurface*local_input_volume
+                    v_surface = surface_routing_volume(i_catch) + f_surface*local_input_volume
+                    routed_volume = 0.5_real64*segment_duration*sum(outgoing_q_boundary(i_catch, :n_step) &
+                        & + outgoing_q_boundary(i_catch, 2:n_step + 1))
                 end if
-                call prescribe_outgoing_discharge
                 outgoing_q_current(i_catch) = q
 
                 !Update volume proportions
@@ -447,9 +449,9 @@ contains
                 outgoing_groundwater_fraction_current(i_catch) = f_groundwater
                 outgoing_subsurface_fraction_current(i_catch) = f_subsurface
                 outgoing_surface_fraction_current(i_catch) = f_surface
-                groundwater_routing_volume(i_catch) = max(0.0, v_groundwater - f_groundwater*q*model_timestep)
-                subsurface_routing_volume(i_catch) = max(0.0, v_subsurface - f_subsurface*q*model_timestep)
-                surface_routing_volume(i_catch) = max(0.0, v_surface - f_surface*q*model_timestep)
+                groundwater_routing_volume(i_catch) = max(0.0, v_groundwater - f_groundwater*routed_volume)
+                subsurface_routing_volume(i_catch) = max(0.0, v_subsurface - f_subsurface*routed_volume)
+                surface_routing_volume(i_catch) = max(0.0, v_surface - f_surface*routed_volume)
 
                 ! Flows routing in each catchment are used as upstream boundary in downstream
                 ! catchment
@@ -468,13 +470,8 @@ contains
                     q_down = q_down + q
                     incoming_q_current(i_down) = q_down
 
-                    ! Tributaries retain additive contributions at a prescribed outlet.
+                    ! Add the routed hydrograph to the receiving catchment.
                     incoming_q_boundary(i_down, :) = incoming_q_boundary(i_down, :) + outgoing_q_boundary(i_catch, :)
-                    if (prescription(i_catch) > 0) then
-                        forced_inflow(i_down) = .true.
-                        left_adjust(i_down, :) = left_adjust(i_down, :) + forced_left
-                    end if
-
                     !Update proportions
                     if (q_down > 0) then
                         f_groundwater = (q_groundwater + outgoing_groundwater_fraction_current(i_catch)*q)/q_down
@@ -497,7 +494,22 @@ contains
                 x_musk = 0.0
 
                 q = r
-                call prescribe_outgoing_discharge
+                if (site > 0) then
+                    ! Direct-routing headwaters pass the corrected lateral inflow through in this substep.
+                    q = outgoing_q_previous(i_catch)
+                    do i_step = 1, n_route_steps
+                        left = r_prev + (i_step - 1)*(r - r_prev)/n_route_steps
+                        right = r_prev + i_step*(r - r_prev)/n_route_steps
+                        available_q = max(0.0_real64, min(left, right) - open_water_evaporation_q(i_catch))
+                        correction = discharge_correction_volume(site, outer_start + (i_step - 1)*segment_duration, &
+                            & segment_duration, q, available_q*segment_duration)/segment_duration
+                        left = max(0.0_real64, left + correction)
+                        if (i_step == 1) outgoing_q_boundary(i_catch, 1) = left
+                        forced_left(i_step) = left - outgoing_q_boundary(i_catch, i_step)
+                        q = max(0.0_real64, right + correction)
+                        outgoing_q_boundary(i_catch, i_step + 1) = q
+                    end do
+                end if
                 outgoing_q_current(i_catch) = q
                 if (r > 0) then
                     outgoing_groundwater_fraction_current(i_catch) = r_groundwater/r
@@ -526,7 +538,7 @@ contains
                     q_down = q_down + q
                     incoming_q_current(i_down) = q_down
 
-                    if (prescription(i_catch) > 0) then
+                    if (site > 0) then
                         incoming_q_boundary(i_down, :) = incoming_q_boundary(i_down, :) + outgoing_q_boundary(i_catch, :)
                         forced_inflow(i_down) = .true.
                         left_adjust(i_down, :) = left_adjust(i_down, :) + forced_left
@@ -542,7 +554,7 @@ contains
 
                     !update proportions
                     if (q_down > 0) then
-                        if (prescription(i_catch) == 0) then
+                        if (site == 0) then
                             incoming_groundwater_fraction_current(i_down) = (q_groundwater + r_groundwater)/q_down
                             incoming_subsurface_fraction_current(i_down) = (q_subsurface + r_subsurface)/q_down
                             incoming_surface_fraction_current(i_down) = (q_surface + r_surface)/q_down
@@ -585,30 +597,6 @@ contains
             flow_velocity(i_catch) = q/(h_curr*b_river)
 
         end do
-    contains
-        subroutine prescribe_outgoing_discharge
-            integer :: step
-            integer :: boundary_index
-            boundary_index = prescription(i_catch)
-            forced_left = 0
-            if (boundary_index == 0) return
-            do step = 1, n_route_steps
-                segment_start = outer_start + (step - 1)*segment_duration
-                segment_mean = boundary_integral(boundary_index, segment_start, segment_start + segment_duration)/segment_duration
-                if (step == 1) outgoing_q_boundary(i_catch, 1) = segment_mean
-                outgoing_q_boundary(i_catch, step + 1) = segment_mean
-                forced_left(step) = segment_mean - outgoing_q_boundary(i_catch, step)
-            end do
-            if (boundary_mode(boundary_index) == series_instantaneous) then
-                q = boundary_value(boundary_index, outer_start)
-            else
-                q = boundary_value(boundary_index, outer_start + real(model_timestep, real64))
-            end if
-            prescribed_volume = boundary_integral(boundary_index, outer_start, outer_start + real(model_timestep, real64))
-            requested_volume(boundary_index) = prescribed_volume
-            accepted_volume(boundary_index) = prescribed_volume
-        end subroutine prescribe_outgoing_discharge
-
     end subroutine route_muskingum_cunge_network
     subroutine route_muskingum_cunge( &
         & i_catch, &
@@ -619,7 +607,11 @@ contains
         & c_up_prev, &
         & c_up_curr, &
         & c_down_prev, &
-        & prescribed_left_adjust)
+        & has_left_adjust, &
+        & left_adjust, &
+        & site, &
+        & start_time, &
+        & input_volume)
 
         implicit none
 
@@ -631,13 +623,22 @@ contains
         real(real64), intent(in) :: c_up_curr      ! current upstream-flow coefficient [1]
         real(real64), intent(in) :: c_down_prev    ! previous downstream-flow coefficient [1]
         real(real64), intent(out) :: q_out         ! downstream routed river discharge [m3/s]
-        real(real64), intent(in), optional :: prescribed_left_adjust(:)
+        logical, intent(in) :: has_left_adjust
+        integer, intent(in) :: site
+        real(real64), intent(in) :: left_adjust(:)
+        real(real64), intent(in) :: start_time
+        real(real64), intent(out) :: input_volume
+        real(real64) :: duration
+        real(real64) :: left
+        real(real64) :: right
+        real(real64) :: available_q
+        real(real64) :: correction
         real(real64) :: q_up_previous
+        real(real64) :: q_up_current
         integer(int32) :: i_step
         integer(int32) :: i_reach
 
         real(real64), allocatable :: q(:, :)       ! reach river-discharge array [m3/s]
-        real(real64) :: q_loss                     ! prescribed upstream loss [m3/s]
         real(real64) :: q_next                     ! routed river discharge at the next reach and timestep [m3/s]
 
         allocate (q(n_reach + 1, n_step + 1))
@@ -648,12 +649,13 @@ contains
         q = 0.0
         outgoing_q_boundary(i_catch, 1) = q_in
 
-        q_loss = 0.0
+        input_volume = 0
+        duration = real(model_timestep, real64)/n_step
 
         !Upstream boundary conditions
         do i_step = 1, n_step + 1
-            ! Remove open-water evaporation and prescribed losses at the upstream boundary.
-            q(1, i_step) = max(incoming_q_boundary(i_catch, i_step) - open_water_evaporation_q(i_catch) - q_loss, 0.0)
+            ! Evaporation has first claim on incoming water.
+            q(1, i_step) = max(incoming_q_boundary(i_catch, i_step) - open_water_evaporation_q(i_catch), 0.0)
         end do
 
         !Initial conditions
@@ -662,13 +664,28 @@ contains
         end do
 
         do i_step = 1, n_step
+            left = q(1, i_step)
+            right = q(1, i_step + 1)
+            if (has_left_adjust) left = max(incoming_q_boundary(i_catch, i_step) + left_adjust(i_step) &
+                & - open_water_evaporation_q(i_catch), 0.0_real64)
+            if (site > 0) then
+                ! The first left endpoint can contain stored reach history before evaporation.
+                available_q = incoming_q_boundary(i_catch, i_step) + left_adjust(i_step) - open_water_evaporation_q(i_catch)
+                available_q = max(0.0_real64, min(available_q, left, right))
+                correction = discharge_correction_volume(site, start_time + (i_step - 1)*duration, duration, &
+                    & outgoing_q_boundary(i_catch, i_step), available_q*duration)/duration
+                left = max(0.0_real64, left + correction)
+                right = max(0.0_real64, right + correction)
+                input_volume = input_volume + duration*0.5_real64*(left + right)
+            end if
             do i_reach = 1, n_reach
                 q_up_previous = q(i_reach, i_step)
-                if (i_reach == 1 .and. present(prescribed_left_adjust)) then
-                    q_up_previous = max(incoming_q_boundary(i_catch, i_step) + prescribed_left_adjust(i_step) &
-                        & - open_water_evaporation_q(i_catch) - q_loss, 0.0_real64)
+                q_up_current = q(i_reach, i_step + 1)
+                if (i_reach == 1) then
+                    q_up_previous = left
+                    q_up_current = right
                 end if
-                q_next = c_up_prev*q_up_previous + c_up_curr*q(i_reach, i_step + 1) + c_down_prev*q(i_reach + 1, i_step)
+                q_next = c_up_prev*q_up_previous + c_up_curr*q_up_current + c_down_prev*q(i_reach + 1, i_step)
                 q(i_reach + 1, i_step + 1) = q_next
                 !Avoid negative flows
                 q(i_reach + 1, i_step + 1) = max(q(i_reach + 1, i_step + 1), 0.0)

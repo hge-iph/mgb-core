@@ -69,7 +69,7 @@ groups.
 | reference_discharge_coefficient | Coefficient in `Qref = coefficient * upstream_area_km2 ** exponent`; default 0.333, finite and positive. Qref is in m3/s and uses total upstream drainage area from `mini.gtp`, including the current catchment. Coefficient units are (m3/s)/(km2)^exponent. |
 | reference_discharge_exponent | Exponent in the reference-discharge law; default 0.7, finite and positive. |
 | muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
-| boundaries_enabled | 0 default, 1 enables prescribed discharge and external stage |
+| boundaries_enabled | 0 default, 1 enables discharge and local stage assimilation |
 | wind_stress_enabled | 0 default, 1 enables directional wind momentum |
 
 Each switch accepts 0 or 1. Wind requires `routing_mode=1`;
@@ -104,7 +104,7 @@ write_flooded_area are the complete output key set.
 | mini.gtp | Header followed by catchment records in input order. The fixed legacy fields are catchment sequence/id, area and drainage geometry, network/subbasin fields, routing parameters, and six geometry/parameter values, followed by the HRU percentages. |
 | soil.par | HRU calibration rows use A10 identifiers and the existing fixed F8.3, F8.1, and F8.6 numeric fields, followed by subbasin routing parameter rows. |
 | floodplain_stage_area.txt | Text stage-area records: catchment index, bottom/elevation value, stage/elevation, and area. |
-| boundaries.txt | General outgoing discharge and external downstream stage definitions; layout below. |
+| boundaries.txt | Local observation sites, series and response parameters. |
 | wind_parameters.txt | Sparse catchment wind coefficients and direction references; layout below. |
 | observed_discharge.dat | Observed discharge fixture used by regression and performance tooling; the Fortran model reader does not open it. |
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
@@ -154,42 +154,31 @@ advances the interval labeled by `simulation_end` as well. An hourly run labeled
 boundary timestamps align with model timestep starts and can cover any subset
 of the run. Wind-direction coverage follows its separate requirements below.
 
-### Prescribed boundaries
+### River observation sites
 
-`input/boundaries.txt` defines each condition:
+`input/boundaries.txt` defines one observation per active catchment.
 
 ```text
-# boundary_id catchment condition mode series_id
-release 42 discharge interpolated release
+# boundary_id catchment condition mode series_id [timescale_seconds [max_abs_lateral_flow_m3s]]
+release 42 discharge interpolated release 7200 350
 tributary 87 discharge instantaneous tributary
-outlet_level 120 stage interpolated outlet_level
+lake 120 stage interpolated lake 86400
 ```
 
-| Field | Meaning |
-| --- | --- |
-| boundary_id | Unique diagnostic identifier |
-| catchment | Active catchment whose outgoing connection is controlled |
-| condition | `discharge` in m3/s or `stage` in metres |
-| mode | `instantaneous` or `interpolated` for either condition |
-| series_id | ID of `boundary_series/<id>.txt` |
+The unique site ID identifies output and restart records. The series ID selects
+`input/boundary_series/<id>.txt`. Several sites may share a series.
+Discharge is observed outgoing flow in m³/s. Stage is local water level in
+metres in the geometry datum at any inertial catchment. MC accepts nonnegative
+discharge observations only. A former external stage series now targets storage
+in the identified catchment.
 
-Only one condition can target an outgoing connection. Internal discharge
-requires an active downstream catchment. Positive discharge follows the
-network. Inertial negative discharge reverses the transfer and supplies external inflow at an outlet. MC rejects negative discharge and stage during initialization. Stage applies only to external outlets and
-uses the geometry elevation datum; it supplies the downstream level to
-momentum without resetting the catchment's own stage or storage.
+The optional positive timescale defaults to one model timestep. A discharge
+site can also specify a nonnegative maximum absolute correction. Its default
+is the maximum of the magnitudes of reference discharge and all valid
+discharge samples at that site. Both settings must be finite.
 
-The series file is `input/boundary_series/release.txt` for reference `release`.
-Interpolated discharge is integrated exactly over each routing substep.
-Interpolated stage is evaluated at each substep start. Missing samples are
-skipped when joining valid samples. Equal values at the start and closing time
-prescribe a constant.
-
-Instantaneous values are held throughout their model timestep. Missing timesteps
-use ordinary routing. An inactive discharge boundary also disables its bankfull
-storage cap; an inactive stage boundary uses the ordinary downstream rule.
-For example, these hourly records prescribe at 00:00 and 03:00 and leave 01:00
-and 02:00 inactive:
+The following instantaneous series activates the controller at 00:00 and
+03:00. Both missing records switch assimilation off for their timestep.
 
 ```text
 1979 1 1 0 120.0
@@ -198,11 +187,8 @@ and 02:00 inactive:
 1979 1 1 3 140.0
 ```
 
-Several definitions may reference a common series ID.
-
-The [boundary formulation](../model/river-boundaries.md) describes legacy storage
-corrections and transfer diagnostics. Rating curves, datum offsets and reservoir
-operating decisions remain external.
+The [assimilation formulation](../model/river-boundaries.md) describes
+the controller, storage relaxation and treatment of intermittent observations.
 
 ### Wind parameters and direction
 
@@ -291,10 +277,10 @@ Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
 
-The existing binary payloads remain authoritative. The catchment-sized face
-discharge slot round-trips its legacy state. MC and connection text companions
-are absent from this branch. Complete land/ET restart equivalence remains a
-separate issue.
+A run with discharge assimilation also writes `assimilation_state_DATE.txt`.
+Each record contains the site ID, catchment index and applied lateral flow in
+m³/s. A restart restores matching discharge sites and initializes other sites
+to zero. The two binary files retain their existing layouts.
 
 ## Output files
 
@@ -330,25 +316,23 @@ values in catchment index order, with no header. The values and units are:
 `discharge.bin` records the method's outgoing discharge at the end of the outer
 interval. For MC this is the final routing-segment endpoint Q. For inertial routing
 it is the accepted mean Q over the last hydraulic substep. Neither value is an
-outer-interval mean; integrated prescribed-boundary transfers are recorded below.
+outer-interval mean.
 
 The model also writes model.log. Regression fixtures may contain
 model_performance.txt and soil_diagnostics.txt; these are descriptive fixture
 names and do not change the underlying text fields.
 
-Enabled prescribed boundaries write `output/boundary_fluxes.txt` with one
-record per boundary and outer model interval:
+With assimilation enabled, `output/boundary_fluxes.txt` contains one record
+per site and outer timestep. Volumes are artificial lateral water in m³.
 
 ```text
-# step boundary_id requested_m3 accepted_m3 unmet_m3
-1 release 86400.0 80000.0 6400.0
+# step boundary_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3
+1 release 86400.0 80000.0 6400.0 82000.0 2000.0
 ```
 
-Requested and accepted volumes are signed. Unmet volume sums absolute
-substep shortages, so reversals cannot cancel them. For stage conditions,
-requested volume equals the momentum-derived transfer. These
-diagnostics describe the river transfer; existing land/river vertical-flux
-accounting retains its core formulation.
+Requested is the raw controller or relaxation request. Accepted is the volume
+applied to routing and unmet is their signed difference. Gross additions and
+withdrawals are nonnegative. Inactive intervals record zero in every column.
 
 ## Precision and compatibility
 

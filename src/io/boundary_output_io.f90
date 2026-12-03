@@ -4,6 +4,8 @@ module boundary_output_io
         & output_directory
     use forcing, only: boundary_id
     use state, only: &
+        & added_volume, &
+        & withdrawn_volume, &
         & accepted_volume, &
         & requested_volume, &
         & unmet_volume
@@ -21,14 +23,14 @@ contains
         if (boundaries_enabled /= 1) return
         if (i_step == 1) then
             open (newunit=output_unit, file=trim(output_directory)//'boundary_fluxes.txt', status='replace')
-            write (output_unit, '(a)') '# step boundary_id requested_m3 accepted_m3 unmet_m3'
+            write (output_unit, '(a)') '# step boundary_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3'
         else
             open (newunit=output_unit, file=trim(output_directory)//'boundary_fluxes.txt', &
                 & status='old', position='append')
         end if
         do index = 1, size(boundary_id)
-            write (output_unit, '(i0,1x,a,3(1x,es25.17e3))') i_step, trim(boundary_id(index)), &
-                & requested_volume(index), accepted_volume(index), unmet_volume(index)
+            write (output_unit, '(i0,1x,a,5(1x,es25.17e3))') i_step, trim(boundary_id(index)), &
+                & requested_volume(index), accepted_volume(index), unmet_volume(index), added_volume(index), withdrawn_volume(index)
         end do
         close (output_unit)
     end subroutine write_boundary_fluxes

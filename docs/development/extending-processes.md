@@ -10,7 +10,7 @@ state layouts to the same physical exchange.
 | `update_soil_water_balance` | `solve_single_layer` updates one HRU's water store and returns accepted ET, runoff, drainage, capillary rise and floodplain infiltration in mm per outer step. |
 | `calculate_et_demand` | `calculate_penman_monteith` returns wet-canopy, open-water and full-energy soil demand in mm per outer step. |
 | `route_inertial_flow`, `route_muskingum_cunge_network` | Each river method consumes current lateral contributions in m³/s and advances one outer interval using its own integration schedule. |
-| `evaluate_boundary_conditions` | Integrates prescribed discharge over the hydraulic interval and evaluates external stage at its start. |
+| `discharge_correction_volume` | Updates the lateral discharge controller and records applied water over one routing interval. |
 
 ## Alternative soil method
 

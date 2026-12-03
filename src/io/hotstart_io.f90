@@ -235,8 +235,10 @@ contains
         deallocate (inertial_state_vector)
         close (io_unit_inertial_hotstart)
 
-        return
-    end
+        call controller_checkpoint( &
+            & hotstart_filename, &
+            & .false.)
+    end subroutine read_hotstart
 
     subroutine write_hotstart
         use date_time, only: &
@@ -464,7 +466,77 @@ contains
         deallocate (inertial_state_vector)
         close (io_unit_inertial_hotstart)
 
-        return
-    end
+        call controller_checkpoint( &
+            & hotstart_filename, &
+            & .true.)
+    end subroutine write_hotstart
+
+    subroutine controller_checkpoint( &
+        & timestamp, &
+        & writing)
+        use config, only: &
+            & boundaries_enabled, &
+            & boundary_discharge, &
+            & hotstart_input_directory
+        use forcing, only: &
+            & boundary_id, &
+            & boundary_condition, &
+            & boundary_catchment, &
+            & boundary_index_by_catchment
+        use state, only: assimilation_flow
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        use, intrinsic :: iso_fortran_env, only: iostat_end
+        character(*), intent(in) :: timestamp
+        logical, intent(in) :: writing
+        character(:), allocatable :: path
+        character(64) :: id
+        character(256) :: line
+        real(real64) :: flow
+        integer :: unit
+        integer :: status
+        integer :: index
+        integer :: cell
+        logical :: exists
+        logical :: has_sites
+        logical, allocatable :: restored(:)
+
+        path = hotstart_input_directory//'assimilation_state_'//timestamp//'.txt'
+        inquire (file=path, exist=exists)
+        has_sites = .false.
+        if (boundaries_enabled == 1) has_sites = any(boundary_condition == boundary_discharge)
+        if (writing) then
+            if (.not. has_sites .and. .not. exists) return
+            open (newunit=unit, file=path, status='replace', action='write')
+            if (has_sites) then
+                do index = 1, size(boundary_id)
+                    if (boundary_condition(index) /= boundary_discharge) cycle
+                    cell = boundary_catchment(index)
+                    write (unit, '(a,1x,i0,1x,es25.17e3)') trim(boundary_id(index)), cell, assimilation_flow(cell)
+                end do
+            end if
+        else
+            assimilation_flow = 0
+            if (.not. exists .or. .not. has_sites) return
+            allocate (restored(size(boundary_id)))
+            restored = .false.
+            open (newunit=unit, file=path, status='old', action='read')
+            do
+                read (unit, '(a)', iostat=status) line
+                if (status == iostat_end) exit
+                if (status /= 0) error stop 'Cannot read assimilation hot start'
+                read (line, *, iostat=status) id, cell, flow
+                if (status /= 0) error stop 'Invalid assimilation hot-start record'
+                if (.not. ieee_is_finite(flow)) error stop 'Nonfinite assimilation hot-start flow'
+                if (cell < 1 .or. cell > size(assimilation_flow)) cycle
+                index = boundary_index_by_catchment(cell)
+                if (index == 0) cycle
+                if (boundary_id(index) /= id .or. boundary_condition(index) /= boundary_discharge) cycle
+                if (restored(index)) error stop 'Duplicate assimilation hot-start record'
+                assimilation_flow(cell) = flow
+                restored(index) = .true.
+            end do
+        end if
+        close (unit)
+    end subroutine controller_checkpoint
 
 end module hotstart_io

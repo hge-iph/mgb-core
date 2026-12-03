@@ -1,16 +1,13 @@
 module river_prescribed_boundary
     use config, only: &
-        & boundaries_enabled, &
-        & boundary_discharge, &
-        & boundary_stage, &
         & model_timestep, &
         & series_instantaneous, &
         & series_constant
     use forcing, only: &
         & boundary_catchment, &
-        & boundary_condition, &
+        & boundary_timescale, &
+        & boundary_flow_limit, &
         & boundary_constant_value, &
-        & boundary_id, &
         & boundary_mode, &
         & boundary_series_count, &
         & boundary_series_index, &
@@ -18,19 +15,19 @@ module river_prescribed_boundary
         & boundary_series_time, &
         & boundary_series_value
     use state, only: &
-        & boundary_discharge_active, &
-        & boundary_discharge_value, &
-        & boundary_stage_active, &
-        & boundary_stage_value, &
-        & requested_volume
+        & assimilation_flow, &
+        & requested_volume, &
+        & accepted_volume, &
+        & unmet_volume, &
+        & added_volume, &
+        & withdrawn_volume
     use, intrinsic :: iso_fortran_env, only: real64
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use river_series, only: &
         & series_value, &
         & series_integral
     implicit none
     private
-    public :: boundary_value, boundary_integral, boundary_is_active, evaluate_boundary_conditions
+    public :: boundary_value, boundary_integral, boundary_is_active, discharge_correction_volume, record_correction
 contains
     pure integer function instantaneous_sample(index, time) result(sample)
         integer, intent(in) :: index
@@ -98,6 +95,7 @@ contains
         real(real64), intent(in) :: start_time
         real(real64), intent(in) :: end_time
         real(real64) :: volume
+        real(real64) :: finish
         integer :: first
         integer :: last
         integer :: series_index
@@ -109,38 +107,60 @@ contains
             series_index = boundary_series_index(index)
             first = boundary_series_offset(series_index)
             last = first + boundary_series_count(series_index) - 1
+            ! Coverage is validated at load. A sum of fractional substeps may overshoot the final knot by one ulp.
+            finish = end_time
+            if (end_time - boundary_series_time(last) <= 2*spacing(end_time)) finish = min(end_time, boundary_series_time(last))
             volume = series_integral(boundary_series_time(first:last), boundary_series_value(first:last), start_time, &
-                & end_time, boundary_mode(index))
+                & finish, boundary_mode(index))
         end if
     end function boundary_integral
-    subroutine evaluate_boundary_conditions( &
+    ! Requested and available water share continuity units [m3]. Only applied water feeds back.
+    function discharge_correction_volume( &
+        & index, &
         & start_time, &
-        & end_time)
+        & duration, &
+        & simulated_q, &
+        & available_volume) result(applied)
+        integer, intent(in) :: index
         real(real64), intent(in) :: start_time
-        real(real64), intent(in) :: end_time
-        integer :: index
+        real(real64), intent(in) :: duration
+        real(real64), intent(in) :: simulated_q
+        real(real64), intent(in) :: available_volume
+        real(real64) :: applied
+        real(real64) :: observed_q
+        real(real64) :: trial
+        real(real64) :: gain
+        real(real64) :: limit
         integer :: i_catch
-        real(real64) :: volume
-        boundary_discharge_active = .false.
-        boundary_stage_active = .false.
-        boundary_discharge_value = 0
-        boundary_stage_value = 0
-        if (boundaries_enabled /= 1) return
-        if (.not. ieee_is_finite(start_time) .or. .not. ieee_is_finite(end_time)) error stop 'Nonfinite boundary evaluation time'
-        if (end_time <= start_time) error stop 'Boundary interval must have positive duration'
-        do index = 1, size(boundary_id)
-            if (.not. boundary_is_active(index, start_time)) cycle
-            i_catch = boundary_catchment(index)
-            select case (boundary_condition(index))
-            case (boundary_discharge)
-                volume = boundary_integral(index, start_time, end_time)
-                boundary_discharge_active(i_catch) = .true.
-                boundary_discharge_value(i_catch) = volume/(end_time - start_time)
-                requested_volume(index) = requested_volume(index) + volume
-            case (boundary_stage)
-                boundary_stage_active(i_catch) = .true.
-                boundary_stage_value(i_catch) = boundary_value(index, start_time)
-            end select
-        end do
-    end subroutine evaluate_boundary_conditions
+
+        i_catch = boundary_catchment(index)
+        if (boundary_is_active(index, start_time)) then
+            observed_q = boundary_integral(index, start_time, start_time + duration)/duration
+            gain = duration/max(duration, boundary_timescale(index))
+            trial = assimilation_flow(i_catch) + gain*(observed_q - simulated_q)
+            limit = boundary_flow_limit(index)
+            applied = max(-available_volume, duration*max(-limit, min(limit, trial)))
+            call record_correction( &
+                & index, &
+                & trial*duration, &
+                & applied)
+        else
+            applied = 0
+        end if
+        assimilation_flow(i_catch) = applied/duration
+    end function discharge_correction_volume
+
+    subroutine record_correction( &
+        & index, &
+        & requested, &
+        & applied)
+        integer, intent(in) :: index
+        real(real64), intent(in) :: requested
+        real(real64), intent(in) :: applied
+        requested_volume(index) = requested_volume(index) + requested
+        accepted_volume(index) = accepted_volume(index) + applied
+        unmet_volume(index) = unmet_volume(index) + (requested - applied)
+        added_volume(index) = added_volume(index) + max(applied, 0.0_real64)
+        withdrawn_volume(index) = withdrawn_volume(index) + max(-applied, 0.0_real64)
+    end subroutine record_correction
 end module river_prescribed_boundary

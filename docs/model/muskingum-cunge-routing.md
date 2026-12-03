@@ -89,10 +89,8 @@ Muskingum-Cunge reach states are initialized from the terrestrial baseflow
 propagated through the network. A requested hotstart is loaded after this
 initializer and replaces the routing state.
 
-## General prescribed discharge
+## Discharge observations
 
-The [general boundary interface](river-boundaries.md#muskingum-cunge-prescription)
-replaces the legacy substitution lists. It controls the catchment outlet and
-adds the prescribed contribution to receiving inflow alongside other
-tributaries. The numerical recurrence and coefficient rules above retain
-their upstream behavior.
+A [discharge observation](river-boundaries.md#discharge) updates a signed
+lateral inflow at the observed catchment on each substep. The corrected
+hydrograph enters the existing downstream recurrence.

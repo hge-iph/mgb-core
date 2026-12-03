@@ -100,15 +100,15 @@ module state
     real(real32), allocatable :: surface_water_output(:)
     real(real32), allocatable :: catchment_q_output(:)
 
-    real(real64), allocatable :: boundary_discharge_value(:)
-    real(real64), allocatable :: boundary_stage_value(:)
     real(real64), allocatable :: channel_forward_volume(:)
     real(real64), allocatable :: channel_reverse_volume(:)
+    ! Last applied discharge assimilation rate per catchment [m3/s], carried across timesteps.
+    real(real64), allocatable :: assimilation_flow(:)
+    real(real64), allocatable :: added_volume(:)
+    real(real64), allocatable :: withdrawn_volume(:)
     real(real64), allocatable :: requested_volume(:)
     real(real64), allocatable :: accepted_volume(:)
     real(real64), allocatable :: unmet_volume(:)
-    logical, allocatable :: boundary_discharge_active(:)
-    logical, allocatable :: boundary_stage_active(:)
 
 contains
 
@@ -166,6 +166,8 @@ contains
         allocate (outgoing_subsurface_fraction_previous(catchment_count))
         allocate (outgoing_surface_fraction_previous(catchment_count))
 
+        allocate (assimilation_flow(catchment_count))
+        assimilation_flow = 0.0_real64
         allocate (inertial_q(catchment_count))
         allocate (upstream_q(3))
         allocate (current_water_volume(catchment_count))
@@ -211,15 +213,11 @@ contains
 
     subroutine deallocate_state
 
-        if (allocated(boundary_discharge_value)) deallocate (boundary_discharge_value)
-        if (allocated(boundary_stage_value)) deallocate (boundary_stage_value)
         if (allocated(channel_forward_volume)) deallocate (channel_forward_volume)
         if (allocated(channel_reverse_volume)) deallocate (channel_reverse_volume)
         if (allocated(requested_volume)) deallocate (requested_volume)
         if (allocated(accepted_volume)) deallocate (accepted_volume)
         if (allocated(unmet_volume)) deallocate (unmet_volume)
-        if (allocated(boundary_discharge_active)) deallocate (boundary_discharge_active)
-        if (allocated(boundary_stage_active)) deallocate (boundary_stage_active)
         if (allocated(soil_saturation_output)) deallocate (soil_saturation_output)
         if (allocated(groundwater_q_output)) deallocate (groundwater_q_output)
         if (allocated(surface_water_output)) deallocate (surface_water_output)
@@ -258,6 +256,8 @@ contains
         if (allocated(previous_water_volume)) deallocate (previous_water_volume)
         if (allocated(current_water_volume)) deallocate (current_water_volume)
         if (allocated(upstream_q)) deallocate (upstream_q)
+        if (allocated(assimilation_flow)) deallocate (assimilation_flow)
+        if (allocated(added_volume)) deallocate (added_volume, withdrawn_volume)
         if (allocated(inertial_q)) deallocate (inertial_q)
         if (allocated(outgoing_surface_fraction_previous)) &
             & deallocate (outgoing_surface_fraction_previous)
@@ -319,16 +319,6 @@ contains
         & boundary_count)
         integer, intent(in) :: catchment_count
         integer, intent(in) :: boundary_count
-        if (allocated(boundary_discharge_value)) then
-            if (size(boundary_discharge_value) /= catchment_count) deallocate (boundary_discharge_value)
-        end if
-        if (.not. allocated(boundary_discharge_value)) allocate (boundary_discharge_value(catchment_count))
-        boundary_discharge_value = 0
-        if (allocated(boundary_stage_value)) then
-            if (size(boundary_stage_value) /= catchment_count) deallocate (boundary_stage_value)
-        end if
-        if (.not. allocated(boundary_stage_value)) allocate (boundary_stage_value(catchment_count))
-        boundary_stage_value = 0
         if (allocated(channel_forward_volume)) then
             if (size(channel_forward_volume) /= catchment_count) deallocate (channel_forward_volume)
         end if
@@ -340,30 +330,26 @@ contains
         if (.not. allocated(channel_reverse_volume)) allocate (channel_reverse_volume(catchment_count))
         channel_reverse_volume = 0
         if (allocated(requested_volume)) then
-            if (size(requested_volume) /= boundary_count) deallocate (requested_volume)
+            if (size(requested_volume) /= boundary_count) then
+                deallocate (requested_volume)
+                deallocate (accepted_volume)
+                deallocate (unmet_volume)
+                deallocate (added_volume)
+                deallocate (withdrawn_volume)
+            end if
         end if
-        if (.not. allocated(requested_volume)) allocate (requested_volume(boundary_count))
+        if (.not. allocated(requested_volume)) then
+            allocate (requested_volume(boundary_count))
+            allocate (accepted_volume(boundary_count))
+            allocate (unmet_volume(boundary_count))
+            allocate (added_volume(boundary_count))
+            allocate (withdrawn_volume(boundary_count))
+        end if
         requested_volume = 0
-        if (allocated(accepted_volume)) then
-            if (size(accepted_volume) /= boundary_count) deallocate (accepted_volume)
-        end if
-        if (.not. allocated(accepted_volume)) allocate (accepted_volume(boundary_count))
         accepted_volume = 0
-        if (allocated(unmet_volume)) then
-            if (size(unmet_volume) /= boundary_count) deallocate (unmet_volume)
-        end if
-        if (.not. allocated(unmet_volume)) allocate (unmet_volume(boundary_count))
         unmet_volume = 0
-        if (allocated(boundary_discharge_active)) then
-            if (size(boundary_discharge_active) /= catchment_count) deallocate (boundary_discharge_active)
-        end if
-        if (.not. allocated(boundary_discharge_active)) allocate (boundary_discharge_active(catchment_count))
-        boundary_discharge_active = .false.
-        if (allocated(boundary_stage_active)) then
-            if (size(boundary_stage_active) /= catchment_count) deallocate (boundary_stage_active)
-        end if
-        if (.not. allocated(boundary_stage_active)) allocate (boundary_stage_active(catchment_count))
-        boundary_stage_active = .false.
+        added_volume = 0
+        withdrawn_volume = 0
     end subroutine reset_river_interval_diagnostics
 
 end module state

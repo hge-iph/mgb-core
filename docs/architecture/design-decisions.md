@@ -86,13 +86,10 @@ tolerances and expected outputs remain reviewed project data.
 
 ## General river forcing and legacy integration
 
-General discharge and external-stage prescriptions replace reservoir-specific
-configuration and operation. Discharge prescriptions remain exact independently
-of available storage. Inertial continuity clips negative storage and caps
-storage at bankfull at discharge-controlled catchments. External stage enters
-the momentum boundary. MC retains its legacy coefficients, recurrence,
-component clipping and binary restart records, with prescribed outgoing flow
-contributing additively to downstream input.
+Discharge and local stage observations exchange water with the target catchment.
+The discharge integral controller retains its applied rate in a timestamped
+hot-start companion. Stage relaxation uses the existing floodplain storage
+geometry. Each site's diagnostic record accounts for artificial water.
 
 Optional wind stress adds momentum to inertial routing using the current raw
 meteorological speed and a direction selected at outer-interval start. The

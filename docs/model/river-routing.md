@@ -33,22 +33,13 @@ details are documented separately:
   solver, stability condition, floodplain continuity, stage-area-volume
   tables, initialization, and downstream boundaries.
 
-## Optional inertial capabilities
+## River observations and wind
 
-Two switches, disabled by default, extend the existing local-inertial phases:
-
-- [Prescribed boundaries](river-boundaries.md): signed outgoing discharge and
-  external downstream stage, including prescribed releases.
-- [Wind stress](wind-stress.md): direction projected onto downstream river
-  bearing, using the existing core wind speed.
-
-
-Prescribed discharge remains exact independently of available storage. Inertial
-continuity clips negative storage and caps bankfull storage at controlled
-catchments. Requested, accepted and unmet boundary volumes are recorded per
-outer interval. The [I/O reference](../architecture/io-reference.md) defines
-the switches and sparse text inputs. Reservoir operating rules, rating curves,
-offsets and forecast orchestration remain external.
+Both routing methods assimilate outgoing discharge observations through local
+lateral flow. Inertial routing also assimilates stage through local storage.
+The [assimilation formulation](river-boundaries.md) defines the controller
+and its water budget. Optional [wind stress](wind-stress.md) acts through
+the inertial momentum equation.
 
 ## Common reference discharge
 

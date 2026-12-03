@@ -11,11 +11,13 @@ program model_settings_driver
     use static_input_io, only: read_catchment_inputs
     use catchment, only: initialize_catchment, update_catchment
     use river_muskingum, only: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, route_muskingum_cunge_network
-    use hotstart_io, only: read_hotstart
+    use hotstart_io, only: read_hotstart, write_hotstart
     use boundary_io, only: read_boundary_data
-    use river_prescribed_boundary, only: evaluate_boundary_conditions
+    use river_prescribed_boundary, only: boundary_value, boundary_integral, boundary_is_active, discharge_correction_volume
     implicit none
     character(30) :: mode
+    logical :: active
+    real(real64) :: start_time, discharge, level, applied
     real(real64) :: initial_water
     integer, allocatable :: input_catchment_ids(:)
     integer :: boundary_step
@@ -46,13 +48,45 @@ program model_settings_driver
             & catchment_count, &
             & size(boundary_id))
         do boundary_step = 0, 2
-            call evaluate_boundary_conditions( &
-                & real(boundary_step, real64)*model_timestep, &
-                & real(boundary_step + 1, real64)*model_timestep)
-            write (*, '(*(g0,1x))') 'RESULT', merge(1, 0, boundary_discharge_active(1)), &
-                & boundary_discharge_value(1), merge(1, 0, boundary_stage_active(1)), boundary_stage_value(1), &
-                & requested_volume(1)
+            start_time = real(boundary_step, real64)*model_timestep
+            active = boundary_is_active(1, start_time)
+            level = 0
+            discharge = 0
+            applied = 0
+            if (boundary_condition(1) == boundary_discharge) then
+                discharge = boundary_integral(1, start_time, start_time + model_timestep)/model_timestep
+                applied = discharge_correction_volume(1, start_time, real(model_timestep, real64), &
+                    & 0.0_real64, 100.0_real64*model_timestep)/model_timestep
+            else
+                level = boundary_value(1, start_time)
+            end if
+            write (*, '(*(g0,1x))') 'RESULT', merge(1, 0, active .and. boundary_condition(1) == boundary_discharge), &
+                & discharge, merge(1, 0, active .and. boundary_condition(1) == boundary_stage), level, &
+                & applied, requested_volume(1), accepted_volume(1), unmet_volume(1)
+
         end do
+        stop
+    end if
+    if (mode == 'mc_reach' .or. mode == 'mc_headwater') then
+        call read_boundary_data
+        ! With X=0.5 and K=dt the one-reach recurrence propagates its left input.
+        muskingum_reach_count = 0
+        if (mode == 'mc_reach') muskingum_reach_count = 1
+        muskingum_timestep = model_timestep/muskingum_substep_count
+        wave_celerity = 1
+        reference_q = 0
+        groundwater_q = 2
+        subsurface_q = 0
+        surface_q = 0
+        open_water_evaporation_q = 0
+        groundwater_routing_volume = 0
+        subsurface_routing_volume = 0
+        surface_routing_volume = 0
+        call initialize_muskingum_cunge_routing
+        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        call route_muskingum_cunge_network(1)
+        write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), accepted_volume(1), unmet_volume(1), &
+            & groundwater_routing_volume(1), incremental_q_output(1)
         stop
     end if
     if (mode == 'prepared') then
@@ -73,6 +107,22 @@ program model_settings_driver
     groundwater_routing_volume = 0.0
     subsurface_routing_volume = 0.0
     surface_routing_volume = 0.0
+    if (mode == 'controller_restart') then
+        call read_boundary_data
+        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        call read_hotstart
+        initial_water = assimilation_flow(1)
+        applied = discharge_correction_volume(1, 0.0_real64, 1800.0_real64, 5.0_real64, 18000.0_real64)/1800.0_real64
+        hotstart_write_mode = 2
+        call write_hotstart
+        discharge = discharge_correction_volume(1, 1800.0_real64, 1800.0_real64, 4.0_real64, 18000.0_real64)/1800.0_real64
+        assimilation_flow = -20
+        call read_hotstart
+        level = assimilation_flow(1)
+        applied = discharge_correction_volume(1, 1800.0_real64, 1800.0_real64, 4.0_real64, 18000.0_real64)/1800.0_real64
+        write (*, '(*(g0,1x))') 'RESULT', initial_water, level, applied, discharge
+        stop
+    end if
     if (mode == 'restart') then
         call read_hotstart
         write (*, '(*(g0,1x))') 'RESULT', initial_water, soil_water_storage(1,1)

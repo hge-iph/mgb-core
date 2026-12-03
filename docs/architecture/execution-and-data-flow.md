@@ -13,7 +13,7 @@ calculations. Each river method owns its integration schedule.
    substitution-flow series. The runner selects the routing method, loads
    floodplain input when required, and prepares catchment and river parameters.
 2. Enabled boundary and wind readers load their definitions and independent
-   series after routing topology is prepared. MC validation rejects external
+   series after routing topology is prepared. MC validation rejects
    stage and negative discharge. Meteorological inputs are then opened.
 3. `run_simulation` opens outputs and initializes catchment and river state.
    A configured hotstart overrides initialized state. The outer loop refreshes
@@ -41,8 +41,8 @@ step and after the loop. The loaded mode-2 schedule is currently unused.
 
 Each independent series has offsets and counts into packed time/value arrays.
 Pure series calculations receive numerical arrays. The shared boundary helper
-reads definitions and records requested volumes; routing records the actual
-connection volumes. All three volume records retain their existing text format.
+evaluates observations and records the signed and gross artificial lateral
+volumes. The inertial solver separately integrates physical channel transfers.
 
 ## Scientific handoffs
 
@@ -50,7 +50,7 @@ The catchment sequence connects radiation and ET demand, interception, soil or
 open-water balance, weighted diagnostics and terrestrial linear-store routing.
 The ET resistance factor carries across active HRUs and catchments. The last
 active HRU supplies throughfall at the established single precision. All active
-catchments retain their land calculations, including prescribed-flow sites.
+catchments retain their land calculations, including observation sites.
 
 ```mermaid
 flowchart TD
@@ -59,24 +59,17 @@ flowchart TD
     M -->|MC| N[Shift prior lateral history and route network]
     N --> S[Refresh lateral flow]
     M -->|Inertial| L[Refresh lateral flow and select interval wind]
-    L --> T[Choose CFL interval including external stage]
-    T --> B[Evaluate substep mean discharge and starting stage]
-    B --> Q[Momentum, wind and Froude limit, then discharge prescription]
+    L --> T[Choose CFL interval from simulated water depth]
+    T --> Q[Momentum, wind and Froude limit]
     Q --> D[Accumulate connection volumes]
-    D --> V[Continuity, zero clipping and prescribed bankfull cap]
+    D --> V[Continuity and local assimilation volume]
     V -->|Time remains| T
     V -->|Complete| H[Runner records rounded discharge history]
     S --> O[Write diagnostics and pack output]
     H --> O
 ```
 
-MC preserves legacy interior reach history. A controlled outlet supplies its
-integrated prescribed mean to the receiving recurrence while preserving other
-tributary contributions. Its reported outgoing discharge is the prescribed
-point value at the outer interval end.
-
-Inertial discharge prescriptions override the momentum result even for dry
-storage. Stage prescriptions supply external downstream elevation. The land
-balance consumes flooded area at outer-interval start; continuity applies
-vertical fluxes over the evolving area during each substep. Binary restart
-payloads retain their historical contents and precision.
+MC applies the correction to the local inflow hydrograph at each substep.
+Inertial routing applies it to local storage after the ordinary fluxes.
+The land balance consumes flooded area at outer-interval start. Continuity
+applies vertical fluxes over the evolving area during each substep.

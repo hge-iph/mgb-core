@@ -50,7 +50,7 @@ procedures can load or restore values in these namespaces.
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
 | `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps and boundary conditions. |
-| `river_prescribed_boundary`, `river_series` | Evaluate prescribed values and integrate series across every crossed timestamp. |
+| `river_prescribed_boundary`, `river_series` | Evaluate observation series, update the discharge controller and accumulate lateral volumes. |
 | `river_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
 
 ## Module dependencies

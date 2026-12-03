@@ -54,8 +54,8 @@ class ModelSettings(unittest.TestCase):
             (inputs / 'mini.gtp').write_text('catchment\n'+
                 f'1 1 0 0 1 1 100 {river_length} 1 1 1 -1 2 0 10 1 0.03 {fractions}\n')
             if boundary is not None:
-                condition, interpretation, samples = boundary
-                (inputs / 'boundaries.txt').write_text(f'control 1 {condition} {interpretation} series\n')
+                condition, interpretation, samples, *settings = boundary
+                (inputs / 'boundaries.txt').write_text(f'control 1 {condition} {interpretation} series {" ".join(settings)}\n')
                 (inputs / 'boundary_series').mkdir()
                 (inputs / 'boundary_series/series.txt').write_text(samples)
             if restart:
@@ -95,7 +95,8 @@ class ModelSettings(unittest.TestCase):
             rows = evaluate(condition, 'interpolated', samples)
             if condition == 'discharge':
                 self.assertEqual([row[1] for row in rows], [15, 25, 35])
-                self.assertEqual(rows[-1][-1], 75*3600)
+                self.assertEqual([row[4] for row in rows], [15, 40, 40])
+                self.assertEqual(rows[-1][-1], 35*3600)
             else:
                 self.assertEqual([row[3] for row in rows], [10, 20, 30])
         for retired in ('constant', 'interval_mean'):
@@ -114,6 +115,39 @@ class ModelSettings(unittest.TestCase):
         self.assertIn('align', self.run_model('boundary', dt=7200, routing='boundaries_enabled=1',
                                              boundary=('stage', 'instantaneous', '2001 1 1 1 20\n'),
                                              success=False))
+
+    def test_discharge_controller_limits_and_gap_recovery(self):
+        def run(samples, *settings, success=True, kind='discharge'):
+            return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
+                                  boundary=(kind, 'instantaneous', samples, *settings), success=success)
+        rows = run('2001 1 1 0 1000\n2001 1 1 1 NA\n2001 1 1 2 -400\n', '7200', '120')
+        self.assertEqual([row[4] for row in rows], [120, 0, -100])
+        self.assertEqual(rows[-1][5:], [300*3600, 20*3600, 280*3600])
+        for settings in [('0',), ('NaN',), ('3600', '-1'), ('3600', 'Inf')]:
+            run('', *settings, success=False)
+        self.assertIn('only to discharge', run('', '3600', '12', success=False, kind='stage'))
+
+    def test_controller_checkpoint(self):
+        restored = self.run_model('controller_restart', dt=3600, restart=True, routing='boundaries_enabled=1',
+                                  boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n'))
+        self.assertEqual(restored, [0, 2.5, 5.5, 5.5])
+
+    def test_mc_lateral_hydrograph_and_budget(self):
+        for mode in ('mc_reach', 'mc_headwater'):
+            for target, expected_q, volume, storage in [(10, 8, 18000, 5400), (0, .5, -4500, 0)]:
+                with self.subTest(mode=mode, target=target):
+                    result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
+                                            boundary=('discharge', 'instantaneous', f'2001 1 1 0 {target}\n', '3600', '20'))
+                    self.assertEqual(result[:3], [expected_q, volume, 0])
+                    self.assertEqual(result[-1], 2)
+                    if mode == 'mc_reach':
+                        self.assertEqual(result[3], storage)
+
+    def test_mc_fractional_substeps_close_at_last_observation(self):
+        for mode in ('mc_reach', 'mc_headwater'):
+            result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=11',
+                                    boundary=('discharge', 'interpolated', '2001 1 1 0 10\n2001 1 1 1 10\n'))
+            self.assertGreater(result[1], 0)
 
     def test_raw_reader_preserves_inputs_before_model_preparation(self):
         fraction, length = self.run_model('raw', wc=0, routing='routing_mode=1', water_fraction=20, river_length=1)

@@ -10,7 +10,6 @@ module boundary_io
         & input_directory, &
         & last_subbasin, &
         & model_timestep, &
-        & routing_method, &
         & series_instantaneous, &
         & series_interpolated, &
         & timestep_count
@@ -18,13 +17,17 @@ module boundary_io
         & boundary_catchment, &
         & boundary_condition, &
         & boundary_id, &
+        & boundary_index_by_catchment, &
+        & boundary_timescale, &
+        & boundary_flow_limit, &
         & boundary_mode, &
         & boundary_series_count, &
         & boundary_series_index, &
         & boundary_series_offset, &
         & boundary_series_time, &
         & boundary_series_value
-    use parameters, only: routing_downstream_catchment
+    use parameters, only: reference_q
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 
     use, intrinsic :: iso_fortran_env, only: &
         & real64
@@ -39,7 +42,7 @@ module boundary_io
 contains
     subroutine read_boundary_data
         character(4096) :: line
-        character(4096) :: fields(5)
+        character(4096) :: fields(7)
         integer :: input_unit
         integer :: status
         integer :: boundary_count
@@ -47,7 +50,9 @@ contains
         integer :: previous_index
         integer :: series_count
         integer :: i_catch
-        integer :: i_down
+        integer :: field_count
+        integer :: first
+        integer :: last
         logical :: found
         real(real64) :: end_time
 
@@ -75,8 +80,8 @@ contains
                 & input_unit, &
                 & line, &
                 & found)
-            if (count_tokens(line) /= 5) &
-                & error stop 'Boundary records require boundary_id catchment condition mode value_or_series'
+            field_count = count_tokens(line)
+            if (field_count < 5 .or. field_count > 7) error stop 'Expected five to seven fields in boundaries.txt'
             call split_boundary_record( &
                 & line, &
                 & fields)
@@ -92,25 +97,22 @@ contains
             do previous_index = 1, boundary_index - 1
                 if (boundary_id(previous_index) == fields(1)) error stop 'Duplicate boundary identifier'
                 if (boundary_catchment(previous_index) == i_catch) &
-                    & error stop 'Multiple boundary conditions target the same outgoing connection'
+                    & error stop 'Multiple observations target the same catchment'
             end do
             select case (trim(fields(3)))
             case ('discharge')
                 boundary_condition(boundary_index) = boundary_discharge
             case ('stage')
                 boundary_condition(boundary_index) = boundary_stage
-                if (routing_downstream_catchment(i_catch) >= 0) error stop &
-                    & 'Stage boundary requires an external downstream outlet'
+                if (field_count == 7) error stop 'A flow limit applies only to discharge observations'
             case default
                 error stop 'Unknown boundary condition; expected discharge or stage'
             end select
-            i_down = routing_downstream_catchment(i_catch)
-            if (i_down > 0) then
-                if (i_down > catchment_count) error stop 'Boundary downstream catchment is outside the basin'
-                if (routing_method(i_down) /= routing_method(i_catch)) error stop &
-                    & 'Boundary requires the same downstream routing method'
-                if (catchment_subbasin(i_down) < first_subbasin .or. catchment_subbasin(i_down) > last_subbasin) &
-                    & error stop 'Boundary downstream catchment is outside the active subbasins'
+            boundary_index_by_catchment(i_catch) = boundary_index
+            boundary_timescale(boundary_index) = model_timestep
+            if (field_count >= 6) then
+                boundary_timescale(boundary_index) = numeric_setting(fields(6))
+                if (boundary_timescale(boundary_index) <= 0) error stop 'Observation timescale must be positive'
             end if
             select case (trim(fields(4)))
             case ('instantaneous', 'interpolated')
@@ -130,9 +132,30 @@ contains
             case default
                 error stop 'Unknown boundary mode; expected instantaneous or interpolated'
             end select
+            boundary_flow_limit(boundary_index) = abs(reference_q(i_catch))
+            if (field_count == 7) then
+                boundary_flow_limit(boundary_index) = numeric_setting(fields(7))
+                if (boundary_flow_limit(boundary_index) < 0) error stop 'Observation flow limit must be nonnegative'
+            elseif (boundary_condition(boundary_index) == boundary_discharge .and. boundary_series_count(series_count) > 0) then
+                first = boundary_series_offset(series_count)
+                last = first + boundary_series_count(series_count) - 1
+                boundary_flow_limit(boundary_index) = max(boundary_flow_limit(boundary_index), &
+                    & maxval(abs(boundary_series_value(first:last))))
+            end if
         end do
         close (input_unit)
     end subroutine read_boundary_data
+
+    function numeric_setting( &
+        & field) result(value)
+        character(*), intent(in) :: field
+        real(real64) :: value
+        integer :: status
+        if (verify(trim(field), '0123456789+-.eEdD') /= 0) error stop 'Invalid numeric observation setting'
+        read (field, *, iostat=status) value
+        if (status /= 0) error stop 'Invalid numeric observation setting'
+        if (.not. ieee_is_finite(value)) error stop 'Nonfinite observation setting'
+    end function numeric_setting
 
     pure logical function valid_identifier( &
         & identifier) result(valid)

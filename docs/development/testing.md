@@ -312,8 +312,8 @@ ordinary tests consume the pinned data.
 
 The three inherited scientific executables link the production model objects.
 `process_contracts` covers soil, interception and ET behavior.
-`river_coupling_contracts` checks prescribed release timing, current lateral
-flow and the bankfull cap through the inertial method's substep schedule.
+`river_coupling_contracts` checks momentum-driven discharge, lateral
+assimilation and local water balance through the inertial method's substep schedule.
 `output_independence_contracts` checks that repeated packing leaves physical
 trajectories and diagnostics unchanged.
 

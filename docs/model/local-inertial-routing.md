@@ -123,11 +123,10 @@ V_i'=V_i+\Delta t_rQ_{net}
 \frac{10^6A_f}{1000}.
 $$
 
-Negative volume is clipped to zero. At a catchment with prescribed discharge,
-storage is also capped at the bankfull table volume before interpolation.
-These legacy corrections can add or remove water. The factor $10^6/1000$
-converts a millimetre over a square kilometre to cubic metres. The corrected
-volume determines stage and flooded area before the next hydraulic substep.
+Continuity clips negative volume to zero. An active observation then adds or
+withdraws a measured lateral volume. The factor $10^6/1000$ converts a
+millimetre over a square kilometre to cubic metres. The resulting volume
+determines stage and flooded area before the next hydraulic substep.
 The retained neighbor-flow state belongs to the legacy binary restart layout;
 this branch introduces no additional lateral-connection solver.
 
@@ -199,16 +198,6 @@ At an ordinary local-inertial outlet:
 - a zero or negligible configured slope uses a fixed downstream water level at
   the upstream catchment's bankfull elevation.
 
-[Prescribed boundaries](river-boundaries.md) optionally replace outgoing
-connection discharge or supply external downstream stage. Discharge requests
-use exact substep-integrated series volumes; stage is evaluated at the substep
-start. Discharge-controlled catchments retain the legacy bankfull storage cap,
-including signed prescriptions. External stage leaves internal storage to the
-ordinary continuity calculation.
-
+[Stage observations](river-boundaries.md) target the local catchment storage.
 [Wind stress](wind-stress.md) adds a projected source to the main-channel
-momentum numerator. The source is held fixed through the outer interval.
-Prescribed discharge overrides the momentum result. Incoming routed water
-enters storage at the end of each explicit substep, and continuity clips
-negative storage to zero. Land/river vertical-flux accounting and initialization
-retain their existing formulations.
+momentum numerator and is held fixed through the outer interval.

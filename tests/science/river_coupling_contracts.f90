@@ -1,8 +1,9 @@
 program river_coupling_contracts
-    use forcing, only: allocate_boundary_forcing
+    use forcing, only: allocate_boundary_forcing, boundary_index_by_catchment, boundary_timescale, boundary_flow_limit
+    use state, only: accepted_volume, channel_forward_volume, channel_reverse_volume, withdrawn_volume, added_volume
     use config, only: &
         & boundaries_enabled, &
-        & boundary_discharge, &
+        & boundary_discharge, boundary_stage, &
         & catchment_count, &
         & courant_alpha, &
         & downstream_water_surface_slope, &
@@ -91,6 +92,9 @@ program river_coupling_contracts
     use state, only: reset_river_interval_diagnostics
     implicit none
 
+    real(real64) :: expected
+    integer :: trial
+
     hru_count = 1
     call allocate_config( &
         & 1, &
@@ -163,6 +167,9 @@ program river_coupling_contracts
     boundary_catchment = 1
     boundary_condition = boundary_discharge
     boundary_mode = series_constant
+    boundary_index_by_catchment = 1
+    boundary_timescale = model_timestep
+    boundary_flow_limit = 4
     boundary_constant_value = 4
     substitution_enabled = 1
     precipitation = 0
@@ -172,9 +179,50 @@ program river_coupling_contracts
     catchment_q_current = groundwater_q + subsurface_q + surface_q
     call route_inertial_flow( &
         & 1)
-    if (inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
-    if (current_water_volume(1) /= 100._real64) error stop 'Prescribed volume cap'
-    if (water_surface_elevation(1) /= 1._real64) error stop 'Stage interpolation preceded volume cap'
+    if (inertial_q(1) == 4._real64) error stop 'Assimilation overwrote momentum'
+    if (withdrawn_volume(1) <= 0 .or. added_volume(1) /= 0) error stop 'Expected a lateral withdrawal'
+    if (abs(current_water_volume(1) - (100 + 40 - channel_forward_volume(1) + channel_reverse_volume(1) &
+        & + accepted_volume(1))) > 1.e-10_real64) error stop 'Local water balance'
     if (catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
+
+    ! A saturated withdrawal at a dry cell cannot create water or leave controller debt.
+    previous_water_volume = 0
+    water_depth = 0
+    inertial_q = 0
+    catchment_q_current = 0
+    boundary_constant_value = -10
+    call reset_river_interval_diagnostics(catchment_count, 1)
+    call route_inertial_flow(1)
+    if (current_water_volume(1) /= 0 .or. accepted_volume(1) /= 0) error stop 'Dry-cell withdrawal'
+    ! A level reach at rest has zero channel flux in the first (single) substep.
+    downstream_water_surface_slope = 0
+    courant_alpha = 0.9
+    catchment_q_current = 0
+    boundary_condition = boundary_stage
+    do trial = 1, 3
+        water_depth = 1
+        previous_water_volume = 100
+        stage_table_index = 1
+        inertial_q = 0
+        select case (trial)
+        case (1)
+            boundary_constant_value = 1.6_real64
+            boundary_timescale = 8
+            expected = 120
+        case (2)
+            boundary_constant_value = -3
+            boundary_timescale = 1
+            expected = 20
+        case (3)
+            boundary_constant_value = 2.1_real64
+            boundary_timescale = 4
+            expected = 650
+        end select
+        call reset_river_interval_diagnostics(catchment_count, 1)
+        call route_inertial_flow(1)
+        if (inertial_q(1) /= 0) error stop 'Observed level changed the momentum boundary'
+        if (abs(current_water_volume(1) - expected) > 1.e-10_real64) error stop 'Storage relaxation'
+        if (abs(added_volume(1) - withdrawn_volume(1) - (expected - 100)) > 1.e-10_real64) error stop 'Stage water budget'
+    end do
 
 end program river_coupling_contracts
