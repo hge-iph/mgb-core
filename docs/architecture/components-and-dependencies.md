@@ -45,7 +45,7 @@ procedures can load or restore values in these namespaces.
 | Caller | Scientific responsibility |
 | --- | --- |
 | `runner` | Schedules input loading, prepares catchments and reservoir inputs, initializes methods and couples catchment and river timesteps. |
-| `catchment_balance` | Iterates over active catchments and HRUs, connects energy and water balances, and accumulates area-weighted contributions. |
+| `catchment` | Iterates over active catchments and HRUs, connects energy and water balances, and accumulates area-weighted contributions. |
 | `soil_water_balance` | Selects the soil method and supplies the state for one catchment/HRU and coefficients for its subbasin/HRU. |
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |

@@ -25,7 +25,7 @@ CLASSIFICATION = {
     "date_time": "common",
     "attributes": "vars", "config": "vars", "forcing": "vars",
     "parameters": "vars", "state": "vars",
-    "catchment_balance": "hydrology", "river_muskingum": "hydrology",
+    "catchment": "hydrology", "river_muskingum": "hydrology",
     "river_inertial": "hydrology", "reservoirs": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
@@ -239,7 +239,7 @@ def expected_location(name: str, category: str) -> str:
 
 # The scheduler calls processes, which adapt shared state to equation kernels.
 SCIENCE_CALLS = {
-    "catchment_balance": {"radiation", "surface_evapotranspiration", "interception", "soil_water_balance",
+    "catchment": {"radiation", "surface_evapotranspiration", "interception", "soil_water_balance",
                   "open_water", "runoff_routing"},
     "radiation": {"radiation_balance"},
     "surface_evapotranspiration": {"penman_monteith"},

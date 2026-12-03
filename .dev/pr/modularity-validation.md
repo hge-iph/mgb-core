@@ -89,8 +89,8 @@ tests, with the inherited Magdalena inertial reference failure.
 
 The runner owns catchment–river sequencing and rounded discharge history.
 The former standalone coupling and channel-routing wrappers are removed.
-`catchment/balance.f90` replaces `catchment/catchment.f90`, and its module
-is named `catchment_balance`.
+The catchment sequence lives in `catchment/catchment.f90`, with module
+`catchment`.
 
 The static reader returns raw catchment IDs and geometry. The runner derives
 reference discharge, outlets and length floors, redistributes open-water

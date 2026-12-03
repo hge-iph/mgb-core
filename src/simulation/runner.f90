@@ -11,7 +11,7 @@ contains
     subroutine prepare_simulation
         use river_muskingum, only: calculate_muskingum_cunge_parameters
         use river_inertial, only: prepare_inertial_routing
-        use catchment_balance, only: calculate_catchment_time_of_concentration
+        use catchment, only: calculate_catchment_time_of_concentration
         use meteorological_io, only: &
             & open_meteorological_inputs, &
             & read_climatology
@@ -76,7 +76,7 @@ contains
     subroutine run_simulation
         use river_muskingum, only: initialize_muskingum_cunge_routing
         use river_inertial, only: initialize_inertial_routing
-        use catchment_balance, only: initialize_catchment
+        use catchment, only: initialize_catchment
         use hotstart_io, only: &
             & read_hotstart, &
             & read_hotstart_schedule, &
@@ -426,7 +426,7 @@ contains
 
     subroutine run_hydrology_step( &
         & i_step)
-        use catchment_balance, only: update_catchment
+        use catchment, only: update_catchment
         use river_muskingum, only: route_muskingum_cunge_network
         use river_inertial, only: route_inertial_flow
         use config, only: &

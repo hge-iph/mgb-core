@@ -9,7 +9,7 @@ program model_settings_driver
     use configuration_io, only: read_model_configuration
     use runner, only: prepare_catchment_inputs
     use static_input_io, only: read_catchment_inputs
-    use catchment_balance, only: initialize_catchment, update_catchment
+    use catchment, only: initialize_catchment, update_catchment
     use river_muskingum, only: calculate_muskingum_cunge_parameters, &
         & initialize_muskingum_cunge_routing, route_muskingum_cunge_network
     use hotstart_io, only: read_hotstart

@@ -5,7 +5,7 @@ sequencing, forcing, checkpoints and output. For each outer timestep its
 `run_hydrology_step` calls the catchment balance, executes the selected river
 schedule and records rounded inertial discharge for the following interval.
 
-`src/hydrology/catchment/balance.f90` contains the HRU sequence. The process
+`src/hydrology/catchment/catchment.f90` contains the HRU sequence. The process
 entry points beneath `catchment/` select equations and supply their inputs.
 The river methods own their internal substeps and reservoir boundary timing.
 

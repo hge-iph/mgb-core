@@ -1,4 +1,4 @@
-module catchment_balance
+module catchment
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
     implicit none
@@ -509,4 +509,4 @@ contains
         return
     end subroutine update_catchment
 
-end module catchment_balance
+end module catchment

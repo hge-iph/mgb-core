@@ -38,7 +38,7 @@ set(MGB_VARIABLE_SOURCES
 set(MGB_HYDROLOGY_SOURCES
     src/hydrology/catchment/canopy/interception.f90
     src/hydrology/catchment/canopy/storage_capacity.f90
-    src/hydrology/catchment/balance.f90
+    src/hydrology/catchment/catchment.f90
     src/hydrology/catchment/linear_stores.f90
     src/hydrology/catchment/open_water.f90
     src/hydrology/catchment/runoff_routing.f90
