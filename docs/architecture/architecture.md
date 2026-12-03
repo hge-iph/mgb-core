@@ -1,24 +1,32 @@
 # Architecture overview
 
-The runner schedules forcing, checkpoints and output. For each outer timestep
-it calls `advance_hydrology` in `src/hydrology/coupling.f90`. This routine
-advances catchments, advances the river, and records inertial discharge for
-reservoir interpolation in the following interval.
+The runner owns model preparation, routing-dependent setup, catchment–river
+sequencing, forcing, checkpoints and output. For each outer timestep its
+`run_hydrology_step` calls the catchment balance, executes the selected river
+schedule and records rounded inertial discharge for the following interval.
+
+`src/hydrology/catchment/balance.f90` contains the HRU sequence. The process
+entry points beneath `catchment/` select equations and supply their inputs.
+The river methods own their internal substeps and reservoir boundary timing.
 
 ```mermaid
 flowchart TD
-    MAIN[main] --> R[run_simulation]
-    R --> IO[Read forcing and write records]
-    R --> C[advance_hydrology]
-    C --> L[update_catchment]
-    C --> H[advance_routing]
-    L -->|Current lateral flows and floodplain exchanges| H
-    H -. Flooded area at next outer step .-> L
+    MAIN[main] --> P[runner preparation]
+    P --> IO[Read raw inputs]
+    P --> S[Prepare catchments and reservoir routing]
+    P --> R[run_timestep_loop]
+    R --> F[Read forcing]
+    F --> H[run_hydrology_step in runner]
+    H --> L[update_catchment]
+    H --> M[Selected river method]
+    L -->|Lateral flows and floodplain exchanges| M
+    M -. Flooded area at next outer step .-> L
+    H --> O[Pack and write output]
 ```
 
 | Source | Responsibility |
 | --- | --- |
-| `simulation/` | Application startup, run lifecycle and calendar |
+| `simulation/` | Application startup, scientific preparation, coupling, run lifecycle and calendar |
 | `hydrology/catchment/` | HRU processes and terrestrial runoff routing |
 | `hydrology/river/` | Network integration and reservoir operations |
 | `common/vars/` | Flat `attributes`, `config`, `forcing`, `parameters` and `state` modules |

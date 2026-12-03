@@ -11,8 +11,8 @@ private helper or a procedure-local section.
 | --- | --- | --- |
 | `ALLOCA_VARS` | *Routines:*<br>`allocate_attributes`<br>`allocate_config`<br>`allocate_forcing`<br>`allocate_parameters`<br>`allocate_state`<br>matching `deallocate_*` procedures<br><br>*Modules:*<br>`common/vars/attributes.f90`<br>`common/vars/config.f90`<br>`common/vars/forcing.f90`<br>`common/vars/parameters.f90`<br>`common/vars/state.f90` | Allocate and release shared namespaces<br><br>Split by data owner |
 | `ALLOCA_VARSINERC` | *Routines:*<br>`allocate_attributes`<br>`allocate_config`<br>`allocate_parameters`<br>`allocate_state`<br>matching `deallocate_*` procedures<br><br>*Modules:*<br>`common/vars/attributes.f90`<br>`common/vars/config.f90`<br>`common/vars/parameters.f90`<br>`common/vars/state.f90` | Allocate and release inertial-routing data<br><br>Split by data owner |
-| `CELULA` | *Routines:*<br>`update_catchment`<br><br>*Modules:*<br>`hydrology/catchment/catchment.f90` | HRU water balance and catchment aggregation<br><br>Consolidated |
-| `CondInic` | *Routines:*<br>`initialize_catchment`<br><br>*Modules:*<br>`hydrology/catchment/catchment.f90` | Initialize soil and terrestrial storages<br><br>Renamed and consolidated |
+| `CELULA` | *Routines:*<br>`update_catchment`<br><br>*Modules:*<br>`hydrology/catchment/balance.f90` | HRU water balance and catchment aggregation<br><br>Consolidated |
+| `CondInic` | *Routines:*<br>`initialize_catchment`<br><br>*Modules:*<br>`hydrology/catchment/balance.f90` | Initialize soil and terrestrial storages<br><br>Renamed and consolidated |
 | `EVAPO` | *Routines:*<br>`calculate_et_demand`<br>`calculate_net_radiation`<br><br>*Modules:*<br>`hydrology/catchment/surface_energy/evapotranspiration.f90`<br>`hydrology/catchment/surface_energy/radiation.f90` | Energy balance and evapotranspiration<br><br>Called by the HRU sequence |
 | `FINT` | *Routines:*<br>`linear_interpolate`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Private interpolation for initial flooded area |
 | `flood_continuity` | *Routines:*<br>`update_inertial_continuity`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Update inertial water continuity<br><br>Renamed |
@@ -25,8 +25,8 @@ private helper or a procedure-local section.
 | `flood_timestep` | *Routines:*<br>`calculate_inertial_timestep`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Select inertial substeps<br><br>Renamed |
 | `flood_TOPO` | *Routines:*<br>`build_flood_topology`<br><br>*Modules:*<br>`hydrology/river/local_inertial.f90` | Build upstream connectivity<br><br>Renamed |
 | `flood_WRITEHOT` | *Routines:*<br>`write_hotstart`<br><br>*Modules:*<br>`io/hotstart_io.f90` | Serialize model state<br><br>Renamed and moved |
-| `LE_RESERV` | *Routines:*<br>`read_reservoir_data`<br>`initialize_reservoir_state`<br><br>*Modules:*<br>`io/reservoir_io.f90`<br>`hydrology/river/reservoir/operation.f90` | Read and initialize reservoir data<br><br>Split between I/O and hydrology |
-| `LECELL` | *Routines:*<br>`read_catchment_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read catchment network and HRU fractions<br><br>Renamed and moved |
+| `LE_RESERV` | *Routines:*<br>`read_reservoir_configuration`<br>`read_reservoir_outflows`<br>`prepare_reservoir_routing`<br>`initialize_reservoir_state`<br><br>*Modules:*<br>`io/reservoir_io.f90`<br>`hydrology/river/reservoir/operation.f90` | Read and initialize reservoir data<br><br>Split between I/O and hydrology |
+| `LECELL` | *Routines:*<br>`read_catchment_data`<br>`prepare_catchment_inputs`<br><br>*Modules:*<br>`io/static_input_io.f90`<br>`simulation/runner.f90` | Read catchment network and HRU fractions<br><br>Renamed and moved |
 | `LEFLOODPLN` | *Routines:*<br>`read_floodplain_text_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read text floodplain geometry and face connections<br><br>Renamed and moved |
 | `LESUBST` | *Routines:*<br>`read_substitution_flows`<br><br>*Modules:*<br>`io/reservoir_io.f90` | Read substituted discharge series<br><br>Renamed and moved |
 | `LEUSO` | *Routines:*<br>`read_calibrated_parameters`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read soil and routing parameters<br><br>Renamed and moved |
@@ -34,7 +34,7 @@ private helper or a procedure-local section.
 | `MET_INPUT_FILES` | *Routines:*<br>`open_meteorological_inputs`<br>`close_meteorological_inputs`<br>`manage_meteorological_input_files`<br><br>*Modules:*<br>`io/meteorological_io.f90` | Manage meteorological file streams<br><br>Split into focused procedures |
 | `MODELO` | *Routines:*<br>`run_timestep_loop`<br><br>*Modules:*<br>`simulation/runner.f90` | Execute timestep operations<br><br>Renamed and reorganized |
 | `MUSK` | *Routines:*<br>`route_muskingum_cunge`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge.f90` | Route discharge through one reach<br><br>Renamed |
-| `PARCEL` | *Routines:*<br>`calculate_catchment_time_of_concentration`<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/catchment/catchment.f90`<br>`hydrology/river/muskingum_cunge.f90` | Prepare catchment and routing parameters<br><br>Split by responsibility |
+| `PARCEL` | *Routines:*<br>`calculate_catchment_time_of_concentration`<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/catchment/balance.f90`<br>`hydrology/river/muskingum_cunge.f90` | Prepare catchment and routing parameters<br><br>Split by responsibility |
 | `PARCUNGE` | *Routines:*<br>`calculate_muskingum_cunge_parameters`<br><br>*Modules:*<br>`hydrology/river/muskingum_cunge.f90` | Prepare Muskingum-Cunge coefficients<br><br>Renamed |
 | `RADIACAO` | *Routines:*<br>`calculate_net_radiation`<br><br>*Modules:*<br>`hydrology/catchment/surface_energy/radiation.f90` | Calculate net radiation<br><br>Called by the HRU sequence |
 | `READ_CLIM_AVG` | *Routines:*<br>`read_climatology`<br><br>*Modules:*<br>`io/meteorological_io.f90` | Read monthly climatology records<br><br>Renamed and moved |

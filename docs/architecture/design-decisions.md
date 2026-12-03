@@ -22,7 +22,7 @@ responsibilities:
 | `common/vars` | Shared model storage |
 | `common` | Utilities independent of model layers |
 
-Scientific coupling belongs to hydrology. The runner owns the application lifecycle, and each river method owns its integration schedule.
+The runner owns scientific preparation, catchment–river coupling and the application lifecycle. Each river method owns its integration schedule. Process modules select methods and supply their inputs.
 
 ## Role-based module storage
 
@@ -43,8 +43,10 @@ migration.
 ## Centralized runtime I/O
 
 Modules under `src/io` own all model input, output, hotstart, and log files.
-Hydrology reads and updates model variables but does not open, close, or
-serialize model files.
+The runner decides when each input is required. Readers parse the records and
+check raw values. The runner applies catchment preparation and calls reservoir
+preparation for topology and hydraulic-table changes. Hydrology reads and
+updates model variables.
 
 This boundary keeps file layouts out of scientific kernels and gives each
 runtime file a clear owner. I/O modules depend on shared variables and common

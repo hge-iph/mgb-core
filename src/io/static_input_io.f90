@@ -8,10 +8,14 @@ module static_input_io
 
 contains
 
-    subroutine read_catchment_inputs
-        use config, only: io_unit_log
+    subroutine read_catchment_inputs( &
+        & catchment_id)
+        use config, only: &
+            & catchment_count, &
+            & io_unit_log
 
         implicit none
+        integer(int32), intent(out) :: catchment_id(catchment_count)
 
         write (*, *) 'Reading vegetation parameters...'
         write (io_unit_log, *) 'Reading vegetation parameters...'
@@ -21,7 +25,8 @@ contains
         call read_calibrated_parameters
         write (*, *) 'Reading mini.gtp file...'
         write (io_unit_log, *) 'Reading mini.gtp file...'
-        call read_catchment_data
+        call read_catchment_data( &
+            & catchment_id)
         write (*, *) 'Reading observed discharge, substitution flows, and climate data...'
         write (io_unit_log, *) 'Reading observed discharge, substitution flows, and climate data...'
     end subroutine read_catchment_inputs
@@ -189,18 +194,14 @@ contains
         return
     end
 
-    subroutine read_catchment_data
+    subroutine read_catchment_data( &
+        & catchment_id)
         use config, only: &
             & catchment_count, &
             & io_unit_catchment_data, &
-            & first_subbasin, &
             & hru_count, &
-            & routing_mode, &
             & input_directory, &
-            & last_subbasin, &
-            & routing_method, &
-            & reference_discharge_coefficient, &
-            & reference_discharge_exponent
+            & routing_method
         use attributes, only: &
             & bankfull_depth, &
             & catchment_area, &
@@ -217,30 +218,14 @@ contains
             & river_length, &
             & river_slope, &
             & river_width
-        use parameters, only: &
-            & max_soil_water_storage, &
-            & capillary_threshold_fraction, &
-            & reference_q, &
-            & subbasin_outlet_catchment
-
-        implicit none
-        integer(int32) :: catchment_id(catchment_count)
-        integer(int32) :: i_hru_new
-        integer(int32) :: enabled_outlet_index
+        integer(int32), intent(out) :: catchment_id(catchment_count)
         integer(int32) :: input_catchment_sequence
         integer(int32) :: i_catch
         integer(int32) :: i_hru
-        integer(int32) :: i_sub
-        real(real32) :: max_enabled_drainage_area
-        real(real32) :: redistributed_water_hru_percentage
-        real(real32) :: redistributed_share
-
-        max_enabled_drainage_area = 0.0
 
         open (io_unit_catchment_data, file=input_directory//'mini.gtp', status='OLD')
         read (io_unit_catchment_data, 77)
 
-        subbasin_outlet_catchment = -999999
         do i_catch = 1, catchment_count
             read (io_unit_catchment_data, *) input_catchment_sequence, catchment_id(i_catch), &
                 & catchment_lon(i_catch), catchment_lat(i_catch), &
@@ -252,9 +237,6 @@ contains
                 & river_width(i_catch), bankfull_depth(i_catch), &
                 & n_manning(i_catch), (hru_percentage(i_catch, i_hru), &
                 & i_hru=1, hru_count)
-
-            ! Upstream drainage area from mini.gtp is in km2; reference discharge is in m3/s.
-            reference_q(i_catch) = reference_discharge_coefficient*drainage_area(i_catch)**reference_discharge_exponent
 
             ! Check errors in HRU fractions:
             if (sum(hru_percentage(i_catch, :)) > 100.01 .or. &
@@ -268,98 +250,13 @@ contains
                     & :)), ' at HRU', maxloc(hru_percentage(i_catch, :))
                 read (*, *)
             end if
-            ! Define outlet of sub-basins:
-            ! Outlet equals catchment of larger ID code.
-            i_sub = catchment_subbasin(i_catch)
-            if (subbasin_outlet_catchment(i_sub) < &
-                & catchment_id(i_catch)) &
-                & subbasin_outlet_catchment(i_sub) &
-                & = catchment_id(i_catch)
-
-            ! Route catchments in disabled subbasins with the constant-slope outlet condition.
-            if ((catchment_subbasin(i_catch) < first_subbasin) .or. &
-                & (catchment_subbasin(i_catch) > last_subbasin)) then
-                downstream_catchment(i_catch) = -1
-            else
-                if (drainage_area(i_catch) > max_enabled_drainage_area) then
-                    enabled_outlet_index = i_catch
-                    max_enabled_drainage_area = drainage_area(i_catch)
-                end if
-            end if
-
         end do
 
-        downstream_catchment(enabled_outlet_index) = -1
-
-        ! Sub-basins = 1
-        write (*, *) ''
-        write (*, *) 'Minimun reach lenght set to 2.5 km'
-        ! Correct length of main river. Minimum length = 2.5 km:
-        do i_catch = 1, catchment_count
-            river_length(i_catch) = max(river_length(i_catch), 2.5)
-        end do
-        ! Change units of river slope to m/m
-        write (*, *) 'Reach slopes from geometry transformed to m/m'
+        ! mini.gtp slopes are supplied in m/km; model geometry uses m/m.
         river_slope = river_slope/1000.0
-        ! Correct length of longest tributary:
-        write (*, *) 'Minimum tributarie lenght set to 0.001 km'
-        do i_catch = 1, catchment_count
-            longest_reach_length(i_catch) = max(longest_reach_length(i_catch), 0.001)
-        end do
-        write (*, *) 'Radiation calculation is using sunshine'
-
-        ! Redistribute the water HRU before hydrodynamic routing.
-        if (routing_mode == 1) then
-            write (*, *) 'Redistributing the area of HRU water to other uses'
-            !read_calibrated_parameters.F90 must be called before this
-            do i_catch = 1, catchment_count
-                i_sub = catchment_subbasin(i_catch)
-                redistributed_water_hru_percentage = 0.0
-                !HRU loop
-                do i_hru = 1, hru_count
-                    if (max_soil_water_storage(i_sub, i_hru) < 0.001) then
-                        if (hru_percentage(i_catch, i_hru) > 99.999) then
-                            do i_hru_new = 1, hru_count
-                                !HRUs will have the same area
-                                hru_percentage(i_catch, i_hru) = 100./real(hru_count, real64)
-                            end do
-                        end if
-                        !Eliminating HRU water
-                        redistributed_water_hru_percentage = hru_percentage(i_catch, i_hru)
-                        hru_percentage(i_catch, i_hru) = 0.0
-                    end if
-                end do
-                ! Redistribute the removed water-HRU fraction among the other HRUs.
-                do i_hru = 1, hru_count
-                    redistributed_share = hru_percentage(i_catch, i_hru)*redistributed_water_hru_percentage
-                    redistributed_share = redistributed_share/(100. - redistributed_water_hru_percentage)
-                    hru_percentage(i_catch, i_hru) = hru_percentage(i_catch, i_hru) + redistributed_share
-                end do
-            end do
-        end if
-
-        ! Validate direct WC after redistribution establishes active HRU fractions.
-        do i_catch = 1, catchment_count
-            i_sub = catchment_subbasin(i_catch)
-            if (i_sub < first_subbasin .or. i_sub > last_subbasin) cycle
-            do i_hru = 1, hru_count
-                if (hru_percentage(i_catch, i_hru) < 0.0001 .or. &
-                    & max_soil_water_storage(i_sub, i_hru) <= 0.001) cycle
-                if (.not. ieee_is_finite(capillary_threshold_fraction(i_sub, i_hru)) .or. &
-                    & capillary_threshold_fraction(i_sub, i_hru) <= 0.0 .or. &
-                    & capillary_threshold_fraction(i_sub, i_hru) >= 1.0) then
-                    write (*, *) 'Invalid WC at catchment, subbasin, HRU:', i_catch, i_sub, i_hru
-                    error stop 'soil.par WC must be finite and in (0,1) for active soil HRUs'
-                end if
-            end do
-        end do
-
-        write (*, *) ''
-
         close (io_unit_catchment_data)
 77      format(i5, 2f15.3, i5, 2f10.1, 2i5, f10.2, f10.6, i5, 6f5.1)
-        return
-    end
+    end subroutine read_catchment_data
 
 
     subroutine read_floodplain_binary_data

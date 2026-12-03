@@ -143,6 +143,12 @@ table builder; area data provide the fixed floodplain point records. Their
 byte order and precision are defined by the source records, not by the
 filename extension.
 
+The runner selects reservoir input loading. `reservoir_io` returns the
+simulation flags and catchment lists from `reservoir_config.txt`. Reservoir
+preparation applies dam mappings, routing-link changes and constant-area
+lake volume tables. The outflow reader aligns records with the simulation
+calendar, and reservoir preparation identifies the first positive observation.
+
 ## Hotstarts
 
 Hotstarts are named runoff_state_DATE.bin and

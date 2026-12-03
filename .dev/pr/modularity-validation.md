@@ -60,13 +60,13 @@ throughfall, ET resistance carry and rounded previous outer discharge. The
 Muskingum-Cunge source retains its contents in the river directory.
 
 The catchment file is split into the HRU coordinator, process entry points
-and equation procedures. The river coordinator collects routing lifecycle
-calls. Reservoir release and volume limiting remain inside inertial substeps.
+and equation procedures. The runner collects routing lifecycle calls and catchment–river coupling. Reservoir release and volume limiting remain inside inertial substeps.
 The interpolation helper is private to inertial routing. The unused runtime
 support module is removed.
 
 The configuration reader adds selector keys and rejects unsupported values.
 Output I/O gains record packing, while hydrology owns the discharge history.
+Catchment and reservoir readers expose file data to scientific preparation.
 The remaining I/O files, `main.f90` and `date_time.f90` match the settings
 base. CMake shares compiled model objects between the executable and focused
 tests. The architecture checker records the process call graph and permits
@@ -78,3 +78,38 @@ scientific handoffs and serialization. Formatting, all 31 architecture and
 format-tool unit tests, the strict MkDocs site, the downloadable preview build
 and whitespace checks passed. Historical regression-release preparation
 records from the settings base are retained.
+
+
+## Runner and input-preparation follow-up
+
+The same environment and build commands above validate the follow-up to
+`a618a8f`. All seven basin output products match `a618a8f` byte for byte
+with GNU Fortran and Intel ifx. Both complete CTest suites pass eight of nine
+tests, with the inherited Magdalena inertial reference failure.
+
+The runner owns catchment–river sequencing and rounded discharge history.
+The former standalone coupling and channel-routing wrappers are removed.
+`catchment/balance.f90` replaces `catchment/catchment.f90`, and its module
+is named `catchment_balance`.
+
+The static reader returns raw catchment IDs and geometry. The runner derives
+reference discharge, outlets and length floors, redistributes open-water
+HRUs, then validates WC for active soil HRUs. Slope unit conversion remains
+part of decoding the input representation.
+
+Reservoir I/O returns flags and per-reservoir catchment lists in temporary
+arrays. It validates record dimensions and catchment indices before those
+records reach preparation. The runner selects outflow loading. Reservoir
+preparation applies dam mapping, upstream-link termination, constant-area
+lake volume tables and series activation. Observation date alignment stays
+with the outflow reader. Integer elevation conversion and single-precision
+volume increments retain the existing lake-table calculation.
+
+Focused tests use the production runner entry points to check raw HRU
+fractions, length floors, redistribution and active-soil validation. The
+reservoir contract reads synthetic configuration and dated outflows through
+the runner, covering dam mapping, upstream termination, lake volumes, legacy
+rounding, missing and zero observations, empty catchment lists and independent
+simulation/lake flags. Disabled reservoirs complete preparation with the
+outflow file absent. The four scientific contracts still link the production
+model objects.

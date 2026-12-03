@@ -100,8 +100,8 @@ program output_independence_contracts
         & water_surface_elevation, &
         & year
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use catchment, only: initialize_catchment
-    use coupling, only: advance_hydrology
+    use catchment_balance, only: initialize_catchment
+    use runner, only: run_hydrology_step
     use output_io, only: pack_model_outputs
     use reservoirs, only: initialize_reservoir_state
     implicit none
@@ -209,7 +209,7 @@ program output_independence_contracts
         substitution_enabled = 0
         call initialize_reservoir_state
         do i_step = 1, 3
-            call advance_hydrology( &
+            call run_hydrology_step( &
                 & i_step)
             if (run == 2) then
                 call pack_model_outputs

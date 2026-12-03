@@ -38,7 +38,7 @@ set(MGB_VARIABLE_SOURCES
 set(MGB_HYDROLOGY_SOURCES
     src/hydrology/catchment/canopy/interception.f90
     src/hydrology/catchment/canopy/storage_capacity.f90
-    src/hydrology/catchment/catchment.f90
+    src/hydrology/catchment/balance.f90
     src/hydrology/catchment/linear_stores.f90
     src/hydrology/catchment/open_water.f90
     src/hydrology/catchment/runoff_routing.f90
@@ -48,8 +48,6 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/catchment/surface_energy/penman_monteith.f90
     src/hydrology/catchment/surface_energy/radiation.f90
     src/hydrology/catchment/surface_energy/surface_radiation_balance.f90
-    src/hydrology/coupling.f90
-    src/hydrology/river/channel_routing.f90
     src/hydrology/river/local_inertial.f90
     src/hydrology/river/muskingum_cunge.f90
     src/hydrology/river/reservoir/operation.f90

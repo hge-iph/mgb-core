@@ -44,20 +44,22 @@ procedures can load or restore values in these namespaces.
 
 | Caller | Scientific responsibility |
 | --- | --- |
-| `coupling` | Calls the catchment and river entry points once per outer timestep. |
-| `catchment` | Iterates over active catchments and HRUs, connects energy and water balances, and accumulates area-weighted contributions. |
+| `runner` | Schedules input loading, prepares catchments and reservoir inputs, initializes methods and couples catchment and river timesteps. |
+| `catchment_balance` | Iterates over active catchments and HRUs, connects energy and water balances, and accumulates area-weighted contributions. |
 | `soil_water_balance` | Selects the soil method and supplies the state for one catchment/HRU and coefficients for its subbasin/HRU. |
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
-| `channel_routing` | Prepares and initializes routing, preserves lateral boundary history and advances the selected method over the outer interval. |
 | `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps and boundary conditions. |
-| `reservoirs` | Supplies the selected release and storage constraint at a mapped reach. |
+| `reservoirs` | Prepares dam mappings, topology, lake-volume tables and series activation, then supplies the selected release and storage constraint at a mapped reach. |
 
 ## Module dependencies
 
 The runner calls hydrology and I/O. Scientific coordinators call process
 routines, which can read the five variable modules and pass explicit
-arguments to equation kernels. I/O reads and writes the shared arrays.
+arguments to equation kernels. I/O reads and writes the shared arrays and
+returns raw reservoir records to the runner through temporary arrays. It uses
+configuration for paths, units, dimensions and record interpretation. The
+runner selects inputs and applies scientific preparation.
 Utilities depend only on other utilities. The variable modules receive
 allocation dimensions as arguments.
 

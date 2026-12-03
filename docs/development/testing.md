@@ -312,7 +312,11 @@ ordinary tests consume the pinned data.
 
 `process_contracts` checks soil balance and bounds for wet, dry, saturated, and
 subdaily inputs; interception balance and energy sharing; and ET resistance carry. `reservoir_contracts` checks unmapped reaches, missing and zero targets, interpolation over the current interval,
-and activation of the existing storage cap. `river_coupling_contracts` exercises the actual river coordinator over multiple
+and activation of the existing storage cap. It also calls the runner’s reservoir
+preparation with input files, covering dam mappings, upstream links, lake
+volumes, date alignment, empty reservoir lists and disabled reservoirs.
+The model-settings tests check raw HRU inputs and the runner’s redistribution
+and active-HRU WC validation. `river_coupling_contracts` exercises the runner over multiple
 CFL intervals with defined discharge history, current lateral flow, a prescribed
 release, and the existing storage cap. These executables link the same
 scientific objects as `mgb_model`.

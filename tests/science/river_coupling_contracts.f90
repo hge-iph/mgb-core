@@ -68,8 +68,7 @@ program river_coupling_contracts
         & water_depth, &
         & water_surface_elevation, &
         & year
-    use coupling, only: advance_hydrology
-    use channel_routing, only: advance_routing
+    use runner, only: run_hydrology_step
     implicit none
 
 
@@ -147,17 +146,14 @@ program river_coupling_contracts
     reservoir_start_timestep = 1
     allocate (reservoir_outflow(1, 1))
     reservoir_outflow = 4
-    call advance_routing( &
+    substitution_enabled = 1
+    precipitation = 0
+    call run_hydrology_step( &
         & 1)
     if (inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
     if (current_water_volume(1) /= 100._real64) error stop 'Prescribed volume cap'
     if (water_surface_elevation(1) /= 1._real64) error stop 'Stage interpolation preceded volume cap'
-    if (previous_outer_discharge(1) /= 8) error stop 'Substep changed outer-step history'
+    if (previous_outer_discharge(1) /= 4) error stop 'Outer-step discharge history'
     if (catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 
-    substitution_enabled = 1
-    precipitation = 0
-    call advance_hydrology( &
-        & 1)
-    if (previous_outer_discharge(1) /= 4) error stop "Outer-step discharge history"
 end program river_coupling_contracts

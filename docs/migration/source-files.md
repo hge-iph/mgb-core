@@ -10,8 +10,8 @@ multiple modules after the refactor.
 | `1main.f90` | `simulation/main.f90`<br>`io/log_io.f90` | Program startup, top-level lifecycle, and log setup<br><br>Split between application control and log I/O |
 | `alloca_vars.f90` | `common/vars/attributes.f90`<br>`common/vars/config.f90`<br>`common/vars/forcing.f90`<br>`common/vars/parameters.f90`<br>`common/vars/state.f90`<br>`simulation/main.f90` | Allocation and release of shared model data<br><br>Split by namespace and lifecycle |
 | `alloca_varsinerc.f90` | `common/vars/attributes.f90`<br>`common/vars/config.f90`<br>`common/vars/parameters.f90`<br>`common/vars/state.f90`<br>`simulation/main.f90` | Allocation and release of inertial-routing data<br><br>Split by namespace |
-| `celula.f90` | `hydrology/catchment/catchment.f90` | Catchment and HRU water balance<br><br>Consolidated into catchment procedures |
-| `condinic.f90` | `hydrology/catchment/catchment.f90` | Initial water-balance conditions<br><br>Absorbed into catchment initialization |
+| `celula.f90` | `hydrology/catchment/balance.f90` | Catchment and HRU water balance<br><br>Consolidated into catchment procedures |
+| `condinic.f90` | `hydrology/catchment/balance.f90` | Initial water-balance conditions<br><br>Absorbed into catchment initialization |
 | `evapo.f90` | `hydrology/catchment/surface_energy/evapotranspiration.f90` | Evapotranspiration demand and partitioning<br><br>Called by the HRU sequence |
 | `fint.f90` | `hydrology/river/local_inertial.f90` | Private linear interpolation for initial flooded area |
 | `flood_continuity.f90` | `hydrology/river/local_inertial.f90` | Local-inertial continuity update<br><br>Consolidated in inertial routing |
@@ -25,7 +25,7 @@ multiple modules after the refactor.
 | `flood_topo.f90` | `hydrology/river/local_inertial.f90` | Upstream topology construction<br><br>Consolidated in inertial routing |
 | `flood_writehot.f90` | `io/hotstart_io.f90` | Hotstart state writes<br><br>Consolidated in hotstart I/O |
 | `le_reserv.f90` | `io/reservoir_io.f90`<br>`hydrology/river/reservoir/operation.f90` | Reservoir data and initialization<br><br>Split between I/O and hydrology |
-| `lecell.f90` | `io/static_input_io.f90` | Catchment geometry, network, and HRU fractions<br><br>Moved to static I/O |
+| `lecell.f90` | `io/static_input_io.f90`<br>`simulation/runner.f90` | Raw catchment inputs and scientific preparation |
 | `lefloodpln.f90` | `io/static_input_io.f90` | Floodplain stage-area and face-connection text<br><br>Moved to static I/O |
 | `lesubst.f90` | `io/reservoir_io.f90` | Substitution-flow input<br><br>Moved to reservoir I/O |
 | `leuso.f90` | `io/static_input_io.f90` | Calibrated soil and routing parameters<br><br>Moved to static I/O |
@@ -33,7 +33,7 @@ multiple modules after the refactor.
 | `met_input_files.f90` | `io/meteorological_io.f90` | Open and close meteorological streams<br><br>Consolidated in meteorological I/O |
 | `modelo.f90` | `simulation/runner.f90` | Timestep loop and per-step process order<br><br>Reorganized into runner procedures |
 | `musk.f90` | `hydrology/river/muskingum_cunge.f90` | Muskingum-Cunge reach routing kernel<br><br>Consolidated and renamed |
-| `parcel.f90` | `hydrology/catchment/catchment.f90`<br>`hydrology/river/muskingum_cunge.f90` | Catchment and river parameter preparation<br><br>Split by responsibility |
+| `parcel.f90` | `hydrology/catchment/balance.f90`<br>`hydrology/river/muskingum_cunge.f90` | Catchment and river parameter preparation<br><br>Split by responsibility |
 | `parcunge.f90` | `hydrology/river/muskingum_cunge.f90` | Muskingum-Cunge routing parameters<br><br>Consolidated in routing module |
 | `radiacao.f90` | `hydrology/catchment/surface_energy/radiation.f90` | Net radiation calculations<br><br>Called by the HRU sequence |
 | `read_clim_avg.f90` | `io/meteorological_io.f90` | Monthly climatology input<br><br>Moved to meteorological I/O |

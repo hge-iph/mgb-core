@@ -75,5 +75,5 @@ arguments or temporaries in `calculate_penman_monteith` and
 | `HRX` | — | Declared in the legacy `VARS_INERC` module but never referenced by legacy routines; no current successor |
 
 Other legacy calculation temporaries, including `WX`, `BX`, `SDECL`, `XLADO`,
-and loop counters, are local to `catchment`, `river_muskingum`, or
+and loop counters, are local to `catchment_balance`, `river_muskingum`, or
 `river_inertial`, or have been removed when unused.
