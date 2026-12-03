@@ -35,7 +35,6 @@ module river_muskingum
         & reference_q, &
         & wave_celerity
     use state, only: &
-        & assimilation_flow, &
         & catchment_q_current, &
         & catchment_q_previous, &
         & flow_velocity, &
@@ -70,9 +69,7 @@ module river_muskingum
         & surface_routing_volume
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
-    use river_prescribed_boundary, only: &
-        & discharge_correction_volume, &
-        & boundary_is_active
+    use river_prescribed_boundary, only: discharge_correction_volume
     implicit none
     private
     public :: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, &
@@ -329,14 +326,6 @@ contains
 
             site = 0
             if (boundaries_enabled == 1) site = boundary_index_by_catchment(i_catch)
-
-            if (site > 0) then
-                if (.not. boundary_is_active(site, outer_start)) then
-                    ! A headwater needs a one-sided inlet at the first gap after a correction.
-                    if (muskingum_reach_count(i_catch) > 0 .or. assimilation_flow(i_catch) == 0) site = 0
-                    assimilation_flow(i_catch) = 0
-                end if
-            end if
 
             !Catchment with river
             if (muskingum_reach_count(i_catch) .gt. 0) then

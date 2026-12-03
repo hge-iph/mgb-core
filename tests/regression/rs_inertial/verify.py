@@ -85,6 +85,30 @@ def outlet_checks(executable, sample, directory):
     if ' gauge ' not in assimilated or ' sea ' in assimilated:
         raise ValueError('Hydraulic and local observations require separate ledgers')
 
+    # Restart during simultaneous stage and discharge observation gaps.
+    entries = [line for line in original if line.split()[1] != '8337']
+    entries += ['sea 8529 downstream stage interpolated stage20',
+                'gauge 8529 prescription stage instantaneous test',
+                'release 8337 prescription discharge instantaneous gap']
+    boundary.write_text('\n'.join(entries) + '\n')
+    series.write_text('2026 2 20 0 20\n2026 2 20 1 20\n2026 2 20 2 20\n')
+    (inputs / 'boundary_series/gap.txt').write_text('2026 2 20 0 135\n2026 2 20 1 135\n2026 2 20 2 135\n')
+    full, first, second = [directory / n for n in ('gap-full', 'gap-first', 'gap-second')]
+    simulate(executable, local, full, 0, 5, local / 'hotstart')
+    simulate(executable, local, first, 0, 2, local / 'hotstart')
+    simulate(executable, local, second, 3, 5, first / 'hotstart')
+    restored = (first / 'hotstart/assimilation_state_2026022003.txt').read_text()
+    for site in ('gauge', 'release'):
+        state = next(line.split() for line in restored.splitlines() if line.split()[0] == site)
+        held = float(state[2])
+        if abs(held) < 1e-8:
+            raise ValueError(f'Missing correction at restart for {site}')
+        records = [line.split() for line in (second / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]
+                   if line.split()[1] == site]
+        np.testing.assert_allclose([float(row[2]) for row in records], held*3600, atol=1e-6)
+    for field in ('level', 'discharge'):
+        np.testing.assert_allclose(output(second, field), output(full, field)[3:], rtol=2e-5, atol=.03)
+
 
 def verify(executable, sample, directory):
     full, first, second = [directory / n for n in ('full', 'first', 'second')]

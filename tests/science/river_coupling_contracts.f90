@@ -1,5 +1,8 @@
 program river_coupling_contracts
-    use forcing, only: allocate_boundary_forcing, boundary_index_by_catchment, boundary_timescale, boundary_flow_limit
+    use forcing, only: allocate_boundary_forcing, boundary_index_by_catchment, boundary_timescale
+    use forcing, only: boundary_series_index, boundary_series_offset, boundary_series_count
+    use config, only: series_instantaneous
+    use state, only: assimilation_flow
     use state, only: accepted_volume, channel_forward_volume, channel_reverse_volume, withdrawn_volume, added_volume
     use config, only: &
         & boundaries_enabled, &
@@ -182,7 +185,6 @@ program river_coupling_contracts
     boundary_mode = series_constant
     boundary_index_by_catchment = 1
     boundary_timescale = model_timestep
-    boundary_flow_limit = 4
     boundary_constant_value = 4
     substitution_enabled = 1
     precipitation = 0
@@ -237,6 +239,17 @@ program river_coupling_contracts
         if (abs(current_water_volume(1) - expected) > 1.e-10_real64) error stop 'Storage relaxation'
         if (abs(added_volume(1) - withdrawn_volume(1) - (expected - 100)) > 1.e-10_real64) error stop 'Stage water budget'
     end do
+
+    ! A missing level observation retains the last inferred lateral flow.
+    expected = assimilation_flow(1)
+    boundary_mode = series_instantaneous
+    boundary_series_index = 1
+    boundary_series_offset = 1
+    boundary_series_count = 0
+    call reset_river_interval_diagnostics(catchment_count, 1)
+    call route_inertial_flow(2)
+    if (assimilation_flow(1) /= expected) error stop 'Stage gap reset the correction'
+    if (abs(accepted_volume(1) - expected*model_timestep) > 1.e-10_real64) error stop 'Stage gap lost its lateral flow'
 
     connection_count = 1
     connection_from_catchment = [1]

@@ -27,14 +27,12 @@ module boundary_io
         & boundary_id, &
         & boundary_index_by_catchment, &
         & boundary_timescale, &
-        & boundary_flow_limit, &
         & boundary_mode, &
         & boundary_series_count, &
         & boundary_series_index, &
         & boundary_series_offset, &
         & boundary_series_time, &
         & boundary_series_value
-    use parameters, only: reference_q
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 
     use, intrinsic :: iso_fortran_env, only: &
@@ -60,8 +58,6 @@ contains
         integer :: series_count
         integer :: i_catch
         integer :: field_count
-        integer :: first
-        integer :: last
         logical :: found
         real(real64) :: end_time
 
@@ -113,7 +109,8 @@ contains
                 if (outlet_index(i_catch) /= 0) error stop 'Duplicate downstream condition'
                 outlet_index(i_catch) = boundary_index
             else
-                if (field_count < 5 .or. field_count > 7) error stop 'Invalid observation record length'
+                if (field_count == 7) error stop 'Observation flow limits are retired; remove the final limit field'
+                if (field_count < 5 .or. field_count > 6) error stop 'Invalid observation record length'
                 if (boundary_index_by_catchment(i_catch) /= 0) error stop 'Multiple observations target the same catchment'
                 boundary_index_by_catchment(i_catch) = boundary_index
             end if
@@ -148,7 +145,6 @@ contains
                 boundary_condition(boundary_index) = boundary_discharge
             case ('stage')
                 boundary_condition(boundary_index) = boundary_stage
-                if (field_count == 7) error stop 'A flow limit applies only to discharge observations'
             case default
                 error stop 'Unknown boundary condition; expected discharge or stage'
             end select
@@ -175,17 +171,6 @@ contains
             case default
                 error stop 'Unknown boundary mode; expected instantaneous or interpolated'
             end select
-            if (downstream) cycle
-            boundary_flow_limit(boundary_index) = abs(reference_q(i_catch))
-            if (field_count == 7) then
-                boundary_flow_limit(boundary_index) = numeric_setting(fields(7))
-                if (boundary_flow_limit(boundary_index) < 0) error stop 'Observation flow limit must be nonnegative'
-            elseif (boundary_condition(boundary_index) == boundary_discharge .and. boundary_series_count(series_count) > 0) then
-                first = boundary_series_offset(series_count)
-                last = first + boundary_series_count(series_count) - 1
-                boundary_flow_limit(boundary_index) = max(boundary_flow_limit(boundary_index), &
-                    & maxval(abs(boundary_series_value(first:last))))
-            end if
         end do
         close (input_unit)
     end subroutine read_boundary_data

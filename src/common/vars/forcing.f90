@@ -25,7 +25,6 @@ module forcing
     real(real64), allocatable :: outlet_slope(:)
     real(real64), allocatable :: outlet_offset(:)
     real(real64), allocatable :: boundary_timescale(:)
-    real(real64), allocatable :: boundary_flow_limit(:)
     integer(int32), allocatable :: boundary_catchment(:)
     integer(int32), allocatable :: boundary_condition(:)
     integer(int32), allocatable :: boundary_mode(:)
@@ -72,7 +71,7 @@ contains
     subroutine deallocate_forcing
         if (allocated(boundary_index_by_catchment)) deallocate (boundary_index_by_catchment, outlet_index)
 
-        if (allocated(boundary_timescale)) deallocate (boundary_timescale, boundary_flow_limit, outlet_slope, outlet_offset)
+        if (allocated(boundary_timescale)) deallocate (boundary_timescale, outlet_slope, outlet_offset)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
         if (allocated(boundary_condition)) deallocate (boundary_condition)
@@ -106,7 +105,7 @@ contains
     subroutine allocate_boundary_forcing( &
         & count)
         integer, intent(in) :: count
-        if (allocated(boundary_timescale)) deallocate (boundary_timescale, boundary_flow_limit, outlet_slope, outlet_offset)
+        if (allocated(boundary_timescale)) deallocate (boundary_timescale, outlet_slope, outlet_offset)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
         if (allocated(boundary_condition)) deallocate (boundary_condition)
@@ -123,7 +122,6 @@ contains
         allocate (outlet_slope(count))
         allocate (outlet_offset(count))
         outlet_offset = 0
-        allocate (boundary_flow_limit(count))
         allocate (boundary_id(count))
         allocate (boundary_catchment(count))
         allocate (boundary_condition(count))

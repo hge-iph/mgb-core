@@ -16,10 +16,11 @@ $$
 L_{req}=L+\min(1,\Delta t/\tau)(Q_o-Q_s).
 $$
 
-The site flow limit bounds the request in both directions. Available water
-further limits withdrawals. The next substep starts with the applied flow.
-A residual can persist when the local hydraulics respond slowly or the site
-reaches a limit. Cold starts initialize the controller at zero.
+The request has no amplitude ceiling. Available water bounds the accepted
+withdrawal so that continuity keeps storage nonnegative. With an observation,
+the next substep starts from the accepted flow. Cold starts initialize the
+controller at zero. A discharge residual can persist while local hydraulics
+respond to the storage correction.
 
 Inertial routing uses the momentum-derived flow for the current substep,
 including wind and the Froude limiter. Continuity applies the correction to
@@ -47,7 +48,7 @@ $$
 \Delta V=\frac{\Delta t}{\tau+\Delta t}(V_o-V_f).
 $$
 
-The lateral flow is $\Delta V/\Delta t$. Each update moves storage toward
+The lateral flow is $\Delta V/\Delta t$. The site retains this estimate for gaps and restarts. Each update moves storage toward
 the observation by a bounded fraction. For example, when the response time
 equals the hydraulic substep, half of the storage residual is applied.
 At an outlet a 20 m observation with the role `prescription` targets the local cell
@@ -57,9 +58,12 @@ elevation. The downstream hydraulic condition still supplies the momentum bounda
 
 An `instantaneous` sample applies throughout the model timestep beginning at
 its timestamp. An omitted row, a timestamp-only row or case-insensitive `NA`
-makes that timestep inactive. A gap applies zero assimilation flow and resets
-the discharge controller. Zero is a valid observation. An empty instantaneous
-series leaves the site freely routed.
+makes that observation unavailable. During a gap, the controller keeps its last
+estimate and continues applying that signed lateral flow through continuity.
+The estimate stays fixed until another observation updates it. Water availability
+can reduce an actual withdrawal during the gap. The unmet volume is recorded
+and the held estimate remains available when water returns. Zero is a valid
+observation. A site with no observation history starts with zero correction.
 
 An `interpolated` series joins consecutive valid samples linearly across missing
 records. Discharge uses the integrated mean over each routing substep and stage
@@ -67,13 +71,13 @@ uses its starting value. At least two valid samples must span the entire run,
 including the end of the final advanced interval. Two equal endpoint values
 represent a constant target.
 
-The optional timescale is in seconds and defaults to one model timestep. The
-optional discharge flow limit is in m³/s and defaults to the larger magnitude
-of the site reference discharge and the largest valid observation in the input
-series. Providing the same series or an explicit common limit keeps this
-parameter consistent across restart segments. A timestamped hot-start companion
-restores the applied flow for matching discharge sites. Older checkpoints and
-newly introduced sites start with zero correction.
+The optional timescale is in seconds and defaults to one model timestep.
+A timestamped hot-start companion restores the retained lateral estimate for
+both discharge and stage observations, keyed by site ID and catchment.
+Older checkpoints and newly introduced sites start with zero correction.
+The former maximum-flow field is retired and produces an input error so that
+existing files can be migrated explicitly.
+
 
 ## Accounting
 
@@ -98,3 +102,21 @@ missing instantaneous intervals. The other outlets keep their own hydraulic
 conditions. Local observations and downstream conditions can coexist at one
 outlet. Their separate IDs identify artificial water in `boundary_fluxes.txt`
 and boundary exchange in `outlet_fluxes.txt`.
+
+
+## Routing restrictions
+
+Available-water constraints follow continuity. A withdrawal can spend the water
+present after the ordinary fluxes of its routing method. Lateral connections
+share donor availability with the outgoing channel transfers.
+
+The Courant calculation selects the hydraulic timestep from reach and connection
+lengths and water depth. The inherited main-channel Froude restriction caps
+flow at $|Q|=B\sqrt{g}h^{3/2}$ and therefore imposes subcritical flow. It is a
+modelling assumption in the inherited momentum calculation. Its scientific
+impact is assessed independently of observation correction amplitudes.
+
+The integral gain $\min(1,\Delta t/\tau)$ is the existing controller update
+rule. It bounds the fractional update when the requested response time is
+shorter than a routing substep. Muskingum–Cunge retains its inherited recurrence
+coefficient restrictions and nonnegative-discharge convention.

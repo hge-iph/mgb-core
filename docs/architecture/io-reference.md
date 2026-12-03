@@ -159,8 +159,8 @@ of the run. Wind-direction coverage follows its separate requirements below.
 `input/boundaries.txt` accepts one local observation per active catchment and one hydraulic condition per active inertial outlet. The optional role `prescription` identifies a local observation. Existing records without a role also identify local observations.
 
 ```text
-# boundary_id catchment condition mode series_id [timescale_seconds [max_abs_lateral_flow_m3s]]
-release 42 discharge interpolated release 7200 350
+# boundary_id catchment condition mode series_id [timescale_seconds]
+release 42 discharge interpolated release 7200
 tributary 87 discharge instantaneous tributary
 lake 120 stage interpolated lake 86400
 ```
@@ -171,13 +171,13 @@ Discharge is observed outgoing flow in m³/s. Stage is local water level in
 metres in the geometry datum at any inertial catchment. MC accepts nonnegative
 discharge observations only.
 
-The optional positive timescale defaults to one model timestep. A discharge
-site can also specify a nonnegative maximum absolute correction. Its default
-is the maximum of the magnitudes of reference discharge and all valid
-discharge samples at that site. Both settings must be finite.
+The optional positive timescale defaults to one model timestep and must be
+finite. Observation corrections have no amplitude limit. Files with the retired
+maximum-flow field require its removal. Missing observations retain the last
+estimated lateral correction while freezing the observation update.
 
 The following instantaneous series activates the controller at 00:00 and
-03:00. Both missing records switch assimilation off for their timestep.
+03:00. Both missing records pause observation updates for their timestep. The last correction continues through continuity.
 
 ```text
 1979 1 1 0 120.0

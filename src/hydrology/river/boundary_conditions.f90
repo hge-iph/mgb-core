@@ -6,7 +6,6 @@ module river_prescribed_boundary
     use forcing, only: &
         & boundary_catchment, &
         & boundary_timescale, &
-        & boundary_flow_limit, &
         & boundary_constant_value, &
         & boundary_mode, &
         & boundary_series_count, &
@@ -130,24 +129,24 @@ contains
         real(real64) :: observed_q
         real(real64) :: trial
         real(real64) :: gain
-        real(real64) :: limit
+        logical :: observed
         integer :: i_catch
 
         i_catch = boundary_catchment(index)
-        if (boundary_is_active(index, start_time)) then
+        observed = boundary_is_active(index, start_time)
+        trial = assimilation_flow(i_catch)
+        if (observed) then
             observed_q = boundary_integral(index, start_time, start_time + duration)/duration
             gain = duration/max(duration, boundary_timescale(index))
-            trial = assimilation_flow(i_catch) + gain*(observed_q - simulated_q)
-            limit = boundary_flow_limit(index)
-            applied = max(-available_volume, duration*max(-limit, min(limit, trial)))
-            call record_correction( &
-                & index, &
-                & trial*duration, &
-                & applied)
-        else
-            applied = 0
+            trial = trial + gain*(observed_q - simulated_q)
         end if
-        assimilation_flow(i_catch) = applied/duration
+        applied = max(-available_volume, duration*trial)
+        call record_correction( &
+            & index, &
+            & trial*duration, &
+            & applied)
+        ! Missing observations freeze the estimate, including during a water shortage.
+        if (observed) assimilation_flow(i_catch) = applied/duration
     end function discharge_correction_volume
 
     subroutine record_correction( &

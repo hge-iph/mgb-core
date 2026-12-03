@@ -7,7 +7,9 @@ module river_inertial
         & connection_count, &
         & connection_from_catchment, &
         & connection_to_catchment
-    use state, only: connection_q
+    use state, only: &
+        & connection_q, &
+        & assimilation_flow
     use forcing, only: &
         & outlet_index, &
         & outlet_slope, &
@@ -727,8 +729,7 @@ contains
 
         index = boundary_index_by_catchment(i_catch)
         if (index == 0) return
-        if (boundary_condition(index) == boundary_stage) then
-            if (.not. boundary_is_active(index, start_time)) return
+        if (boundary_condition(index) == boundary_stage .and. boundary_is_active(index, start_time)) then
             level = boundary_value(index, start_time)
             last = floodplain_point_count(i_catch) + 2
             if (level <= stage_table(1, i_catch)) then
@@ -743,6 +744,7 @@ contains
                 & index, &
                 & correction, &
                 & correction)
+            assimilation_flow(i_catch) = correction/duration
         else
             correction = discharge_correction_volume(index, start_time, duration, q, volume)
         end if

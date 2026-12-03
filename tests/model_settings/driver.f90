@@ -67,11 +67,21 @@ program model_settings_driver
         end do
         stop
     end if
-    if (mode == 'mc_reach' .or. mode == 'mc_headwater') then
+    if (mode == 'gap_shortage') then
+        call read_boundary_data
+        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        initial_water = discharge_correction_volume(1, 0.0_real64, 3600.0_real64, 0.0_real64, 36000.0_real64)
+        applied = discharge_correction_volume(1, 3600.0_real64, 3600.0_real64, 0.0_real64, 0.0_real64)
+        level = assimilation_flow(1)
+        discharge = discharge_correction_volume(1, 7200.0_real64, 3600.0_real64, 0.0_real64, 36000.0_real64)
+        write (*, '(*(g0,1x))') 'RESULT', initial_water, applied, level, discharge, assimilation_flow(1)
+        stop
+    end if
+    if (mode == 'mc_reach' .or. mode == 'mc_headwater' .or. index(mode, 'mc_gap_') == 1) then
         call read_boundary_data
         ! With X=0.5 and K=dt the one-reach recurrence propagates its left input.
         muskingum_reach_count = 0
-        if (mode == 'mc_reach') muskingum_reach_count = 1
+        if (index(mode, 'reach') > 0) muskingum_reach_count = 1
         muskingum_timestep = model_timestep/muskingum_substep_count
         wave_celerity = 1
         reference_q = 0
@@ -85,6 +95,14 @@ program model_settings_driver
         call initialize_muskingum_cunge_routing
         call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
         call route_muskingum_cunge_network(1)
+        if (index(mode, 'mc_gap_') == 1) then
+            applied = assimilation_flow(1)
+            call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+            call route_muskingum_cunge_network(2)
+            write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), accepted_volume(1), unmet_volume(1), &
+                & applied, assimilation_flow(1)
+            stop
+        end if
         write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), accepted_volume(1), unmet_volume(1), &
             & groundwater_routing_volume(1), incremental_q_output(1)
         stop

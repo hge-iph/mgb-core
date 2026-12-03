@@ -485,11 +485,9 @@ contains
         & writing)
         use config, only: &
             & boundaries_enabled, &
-            & boundary_discharge, &
             & hotstart_input_directory
         use forcing, only: &
             & boundary_id, &
-            & boundary_condition, &
             & boundary_catchment, &
             & boundary_index_by_catchment
         use state, only: assimilation_flow
@@ -512,13 +510,12 @@ contains
         path = hotstart_input_directory//'assimilation_state_'//timestamp//'.txt'
         inquire (file=path, exist=exists)
         has_sites = .false.
-        if (boundaries_enabled == 1) has_sites = any(boundary_condition == boundary_discharge)
+        if (boundaries_enabled == 1) has_sites = any(boundary_index_by_catchment > 0)
         if (writing) then
             if (.not. has_sites .and. .not. exists) return
             open (newunit=unit, file=path, status='replace', action='write')
             if (has_sites) then
                 do index = 1, size(boundary_id)
-                    if (boundary_condition(index) /= boundary_discharge) cycle
                     cell = boundary_catchment(index)
                     if (boundary_index_by_catchment(cell) /= index) cycle
                     write (unit, '(a,1x,i0,1x,es25.17e3)') trim(boundary_id(index)), cell, assimilation_flow(cell)
@@ -540,7 +537,7 @@ contains
                 if (cell < 1 .or. cell > size(assimilation_flow)) cycle
                 index = boundary_index_by_catchment(cell)
                 if (index == 0) cycle
-                if (boundary_id(index) /= id .or. boundary_condition(index) /= boundary_discharge) cycle
+                if (boundary_id(index) /= id) cycle
                 if (restored(index)) error stop 'Duplicate assimilation hot-start record'
                 assimilation_flow(cell) = flow
                 restored(index) = .true.

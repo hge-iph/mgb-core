@@ -104,7 +104,7 @@ module state
     real(real64), allocatable :: channel_forward_volume(:)
     real(real64), allocatable :: channel_reverse_volume(:)
     ! Last applied discharge assimilation rate per catchment [m3/s], carried across timesteps.
-    real(real64), allocatable :: assimilation_flow(:)
+    real(real64), allocatable :: assimilation_flow(:) ! Retained artificial lateral-flow estimate [m3/s].
     real(real64), allocatable :: added_volume(:)
     real(real64), allocatable :: withdrawn_volume(:)
     real(real64), allocatable :: requested_volume(:)

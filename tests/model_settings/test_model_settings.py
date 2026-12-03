@@ -95,8 +95,8 @@ class ModelSettings(unittest.TestCase):
             rows = evaluate(condition, 'interpolated', samples)
             if condition == 'discharge':
                 self.assertEqual([row[1] for row in rows], [15, 25, 35])
-                self.assertEqual([row[4] for row in rows], [15, 40, 40])
-                self.assertEqual(rows[-1][-1], 35*3600)
+                self.assertEqual([row[4] for row in rows], [15, 40, 75])
+                self.assertEqual(rows[-1][5:], [130*3600, 130*3600, 0])
             else:
                 self.assertEqual([row[3] for row in rows], [10, 20, 30])
         for retired in ('constant', 'interval_mean'):
@@ -116,16 +116,24 @@ class ModelSettings(unittest.TestCase):
                                              boundary=('stage', 'instantaneous', '2001 1 1 1 20\n'),
                                              success=False))
 
-    def test_discharge_controller_limits_and_gap_recovery(self):
+    def test_discharge_controller_persists_across_gaps_without_amplitude_limit(self):
         def run(samples, *settings, success=True, kind='discharge'):
             return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
                                   boundary=(kind, 'instantaneous', samples, *settings), success=success)
-        rows = run('2001 1 1 0 1000\n2001 1 1 1 NA\n2001 1 1 2 -400\n', '7200', '120')
-        self.assertEqual([row[4] for row in rows], [120, 0, -100])
-        self.assertEqual(rows[-1][5:], [300*3600, 20*3600, 280*3600])
-        for settings in [('0',), ('NaN',), ('3600', '-1'), ('3600', 'Inf')]:
+        rows = run('2001 1 1 0 1000\n2001 1 1 1 NA\n2001 1 1 2 -400\n', '7200')
+        self.assertEqual([row[4] for row in rows], [500, 500, 300])
+        self.assertEqual(rows[-1][5:], [1300*3600, 1300*3600, 0])
+        rows = run('2001 1 1 0 -1000\n2001 1 1 1 NA\n', '3600')
+        self.assertEqual([row[4] for row in rows], [-100, -100, -100])
+        for settings in [('0',), ('NaN',)]:
             run('', *settings, success=False)
-        self.assertIn('only to discharge', run('', '3600', '12', success=False, kind='stage'))
+        self.assertIn('flow limits are retired', run('', '3600', '120', success=False))
+        self.assertIn('flow limits are retired', run('', '3600', '12', success=False, kind='stage'))
+
+    def test_held_withdrawal_survives_a_water_shortage(self):
+        result = self.run_model('gap_shortage', dt=3600, routing='boundaries_enabled=1',
+                                boundary=('discharge', 'instantaneous', '2001 1 1 0 -10\n'))
+        self.assertEqual(result, [-36000, 0, -10, -36000, -10])
 
     def test_controller_checkpoint(self):
         restored = self.run_model('controller_restart', dt=3600, restart=True, routing='boundaries_enabled=1',
@@ -137,11 +145,20 @@ class ModelSettings(unittest.TestCase):
             for target, expected_q, volume, storage in [(10, 8, 18000, 5400), (0, .5, -4500, 0)]:
                 with self.subTest(mode=mode, target=target):
                     result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
-                                            boundary=('discharge', 'instantaneous', f'2001 1 1 0 {target}\n', '3600', '20'))
+                                            boundary=('discharge', 'instantaneous', f'2001 1 1 0 {target}\n', '3600'))
                     self.assertEqual(result[:3], [expected_q, volume, 0])
                     self.assertEqual(result[-1], 2)
                     if mode == 'mc_reach':
                         self.assertEqual(result[3], storage)
+
+    def test_mc_correction_is_retained_during_missing_observations(self):
+        for mode in ('mc_gap_reach', 'mc_gap_headwater'):
+            result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
+                                    boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600'))
+            self.assertEqual(result[0], 8)
+            self.assertEqual(result[1], result[3]*3600)
+            self.assertEqual(result[2], 0)
+            self.assertEqual(result[3], result[4])
 
     def test_mc_fractional_substeps_close_at_last_observation(self):
         for mode in ('mc_reach', 'mc_headwater'):
