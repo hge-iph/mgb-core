@@ -41,17 +41,19 @@ for durable boundaries.
 
 ### Development
 
-The four development guides cover:
+The development guides describe implementation and validation.
 
-- [Setup and build](development/build.md), including the development
-  container, native prerequisites, validated compiler workflows, and
-  portability status;
-- [Testing and debugging](development/testing.md), including regression,
-  policy, and documentation checks plus failure investigation;
-- [Automation and documentation](development/continuous-integration.md),
-  including CI workflows, MkDocs commands, and documentation boundaries; and
-- [Coding conventions](development/coding-conventions.md), including language,
-  naming, comments, Fortran style, and policy checks.
+- [Setup and build](development/build.md) covers the development container,
+  native prerequisites, validated compiler workflows and portability status.
+- [Testing and debugging](development/testing.md) covers regression, policy and
+  documentation checks and failure investigation.
+- [Automation and documentation](development/continuous-integration.md) records
+  CI workflows, MkDocs commands and documentation boundaries.
+- [Extending scientific processes](development/extending-processes.md) explains
+  method selection, physical exchanges, new stores, process insertion points
+  and the source files and tests involved in an extension.
+- [Coding conventions](development/coding-conventions.md) records language,
+  naming, comments, Fortran style and policy checks.
 
 Contributor workflow, branch conventions, review expectations, and pull-request
 checklists are maintained in

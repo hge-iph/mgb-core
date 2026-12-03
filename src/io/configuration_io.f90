@@ -14,6 +14,13 @@ contains
             & calculate_timestep_count, &
             & convert_julian_day_to_calendar, &
             & parse_date_string
+        use config, only: &
+            & penman_monteith_method, &
+            & single_layer_method, &
+            & prescribed_release_method, &
+            & et_method, &
+            & soil_method, &
+            & reservoir_method
         use state, only: &
             & day, &
             & hour, &
@@ -100,7 +107,8 @@ contains
 
         ! Output controls are imported from config and used directly by the namelist.
 
-        namelist /model/ simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
+        namelist /model/ et_method, soil_method, reservoir_method, simulation_start, simulation_end, &
+            & model_timestep, hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
             & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
             & initial_soil_water_fraction, unrestricted_et_soil_water_fraction, canopy_storage_per_lai, &
@@ -126,6 +134,9 @@ contains
 
         open (io_unit_config, file=input_directory//'config.nml', status='old', action='read')
         read (io_unit_config, nml=model)
+        if (et_method /= penman_monteith_method) error stop 'Unknown et_method'
+        if (soil_method /= single_layer_method) error stop 'Unknown soil_method'
+        if (reservoir_method /= prescribed_release_method) error stop 'Unknown reservoir_method'
 
         if (.not. ieee_is_finite(initial_soil_water_fraction) .or. &
             & initial_soil_water_fraction < 0.0 .or. initial_soil_water_fraction > 1.0) &

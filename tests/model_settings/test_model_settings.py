@@ -16,14 +16,15 @@ DRIVER = ARGS.driver.resolve()
 
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
-                  wm=100, fraction=100, dt=86400, restart=False, success=True):
+                  wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
             inputs.mkdir()
+            hru_count = 2 if water_fraction is not None else 1
             (inputs / 'config.nml').write_text(f'''&model
  simulation_start="2001-01-01 00:00", simulation_end="2001-01-01 00:00",
- model_timestep={dt}, catchment_count=1, hru_count=1, subbasin_count=1,
+ model_timestep={dt}, catchment_count=1, hru_count={hru_count}, subbasin_count=1,
  climate_region_count=1, first_subbasin=1, last_subbasin=1,
  {model}
 /
@@ -33,19 +34,25 @@ class ModelSettings(unittest.TestCase):
 /
 &output /
 ''')
-            blocks = ['vegetation', 'region', 'region 1', 'months',
-                      f'{"land":10}' + f'{0.2:5.2f}'*12,
-                      'LAI', 'months', f'{"land":10}' + f'{3:5.2f}'*12,
-                      'height', 'months', f'{"land":10}' + f'{1:5.2f}'*12,
-                      'resistance', 'months', f'{"land":10}' + f'{60:5.2f}'*12]
+            hru_names = ['land'] if water_fraction is None else ['land', 'water']
+            blocks = ['vegetation', 'region', 'region 1']
+            for heading, value in (('months', .2), ('LAI\nmonths', 3),
+                                   ('height\nmonths', 1), ('resistance\nmonths', 60)):
+                blocks.append(heading)
+                for name in hru_names:
+                    blocks.append(f'{name:10}' + f'{value:5.2f}'*12)
             (inputs / 'vegetation.par').write_text('\n'.join(blocks)+'\n')
             (inputs / 'climate.reg').write_text('region\n     1     1\n')
             row = f'{"land":10}' + ''.join(f'{x:8.3f}' for x in (wm, .3, 1, kint, .2, 0, wc, kinf))
-            (inputs / 'soil.par').write_text('basin 1\nparameters\n'+row+'\n'+
+            rows = row+'\n'
+            if water_fraction is not None:
+                rows += f'{"water":10}' + ''.join(f'{x:8.3f}' for x in (0, .3, 1, 0, .2, 0, 0, 0))+'\n'
+            (inputs / 'soil.par').write_text('basin 1\nparameters\n'+rows+
                 ''.join(f'{key:10}{1000:8.1f}\n' for key in ('CS', 'CI', 'CB'))+
                 f'{"QB":10}{.01:8.6f}\n')
+            fractions = str(fraction) if water_fraction is None else f'{100-water_fraction} {water_fraction}'
             (inputs / 'mini.gtp').write_text('catchment\n'+
-                f'1 1 0 0 1 1 100 100 1 1 1 -1 2 0 10 1 0.03 {fraction}\n')
+                f'1 1 0 0 1 1 100 {river_length} 1 1 1 -1 2 0 10 1 0.03 {fractions}\n')
             if restart:
                 (root / 'hotstart').mkdir()
                 # One catchment and HRU: WM state + six stores/flows + canopy +
@@ -61,6 +68,16 @@ class ModelSettings(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout)
             lines = [line.split('RESULT', 1)[1] for line in result.stdout.splitlines() if 'RESULT' in line]
             return [float(value) for value in lines[-1].split()] if lines else []
+
+    def test_raw_reader_preserves_inputs_before_model_preparation(self):
+        fraction, length = self.run_model('raw', wc=0, routing='routing_mode=1', water_fraction=20, river_length=1)
+        self.assertEqual(fraction, 80)
+        self.assertEqual(length, 1)
+        land, water, length = self.run_model('prepared', routing='routing_mode=1', water_fraction=20, river_length=1)
+        self.assertEqual(land, 100)
+        self.assertEqual(water, 0)
+        self.assertEqual(length, 2.5)
+        self.run_model('prepared', wc=0, routing='routing_mode=1', water_fraction=20, success=False)
 
     def test_omitted_settings_retain_defaults(self):
         result = self.run_model()
@@ -91,7 +108,8 @@ class ModelSettings(unittest.TestCase):
                     result = self.run_model(dt=dt, model=f'canopy_storage_per_lai={capacity}')
                     # Storage retained plus evaporated water equals the filled capacity.
                     self.assertAlmostEqual(result[2]+result[3], 3*capacity*dt/86400, places=5)
-                    self.assertAlmostEqual(result[5], 10-3*capacity*dt/86400, places=5)
+                    # Interception leaves the observed precipitation intact.
+                    self.assertEqual(result[5], 10)
 
     def test_et_threshold_effect_and_rate_scaling(self):
         options = 'initial_soil_water_fraction=0.5, canopy_storage_per_lai=0, '
@@ -145,6 +163,9 @@ class ModelSettings(unittest.TestCase):
 
     def test_invalid_settings(self):
         cases = [
+            ('model', 'soil_method', ['0', '2']),
+            ('model', 'et_method', ['0', '2']),
+            ('model', 'reservoir_method', ['0', '2']),
             ('model', 'initial_soil_water_fraction', ['-0.1', '1.1', 'NaN', 'Inf']),
             ('model', 'unrestricted_et_soil_water_fraction', ['0', '0.1', '1.1', 'NaN']),
             ('model', 'canopy_storage_per_lai', ['-1', 'NaN']),

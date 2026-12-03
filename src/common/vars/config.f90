@@ -4,6 +4,13 @@ module config
     implicit none
     save
 
+    integer(int32), parameter :: penman_monteith_method = 1
+    integer(int32), parameter :: single_layer_method = 1
+    integer(int32), parameter :: prescribed_release_method = 1
+    integer(int32) :: et_method = penman_monteith_method
+    integer(int32) :: soil_method = single_layer_method
+    integer(int32) :: reservoir_method = prescribed_release_method
+
     integer(int32), parameter :: max_hru_count = 12
     integer(int32), parameter :: max_subbasin_count = 505
     integer(int32), parameter :: max_muskingum_reach_count = 150

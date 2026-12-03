@@ -24,7 +24,7 @@ soil-water fraction.
 | --- | --- | --- |
 | Legacy source and runtime baseline | [`41146b1`](https://github.com/HGE-IPH/MGB-model/commit/41146b1) | Parent of the architecture refactor in #11; the source tree contains 43 flat Fortran files. |
 | Architecture refactor | [`a14415a`](https://github.com/HGE-IPH/MGB-model/commit/a14415a) | Refactor commit for #11. |
-| Current implementation | [`3858334`](https://github.com/HGE-IPH/MGB-model/commit/3858334) | Repository `main` when this reference was prepared. |
+| Current implementation | [`refactor/modularity`](https://github.com/hge-iph/mgb-core/tree/refactor/modularity) | Source paths, routines, and variables described by these tables. |
 
 The source comparison uses the parent of #11 as its baseline. The runtime
 comparison uses that revision's readers, writers, namelists, and regression

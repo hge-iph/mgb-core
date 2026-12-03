@@ -16,3 +16,4 @@ enable-replacements=false
 c-relations=false
 case=[1,1,1,1]
 strip-comments=false
+whitespace-type=false

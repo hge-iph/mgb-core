@@ -64,3 +64,21 @@ body.migration-page .rst-content table code {
   overflow-wrap: normal;
   word-break: normal;
 }
+
+/* Diagrams stay legible on narrow screens and in the printed documentation. */
+.architecture-diagram {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.architecture-diagram svg {
+  max-width: none !important;
+  height: auto;
+}
+
+@media print {
+  .architecture-diagram svg {
+    max-width: 100% !important;
+  }
+}

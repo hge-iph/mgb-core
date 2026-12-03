@@ -10,7 +10,7 @@ the pinned dependency in `requirements-dev.txt`.
 - Modules, routines, variables, and source files use descriptive
   `lower_snake_case` names.
 - State and data names are nouns; routine names use leading verbs.
-- Shared model variables remain in the role-based `config`, `forcing`,
+- Shared model variables remain in the role-based `attributes`, `config`, `forcing`,
   `parameters`, and `state` modules. These variables do not use `*_state`
   modules or derived-type subdivisions.
 - Collection sizes carry `_count`, and general lookup indices carry `_index`.
@@ -66,7 +66,7 @@ stable.
 - Declarations use explicit double-colon syntax, with one variable per line.
 - Each `allocate` or `deallocate` statement has one target.
 - Behavioral, common, I/O, and runner modules have default `private`
-  visibility and list their public API. The five modules under `src/vars` are
+  visibility and list their public API. The five modules under `src/common/vars` are
   intentionally default-public.
 - Every project-module import has an `only` list with one imported name per
   line.
@@ -78,9 +78,10 @@ stable.
   the statement it continues.
 - Non-procedure lists break at commas; continuation indentation follows the
   statement structure.
-- Mathematical equations remain on one physical line. Meaningful same-kind
-  scalar terms provide shorter equations when a line would exceed 132 columns
-  or decomposition clarifies the scientific equation.
+- Mathematical equations that fit within 132 columns occupy one physical
+  line. Longer equations can continue before a complete factor or term.
+  A power remains with its base expression. Meaningful same-kind scalar terms
+  can clarify an equation while preserving its evaluation order.
 - Long format-control literals may retain their continuation marker at the
   statement indentation when required by the line-length limit.
 - Kinds, interfaces, relational syntax, calculations, and declaration
@@ -106,3 +107,7 @@ The format checker runs fprettify on a temporary copy, then validates
 indentation, continuation markers, line lengths, equations, declarations,
 allocation targets, imports, procedure definitions, and project subroutine
 calls. CI runs the same policy checks.
+
+## Scientific modules
+
+Process routines select formulations and supply their state and coefficients. Equation procedures receive numerical arguments with explicit intents. The [extension guide](extending-processes.md) documents their exchanges.

@@ -183,3 +183,6 @@ catchment area. Thus the present river state does not begin completely dry.
 If `hotstart_read_mode` requests a restart, the model first performs these
 default initializers and then restores the saved water-balance and inertial
 payloads. The restored values are the effective starting state.
+
+The flat `config` module holds the process settings, reference-discharge law and routing substep count.
+Process routines supply the selected formulation with the coefficients for the current HRU.

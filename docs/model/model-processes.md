@@ -24,12 +24,14 @@ For each meteorological timestep, MGB follows this order:
    the vertical water-balance loop.
 4. The river network is routed with Muskingum-Cunge when that mode is active.
 5. Lateral groundwater, subsurface, and surface inflows are assembled.
-6. Local-inertial routing, including floodplain continuity, is advanced.
+6. Local-inertial routing, including floodplain continuity, is advanced when
+   inertial catchments are present. The completed inertial discharge is rounded
+   into outer-step history for the next interval.
 7. One output value per catchment is stored for each enabled output stream.
 8. The calendar and Julian date advance.
 
-The order is part of the numerical behavior. In particular, the `catchment`
-module calculates evapotranspiration for each HRU before updating that HRU's
+The order is part of the numerical behavior. In particular, the `update_catchment`
+routine calculates evapotranspiration for each HRU before updating that HRU's
 soil storage and generated flow. The current timestep forcing is used by this
 vertical balance before lateral inflow is handed to routing.
 
@@ -77,7 +79,8 @@ separates:
 
 Available interception storage limits actual interception evaporation. Soil and
 vegetation demand is limited by soil moisture thresholds and available water.
-The current unstressed threshold is 80 percent of maximum soil storage.
+The unstressed threshold is configured by `unrestricted_et_soil_water_fraction`,
+with a default of 80 percent of maximum soil storage.
 Open-water demand is applied to the water surface and is also included in the
 floodplain continuity adjustment. Reported evapotranspiration outputs are
 depths per model timestep unless explicitly identified as potential demand.
@@ -91,7 +94,7 @@ flags. Monthly radiation option selects the stored radiation interpretation:
 sunshine hours, sunshine percentage, or radiation.
 
 Net radiation combines shortwave and longwave terms using the configured
-albedo, day-of-year geometry, humidity, temperature, and pressure. The source
+albedo, day-of-year geometry, humidity and temperature. The source
 constants and precision define this implementation, including its units and
 radiation method.
 

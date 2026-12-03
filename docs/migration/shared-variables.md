@@ -9,7 +9,7 @@ equation inputs and calculation temporaries. A legacy module name is not a
 current Fortran alias.
 
 The five current namespaces are `config`, `attributes`, `parameters`,
-`forcing`, and `state`, all under `src/vars/`. The
+`forcing`, and `state`, all under `src/common/vars/`. The
 [components reference](../architecture/components-and-dependencies.md#shared-variables)
 describes their current responsibilities. Current process equations and units
 are documented in [model processes](../model/model-processes.md),
@@ -70,7 +70,6 @@ The [terminology glossary](overview.md#terminology) defines historical terms.
 | `flag_ReadHot` | `hotstart_read_mode` | Hotstart read mode |
 | `flag_WriteHot` | `hotstart_write_mode` | Hotstart write mode |
 | `WriteHotFile(:)` | `hotstart_write_schedule(:)` | Scheduled write steps |
-| `FIL*` | `io_unit_*` constants | Unit numbers are named by file purpose; exact pairs appear in the file-unit mapping below |
 | `nFACE` | `face_count` | Number of pseudo-2D face connections |
 
 ### Forcing and output switches

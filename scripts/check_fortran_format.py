@@ -11,37 +11,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from fortran_syntax import code_part, literal_is_open, split_top_level
+
 MAX_LINE_LENGTH = 132
 
-
-def split_top_level(text: str) -> list[str]:
-    """Split a comma-separated Fortran list without splitting array shapes."""
-
-    parts: list[str] = []
-    start = 0
-    depth = 0
-    quote: str | None = None
-    index = 0
-    while index < len(text):
-        character = text[index]
-        if quote:
-            if character == quote:
-                if index + 1 < len(text) and text[index + 1] == quote:
-                    index += 2
-                    continue
-                quote = None
-        elif character in "'\"":
-            quote = character
-        elif character == "(":
-            depth += 1
-        elif character == ")":
-            depth -= 1
-        elif character == "," and depth == 0:
-            parts.append(text[start:index].strip())
-            start = index + 1
-        index += 1
-    parts.append(text[start:].strip())
-    return [part for part in parts if part]
 
 
 def logical_statements(lines: list[str]) -> list[tuple[int, list[str], str]]:
@@ -105,13 +78,26 @@ def check_structural_layout(
     )
     procedure = re.compile(
         r"^(?:(?:integer|real|logical|complex|character)(?:\s*\([^)]*\)|\*\d+)?\s+)?"
-        r"(?:subroutine|function)\s+([a-z_]\w*)",
+        r"(?:pure\s+)?(?:subroutine|function)\s+([a-z_]\w*)",
         re.IGNORECASE,
     )
     call = re.compile(r"^call\s+([a-z_]\w*)", re.IGNORECASE)
 
     for line_number, physical, statement in logical_statements(lines):
         lowered = statement.lower()
+        if re.match(r"associate\s*\(", lowered):
+            inner = statement[statement.find("(") + 1:statement.rfind(")")]
+            associations = split_top_level(inner)
+            association_lines = [
+                item.lstrip("&").strip().removesuffix("&").rstrip().removesuffix(",").rstrip()
+                for item in physical[1:]
+            ]
+            if association_lines:
+                association_lines[-1] = association_lines[-1].removesuffix(")")
+            if (not physical[0].rstrip().endswith("&")
+                    or len(physical) != len(associations) + 1
+                    or any(len(split_top_level(item)) != 1 for item in association_lines)):
+                errors.append(f"{path}:{line_number}: put one association on each continuation line")
         if "::" in statement and declaration.match(statement):
             entities = split_top_level(statement.split("::", 1)[1])
             if len(entities) > 1:
@@ -145,49 +131,10 @@ def check_structural_layout(
             if arguments and len(physical) != len(arguments) + 1:
                 errors.append(f"{path}:{line_number}: put one actual argument on each line")
 
-        if len(physical) > 1 and has_assignment(statement):
-            errors.append(f"{path}:{line_number}: equations must occupy one physical line")
+        if len(physical) > 1 and has_assignment(statement) and len(statement) + len(lines[line_number - 1]) - len(lines[line_number - 1].lstrip()) <= MAX_LINE_LENGTH:
+            errors.append(f"{path}:{line_number}: equations fitting within 132 columns occupy one physical line")
     return errors
 
-
-def code_part(line: str) -> str:
-    """Return the code before a comment, respecting character literals."""
-
-    quote: str | None = None
-    index = 0
-    while index < len(line):
-        character = line[index]
-        if quote:
-            if character == quote:
-                if index + 1 < len(line) and line[index + 1] == quote:
-                    index += 2
-                    continue
-                quote = None
-        elif character in "'\"":
-            quote = character
-        elif character == "!":
-            return line[:index]
-        index += 1
-    return line
-
-
-def literal_is_open(line: str) -> bool:
-    quote: str | None = None
-    index = 0
-    while index < len(line):
-        character = line[index]
-        if quote:
-            if character == quote:
-                if index + 1 < len(line) and line[index + 1] == quote:
-                    index += 2
-                    continue
-                quote = None
-        elif character in "'\"":
-            quote = character
-        elif character == "!":
-            break
-        index += 1
-    return quote is not None
 
 
 def check_layout(path: Path) -> list[str]:
@@ -228,6 +175,8 @@ def check_layout(path: Path) -> list[str]:
                 f"{path}:{line_number}: character literals must not be split across lines"
             )
         starts_continuation = code.lstrip().startswith("&")
+        if starts_continuation and code.lstrip()[1:].lstrip().startswith("**"):
+            errors.append(f"{path}:{line_number}: keep powers with their base expression")
         if continuation_base is not None:
             if not starts_continuation:
                 errors.append(f"{path}:{line_number}: continuation lines must begin with '&'")
@@ -258,34 +207,39 @@ def check_layout(path: Path) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("source", type=Path, nargs="?", default=Path("src"))
+    parser.add_argument("sources", type=Path, nargs="*", help="Source roots (default: src and tests/science)")
     args = parser.parse_args()
+    sources = [path.resolve() for path in (args.sources or [Path("src"), Path("tests/science")])]
+    paths = sorted({path for source in sources for path in source.rglob("*.f90")})
+    if not paths:
+        parser.error("source roots contain no Fortran files")
 
-    source = args.source.resolve()
     with tempfile.TemporaryDirectory(prefix="mgb-format-") as temporary_directory:
-        formatted = Path(temporary_directory) / source.name
-        shutil.copytree(source, formatted)
-        command = [
-            "fprettify",
-            "--recursive",
-            "--config-file",
-            str(Path(".fprettify.rc").resolve()),
-            str(formatted),
-        ]
-        completed = subprocess.run(command, text=True, capture_output=True)
-        if completed.returncode != 0:
-            sys.stderr.write(completed.stdout)
-            sys.stderr.write(completed.stderr)
-            return completed.returncode
+        for index, source in enumerate(sources):
+            formatted = Path(temporary_directory) / str(index)
+            shutil.copytree(source, formatted)
+            command = [
+                "fprettify", "--recursive", "--config-file",
+                str(Path(".fprettify.rc").resolve()), str(formatted),
+            ]
+            completed = subprocess.run(command, text=True, capture_output=True)
+            # fprettify 0.3.7 can log a fatal parse error and still exit zero.
+            output = getattr(completed, "stdout", "")
+            diagnostics = getattr(completed, "stderr", "")
+            if completed.returncode != 0 or re.search(r"(?m)^ERROR:", diagnostics):
+                sys.stderr.write(output)
+                sys.stderr.write(diagnostics)
+                return completed.returncode or 1
 
-        paths = sorted(source.rglob("*.f90"))
+        # Test callers use the same project-procedure catalogue as application callers.
+        catalogue_paths = set(paths) | set((Path(__file__).resolve().parents[1] / "src").rglob("*.f90"))
         project_procedures: set[str] = set()
         procedure_pattern = re.compile(
             r"^(?:(?:integer|real|logical|complex|character)(?:\s*\([^)]*\)|\*\d+)?\s+)?"
-            r"(?:subroutine|function)\s+([a-z_]\w*)",
+            r"(?:pure\s+)?(?:subroutine|function)\s+([a-z_]\w*)",
             re.IGNORECASE,
         )
-        for path in paths:
+        for path in catalogue_paths:
             lines = path.read_text(encoding="utf-8").splitlines()
             for _, _, statement in logical_statements(lines):
                 if match := procedure_pattern.match(statement):
@@ -296,7 +250,6 @@ def main() -> int:
             lines = path.read_text(encoding="utf-8").splitlines()
             errors.extend(check_layout(path))
             errors.extend(check_structural_layout(path, lines, project_procedures))
-
         if errors:
             sys.stderr.write("Fortran formatting is not clean:\n")
             sys.stderr.write("\n".join(errors) + "\n")

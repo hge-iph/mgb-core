@@ -19,22 +19,14 @@ responsibilities:
 | `simulation` | Process lifecycle, initialization, and timestep execution |
 | `hydrology` | Scientific behavior |
 | `io` | Model file access and serialization |
-| `vars` | Shared model storage |
+| `common/vars` | Shared model storage |
 | `common` | Utilities independent of model layers |
 
-Dependencies point from orchestration toward behavior, I/O, state, and common
-utilities. Hydrology does not call other hydrology modules, scientific modules
-do not perform model I/O, and variable modules do not import project modules.
-The [components and dependencies](components-and-dependencies.md) page defines
-the complete dependency table.
-
-`runner` provides the explicit coordination required by this layering. The
-model execution order remains visible in one place, while scientific domains
-retain separate responsibilities.
+The runner owns scientific preparation, catchment–river coupling and the application lifecycle. Each river method owns its integration schedule. Process modules select methods and supply their inputs.
 
 ## Role-based module storage
 
-Shared data remains in the five flat modules under `src/vars`: `attributes`,
+Shared data remains in the five flat modules under `src/common/vars`: `attributes`,
 `config`, `forcing`, `parameters`, and `state`. These modules are
 default-public, while each consumer uses an explicit `only:` import list.
 
@@ -51,8 +43,10 @@ migration.
 ## Centralized runtime I/O
 
 Modules under `src/io` own all model input, output, hotstart, and log files.
-Hydrology reads and updates model variables but does not open, close, or
-serialize model files.
+The runner decides when each input is required. Readers parse the records and
+check raw values. The runner applies catchment preparation and calls reservoir
+preparation for topology and hydraulic-table changes. Hydrology reads and
+updates model variables.
 
 This boundary keeps file layouts out of scientific kernels and gives each
 runtime file a clear owner. I/O modules depend on shared variables and common

@@ -24,8 +24,8 @@ and compiled production routines with bounds checking.
 
 The v2 parameter files supply final absolute resistance, WC, and Kinf values.
 The model reads these inputs directly. Tests stage the released inputs with
-the tracked configuration overrides and compare seven freshly generated
-reference outputs using the existing tolerances.
+the tracked configuration overrides and compare seven newly generated
+case-specific products against the released references using the existing tolerances.
 
 ## Release downloads and offline fixtures
 
@@ -134,12 +134,12 @@ directory while failed runs preserve it and print its path.
 
 ## Output comparisons and tolerances
 
-The compared outputs are:
+The manifests define seven case-specific output comparisons.
 
-- `discharge.bin`
-- `level.bin`
-- `total_water_storage.bin`
-- `flooded_area.bin`
+| Case | Compared products |
+| --- | --- |
+| `magdalena_inertial` | `discharge.bin`, `level.bin`, `total_water_storage.bin`, `flooded_area.bin` |
+| `magdalena_muskingum` | `discharge.bin`, `runoff.bin`, `total_water_storage.bin` |
 
 Each case manifest declares the inclusive simulation period. The runner reads
 catchment count and timestep length from the effective `input/config.nml`,
@@ -307,3 +307,51 @@ and comparison statistics. The archive is verified locally before publication,
 and both routing regressions use a fresh published download before fixture
 files leave Git tracking. Baseline generation is an explicit maintenance step;
 ordinary tests consume the pinned data.
+
+## Scientific process contracts
+
+`process_contracts` checks soil balance and bounds for wet, dry, saturated, and
+subdaily inputs; interception balance and energy sharing; and ET resistance carry. `reservoir_contracts` checks unmapped reaches, missing and zero targets, interpolation over the current interval,
+and activation of the existing storage cap. It also calls the runner’s reservoir
+preparation with input files, covering dam mappings, upstream links, lake
+volumes, date alignment, empty reservoir lists and disabled reservoirs.
+The model-settings tests check raw HRU inputs and the runner’s redistribution
+and active-HRU WC validation. `river_coupling_contracts` exercises the runner over multiple
+CFL intervals with defined discharge history, current lateral flow, a prescribed
+release, and the existing storage cap. These executables link the same
+scientific objects as `mgb_model`.
+
+`output_independence_contracts` runs a two-HRU case twice over three outer steps and multiple hydraulic substeps. The second run packs records twice per step. Finite physical trajectories, ET memory and diagnostic
+accumulation remain identical to the case that performs no output packing.
+
+```bash
+ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts|output_independence_contracts"
+```
+
+Reservoir boundary tests use defined discharge history. The Magdalena fixtures
+keep reservoirs and hotstarts disabled; they do not establish reservoir startup
+or uninterrupted/restarted equivalence.
+
+
+## Extension validation
+
+The [extension guide](extending-processes.md) connects each test boundary to
+its implementation files. Method-level tests pass explicit numerical arguments
+to equation procedures. Configuration tests use the production namelist reader
+and process selection, so they expose IDs rejected before dispatch. Coupling
+tests exercise the actual caller and its accepted transfers, history and
+substeps.
+
+A new method receives tests selecting that method. The two default Magdalena
+configurations exercise the existing selections. Reservoir-enabled basin,
+new-process, restart-equivalence and pseudo-2D behavior have coverage limits
+separate from those default regressions.
+
+A refactor comparison can retain paired outputs from the same inputs, compiler
+and build configuration before and after a change. The pinned reference
+comparison and the paired comparison answer different questions. This branch
+inherits the junction-width correction from the upstream routing fix, which
+postdates the v2 reference source and causes the existing inertial tolerance
+failure. The [PR validation record](https://github.com/hge-iph/mgb-core/blob/refactor/modularity/.dev/pr/modularity-validation.md)
+records that mismatch and the paired-output evidence. An extension records
+its own numerical effects and any intentionally revised scientific behavior.

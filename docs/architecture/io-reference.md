@@ -9,8 +9,8 @@ Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `static_input_io` owns static parameter, catchment, and floodplain inputs,
 `reservoir_io` owns substitution-flow and reservoir inputs,
 `meteorological_io` owns climatology and forcing streams,
-`hotstart_io` owns hotstart files and schedules, and `output_io` owns the log
-and model output streams. Scientific modules do not open or close model files.
+`hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
+and `output_io` owns model output streams. Scientific modules do not open or close model files.
 
 The [legacy runtime name mapping](../migration/runtime-names.md) lists the
 pre-refactor namelist groups, keys, filenames, and their current equivalents.
@@ -35,6 +35,9 @@ groups.
 | --- | --- |
 | simulation_start, simulation_end | Calendar strings: YYYY-MM-DD HH:mm |
 | model_timestep | Meteorological timestep in seconds |
+| et_method | ET method; optional, default 1 for MGB Penman–Monteith |
+| soil_method | Soil method; optional, default 1 for the combined MGB soil balance |
+| reservoir_method | Reservoir method; optional, default 1 for prescribed release |
 | hotstart_read_mode, hotstart_write_mode | Hotstart mode flags |
 | first_subbasin, last_subbasin | Inclusive simulated subbasin bounds |
 | catchment_count, hru_count, subbasin_count | Entity counts |
@@ -140,18 +143,40 @@ table builder; area data provide the fixed floodplain point records. Their
 byte order and precision are defined by the source records, not by the
 filename extension.
 
+The runner selects reservoir input loading. `reservoir_io` returns the
+simulation and lake-treatment flags and catchment lists from
+`reservoir_config.txt`. With a nonempty list, a positive simulation flag
+maps its first catchment as the dam and terminates the dam and direct-upstream
+routing links. A positive lake-treatment flag independently applies
+constant-area lake volume tables to the listed catchments.
+
+The runner loads outflows when a dam is mapped. The outflow reader aligns
+records using a whole-day offset from the first observation date, then reads
+one row per model timestep. Later row dates are not checked or resampled.
+Reservoir preparation records the first
+strictly positive observation for volume-cap activation, retaining step 1 if
+none is positive. Release interpolation accepts targets greater than -0.01,
+including zero. The
+[reservoir lifecycle](execution-and-data-flow.md#reservoir-preparation-and-activation)
+describes preparation and substep application.
+
 ## Hotstarts
 
-Hotstarts are named water_balance_state_DATE.bin and
+Hotstarts are named runoff_state_DATE.bin and
 inertial_state_DATE.bin, where DATE is the existing YYYYMMDDHH date string.
 The water-balance file stores the legacy state vector in its existing order:
 HRU soil/interception state, catchment reservoir state, routing state, and
-other water-balance values. The inertial file stores nine double-precision
-values per catchment in the existing order: inertial discharge, water depth,
-water-surface elevation, previous volume, current volume, flooded area, stage
-table index, face discharge, and neighbor discharge.
+other water-balance values. The inertial file stores nine successive
+double-precision arrays, each containing `catchment_count` values in catchment
+index order. The field order is inertial discharge, water depth, water-surface
+elevation, previous volume, current volume, flooded area, stage table index,
+face discharge, and neighbor discharge.
 
-hotstart_schedule.txt selects write times. Record lengths are calculated from
+`hotstart_schedule.txt` is loaded for write mode 2; the current writer does
+not consult that schedule. Modes 2 and 3 call the writer at each timestep
+start; modes 1 and 3 also write after the loop. See the
+[execution lifecycle](execution-and-data-flow.md#execution-lifecycle).
+Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
 

@@ -1,11 +1,47 @@
 module output_io
 
-    use, intrinsic :: iso_fortran_env, only: int32
+    use, intrinsic :: iso_fortran_env, only: int32, real32
     implicit none
     private
+    public :: pack_model_outputs
     public :: open_model_outputs, write_model_outputs, close_model_outputs
 
 contains
+
+    subroutine pack_model_outputs
+        use config, only: catchment_count
+        use attributes, only: bankfull_depth
+        use parameters, only: stage_table
+        use state, only: &
+            & catchment_q_current, &
+            & catchment_q_output, &
+            & current_flooded_area, &
+            & flooded_area_output, &
+            & hand_output, &
+            & inertial_q, &
+            & potential_open_water_et, &
+            & potential_open_water_et_output, &
+            & q_river_output, &
+            & total_water_storage, &
+            & total_water_storage_output, &
+            & water_surface_elevation, &
+            & water_surface_elevation_output
+        integer(int32) :: i_catch
+        real(real32) :: river_stage
+
+        ! Store single-precision output records for this timestep.
+        do i_catch = 1, catchment_count
+            q_river_output(i_catch) = real(inertial_q(i_catch), real32)
+            water_surface_elevation_output(i_catch) = real(water_surface_elevation(i_catch), real32)
+            total_water_storage_output(i_catch) = real(total_water_storage(i_catch), real32)
+            flooded_area_output(i_catch) = real(current_flooded_area(i_catch), real32)
+            catchment_q_output(i_catch) = real(catchment_q_current(i_catch), real32)
+            river_stage = real(water_surface_elevation(i_catch) - real(stage_table(1, i_catch), real32), real32)
+            hand_output(i_catch) = river_stage - real(bankfull_depth(i_catch), real32)
+            potential_open_water_et_output(i_catch) = real(potential_open_water_et(i_catch), real32)
+        end do
+
+    end subroutine pack_model_outputs
 
     subroutine open_model_outputs
         implicit none

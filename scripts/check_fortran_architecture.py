@@ -16,11 +16,13 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from fortran_syntax import code_part, split_top_level
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
 CLASSIFICATION = {
-    "date_time": "common", "interpolation": "common", "runtime_support": "common",
+    "date_time": "common",
     "attributes": "vars", "config": "vars", "forcing": "vars",
     "parameters": "vars", "state": "vars",
     "catchment": "hydrology", "river_muskingum": "hydrology",
@@ -36,7 +38,7 @@ APPLICATION_ALLOWED_DEPENDENCIES = {
 }
 
 EXPECTED_PATHS = {
-    "common": "common/", "vars": "vars/", "hydrology": "hydrology/", "io": "io/",
+    "common": "common/", "vars": "common/vars/", "hydrology": "hydrology/", "io": "io/",
     "runner": "simulation/",
 }
 
@@ -52,7 +54,7 @@ def statements(text: str) -> list[Statement]:
     current = ""
     start = 0
     for number, raw in enumerate(text.splitlines(), 1):
-        code = raw.split("!", 1)[0].strip()
+        code = code_part(raw).strip()
         if not code:
             continue
         if not current:
@@ -61,7 +63,7 @@ def statements(text: str) -> list[Statement]:
         if current.endswith("&"):
             current = current[:-1].rstrip()
         else:
-            result.append(Statement(current.lower(), start))
+            result.extend(Statement(part.lower(), start) for part in split_top_level(current, ";"))
             current = ""
     if current:
         result.append(Statement(current.lower(), start))
@@ -104,8 +106,153 @@ def external_procedures(items: list[Statement]) -> list[Statement]:
     return result
 
 
+def declaration_parts(text: str) -> tuple[list[str], str] | None:
+    """Recognize the declaration forms allowed by the policy, including legacy kinds."""
+    match = re.match(r"(?:integer|real|logical|character|complex|double\s+precision|type|class|procedure)\b", text)
+    if not match:
+        return None
+    kind = match.group()
+    rest = text[match.end():].strip()
+    if kind in {"type", "class", "procedure"} and not rest.startswith("("):
+        return None  # Type definitions and SELECT TYPE guards are separate scopes.
+    if rest.startswith("("):
+        depth = 0
+        quote = None
+        index = 0
+        while index < len(rest):
+            character = rest[index]
+            if quote:
+                if character == quote:
+                    if index + 1 < len(rest) and rest[index + 1] == quote:
+                        index += 2
+                        continue
+                    quote = None
+            elif character in "'\"":
+                quote = character
+            elif character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0:
+                    rest = rest[index + 1:].strip()
+                    break
+            index += 1
+        else:
+            raise ValueError("unbalanced declaration type selector")
+    elif rest.startswith("*"):
+        selector = re.match(r"\*(?:\d+|\([^)]*\))", rest)
+        if not selector:
+            raise ValueError("unsupported legacy kind selector")
+        rest = rest[selector.end():].strip()
+    if "::" in rest:
+        attributes, entities = rest.split("::", 1)
+        attributes = split_top_level(attributes.lstrip(","))
+    else:
+        if rest.startswith(","):
+            raise ValueError("declaration attributes require ::")
+        attributes, entities = [], rest
+    if kind == "procedure" and "pointer" not in attributes:
+        return None  # A procedure declaration has no stored variable.
+    return attributes, entities
+
+
+def has_entity_initialization(entities: str) -> bool:
+    """Find = or => outside array bounds, constructors and quoted literals."""
+    depth = 0
+    quote = None
+    index = 0
+    while index < len(entities):
+        character = entities[index]
+        if quote:
+            if character == quote:
+                if index + 1 < len(entities) and entities[index + 1] == quote:
+                    index += 2
+                    continue
+                quote = None
+        elif character in "'\"":
+            quote = character
+        elif character == "(":
+            depth += 1
+        elif character == ")":
+            depth -= 1
+        elif character == "=" and depth == 0:
+            return True
+        index += 1
+    return False
+
+
+def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
+    errors = []
+    inside_type = False
+    in_procedures = False
+    interface_depth = 0
+    for item in items:
+        text = item.text
+        if re.match(r"(?:abstract\s+)?interface\b", text):
+            interface_depth += 1
+        if re.match(r"end\s*interface\b", text):
+            interface_depth -= 1
+            continue
+        if interface_depth:
+            continue
+        if re.match(r"type\s*(?:,.*?::\s*|::\s*|\s+)(?!is\b|default\b)\w+\s*$", text):
+            inside_type = True
+            continue
+        if re.match(r"end\s*type\b", text):
+            inside_type = False
+            continue
+        if inside_type:
+            continue  # Component defaults do not give procedure-local instances SAVE.
+        if text == "contains":
+            in_procedures = True
+            continue
+        is_save = re.match(r"save\b(?:\s*(?:::)?\s*(?:[a-z_/]|$))", text)
+        is_data = re.match(r"data\b\s*(?=[a-z_(])", text) and not has_entity_initialization(text[4:])
+        if is_save or is_data:
+            errors.append(f"{relative}:{item.line}: saved mutable state requires an explicit owner")
+            continue
+        if re.match(r"parameter\s*\(", text):
+            errors.append(f"{relative}:{item.line}: separate PARAMETER statements are unsupported; use a parameter declaration")
+            continue
+        try:
+            declaration = declaration_parts(text)
+        except ValueError as error:
+            errors.append(f"{relative}:{item.line}: {error}")
+            continue
+        if declaration is None:
+            continue
+        attributes, entities = declaration
+        if "parameter" in attributes:
+            continue
+        if "save" in attributes:
+            errors.append(f"{relative}:{item.line}: saved mutable state requires an explicit owner")
+        elif not in_procedures:
+            errors.append(f"{relative}:{item.line}: module-level mutable storage is forbidden")
+        elif has_entity_initialization(entities):
+            errors.append(f"{relative}:{item.line}: initialized procedure local has implicit saved state")
+    return errors
+
+
 def expected_location(name: str, category: str) -> str:
     return EXPECTED_PATHS[category]
+
+
+# The scheduler calls processes, which adapt shared state to equation kernels.
+SCIENCE_CALLS = {
+    "catchment": {"radiation", "surface_evapotranspiration", "interception", "soil_water_balance",
+                  "open_water", "runoff_routing"},
+    "radiation": {"radiation_balance"},
+    "surface_evapotranspiration": {"penman_monteith"},
+    "interception": {"canopy_storage_capacity"},
+    "soil_water_balance": {"soil_single_layer"},
+    "runoff_routing": {"linear_stores"},
+    "river_inertial": {"reservoirs"},
+    "reservoirs": {"prescribed_release"},
+}
+
+for caller, callees in SCIENCE_CALLS.items():
+    CLASSIFICATION[caller] = "hydrology"
+    CLASSIFICATION.update({callee: "hydrology" for callee in callees})
 
 
 def edge_allowed(consumer: str, dependency: str) -> bool:
@@ -118,6 +265,8 @@ def edge_allowed(consumer: str, dependency: str) -> bool:
         return dependency_category == "common"
     if category == "vars":
         return False
+    if category == "hydrology" and dependency_category == "hydrology":
+        return dependency in SCIENCE_CALLS.get(consumer, ())
     if category in {"hydrology", "io"}:
         return dependency_category in {"vars", "common"}
     if category == "runner":
@@ -129,6 +278,7 @@ def check_tree(source_root: Path) -> list[str]:
     files = sorted(source_root.rglob("*.f90"))
     parsed = {path: statements(path.read_text(encoding="utf-8")) for path in files}
     modules = {name: path for path, items in parsed.items() if (name := module_name(items))}
+    edges: dict[str, set[str]] = {name: set() for name in modules}
     errors: list[str] = []
     programs: list[tuple[Path, Statement]] = []
 
@@ -153,6 +303,7 @@ def check_tree(source_root: Path) -> list[str]:
                 if any(re.match(r"type\s*(?:,.*)?::\s*[a-z_]\w*", item.text) for item in items):
                     errors.append(f"{relative}:1: vars module '{name}' may not define named types")
             else:
+                errors.extend(check_module_storage(relative, items))
                 if not any(item.text == "private" for item in items):
                     errors.append(f"{relative}:1: module '{name}' requires default private visibility")
                 if not any(re.match(r"public\s*::", item.text) for item in items):
@@ -172,10 +323,30 @@ def check_tree(source_root: Path) -> list[str]:
                 continue
             if "only:" not in suffix:
                 errors.append(f"{relative}:{item.line}: project import '{dependency}' requires an only list")
+            if name:
+                edges[name].add(dependency)
             if consumer and not edge_allowed(consumer, dependency):
                 errors.append(
                     f"{relative}:{item.line}: forbidden dependency {consumer} -> {dependency}"
                 )
+
+    visited: set[str] = set()
+    active: set[str] = set()
+
+    def visit(name: str) -> None:
+        if name in active:
+            errors.append(f"src:1: circular module dependency through '{name}'")
+            return
+        if name in visited:
+            return
+        visited.add(name)
+        active.add(name)
+        for dependency in sorted(edges[name]):
+            visit(dependency)
+        active.remove(name)
+
+    for name in sorted(edges):
+        visit(name)
 
     if len(programs) != 1:
         errors.append(f"src:1: expected exactly one program, found {len(programs)}")

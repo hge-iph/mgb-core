@@ -15,8 +15,8 @@ For values that remain in shared modules, see the
 ## Catchment equations
 
 Selected names from the legacy energy-balance equations now appear as local
-arguments or temporaries in `calculate_et_demand` and
-`calculate_net_radiation`. Their scientific meaning is documented in
+arguments or temporaries in `calculate_penman_monteith` and
+`surface_radiation_balance`. Their scientific meaning is documented in
 [Energy balance and evapotranspiration](../model/energy-balance.md).
 
 | Legacy identifier | Current local name or input | Meaning and units |

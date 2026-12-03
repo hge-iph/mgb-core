@@ -12,11 +12,13 @@ plugins:
   - search
 
 markdown_extensions:
+  - fenced_code
   - pymdownx.arithmatex:
       generic: true
 
 extra_javascript:
   - javascripts/site.js
+  - javascripts/diagrams.js
   - javascripts/mathjax.js
   - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
 
@@ -47,6 +49,7 @@ nav:
       - Setup and build: development/build.md
       - Testing and debugging: development/testing.md
       - Automation and documentation: development/continuous-integration.md
+      - Extending scientific processes: development/extending-processes.md
       - Coding conventions: development/coding-conventions.md
       - Contributing: https://github.com/HGE-IPH/MGB-model/blob/main/CONTRIBUTING.md
   - Legacy migration reference:

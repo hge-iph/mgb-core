@@ -4,6 +4,13 @@ module state
     implicit none
     save
 
+    ! Sequential resistance memory carried from the preceding active HRU.
+    real(real64) :: et_resistance_factor
+    ! Last active HRU throughfall [mm/outer step] consumed by inertial continuity.
+    real(real32), allocatable :: throughfall(:)
+    ! Previous outer-step discharge [m3/s] at the historical record precision.
+    real(real32), allocatable :: previous_outer_discharge(:)
+
     integer(int32) :: day
     integer(int32) :: month
     integer(int32) :: year
@@ -161,6 +168,8 @@ contains
         allocate (stage_table_index(catchment_count))
         allocate (grace_total_water_storage(catchment_count))
 
+        allocate (throughfall(catchment_count))
+        allocate (previous_outer_discharge(catchment_count))
         allocate (q_river_output(catchment_count))
         allocate (water_surface_elevation_output(catchment_count))
         allocate (flooded_area_output(catchment_count))
@@ -214,6 +223,8 @@ contains
         if (allocated(total_water_storage_output)) deallocate (total_water_storage_output)
         if (allocated(flooded_area_output)) deallocate (flooded_area_output)
         if (allocated(water_surface_elevation_output)) deallocate (water_surface_elevation_output)
+        if (allocated(throughfall)) deallocate (throughfall)
+        if (allocated(previous_outer_discharge)) deallocate (previous_outer_discharge)
         if (allocated(q_river_output)) deallocate (q_river_output)
         if (allocated(grace_total_water_storage)) deallocate (grace_total_water_storage)
         if (allocated(stage_table_index)) deallocate (stage_table_index)

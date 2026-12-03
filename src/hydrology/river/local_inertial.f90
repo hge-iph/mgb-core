@@ -115,7 +115,6 @@ contains
     end subroutine build_floodplain_tables
 
     subroutine initialize_inertial_routing
-        use interpolation, only: linear_interpolate
         use config, only: catchment_count
         use attributes, only: &
             & catchment_area, &
@@ -306,7 +305,7 @@ contains
             & overland_manning_n, &
             & pseudo_2d_enabled, &
             & thread_count
-        use forcing, only: reservoir_outflow
+        use reservoirs, only: apply_reservoir_release
         use attributes, only: &
             & bankfull_depth, &
             & catchment_subbasin, &
@@ -317,7 +316,6 @@ contains
             & river_length, &
             & river_width
         use parameters, only: &
-            & reservoir_index_by_catchment, &
             & routing_downstream_catchment, &
             & stage_table
         use state, only: &
@@ -326,7 +324,6 @@ contains
             & inertial_q, &
             & neighbor_q, &
             & outgoing_q_current, &
-            & q_river_output, &
             & water_depth
 
         use omp_lib
@@ -345,7 +342,6 @@ contains
         ! i_face        lateral-face index [1]
         ! i_face_up     first face-catchment index [1]
         ! i_face_down   second face-catchment index [1]
-        ! i_res         reservoir index [1]
         ! z_up          upstream bed elevation [m]
         ! z_down        downstream bed elevation [m]
         ! y_up          upstream water-surface elevation [m]
@@ -361,15 +357,12 @@ contains
         ! n_face        lateral-face Manning roughness [s/m^(1/3)]
         ! q_numerator   inertial-equation momentum numerator [m2/s]
         ! q_denominator inertial-equation friction denominator [1]
-        ! q_previous    previous routed river discharge [m3/s]
-        ! q_target      prescribed reservoir discharge [m3/s]
         integer(int32) :: i_catch
         integer(int32) :: i_sub
         integer(int32) :: i_down
         integer(int32) :: i_face
         integer(int32) :: i_face_up
         integer(int32) :: i_face_down
-        integer(int32) :: i_res
         real(real64) :: z_up
         real(real64) :: z_down
         real(real64) :: y_up
@@ -385,8 +378,6 @@ contains
         real(real64) :: n_face
         real(real64) :: q_numerator
         real(real64) :: q_denominator
-        real(real64) :: q_previous
-        real(real64) :: q_target
 
         b_face = overland_flow_width
         n_face = overland_manning_n
@@ -394,8 +385,8 @@ contains
         !$omp parallel num_threads(thread_count)
 
         !$omp do &
-        !$omp& private(i_sub,y_up,y_down,z_up,z_down,i_down,i_res,h_flow,dx,b_flow,n_flow,q_width_prev,s_flow,q, &
-        !$omp& q_numerator,q_denominator,q_previous,q_target)
+        !$omp& private(i_sub,y_up,y_down,z_up,z_down,i_down,h_flow,dx,b_flow,n_flow,q_width_prev,s_flow,q, &
+        !$omp& q_numerator,q_denominator)
         do i_catch = 1, catchment_count
 
             ! Manual controls for specialized calibration
@@ -487,16 +478,12 @@ contains
                 q = 0.0
             end if
 
-            !! SIN_RESERV
-            i_res = reservoir_index_by_catchment(i_catch)
-            if (i_res > 0) then
-                if (reservoir_outflow(i_step, i_res) > -0.01) then
-                    q_previous = q_river_output(i_catch)
-                    q_target = reservoir_outflow(i_step, i_res)
-                    q = q_previous + dt_elapsed/dt_remaining*(q_target - q_previous)
-                end if
-            end if
-            !! SIN_RESERV
+            call apply_reservoir_release( &
+                & i_catch, &
+                & i_step, &
+                & dt_elapsed, &
+                & dt_remaining, &
+                & q)
 
             ! Updates variable flow inertial:
             inertial_q(i_catch) = q
@@ -591,15 +578,14 @@ contains
             & last_subbasin, &
             & model_timestep, &
             & thread_count
-        use forcing, only: precipitation
+        use reservoirs, only: apply_reservoir_limit
+        use state, only: throughfall
         use attributes, only: &
             & catchment_area, &
             & catchment_subbasin, &
             & floodplain_point_count
         use parameters, only: &
             & area_table, &
-            & reservoir_index_by_catchment, &
-            & reservoir_start_timestep, &
             & stage_table, &
             & upstream_topology, &
             & volume_table
@@ -686,7 +672,7 @@ contains
             r = catchment_q_current(i_catch)
             q = inertial_q(i_catch)
             q_neighbor = neighbor_q(i_catch)
-            p = precipitation(i_catch)
+            p = throughfall(i_catch)
             d_et = potential_open_water_et(i_catch)
             d_infil = floodplain_infiltration(i_catch)
             a_flood = current_flooded_area(i_catch)
@@ -710,13 +696,10 @@ contains
             v = max(v, 0.0)
             current_water_volume(i_catch) = v
 
-            !! SIN_RESERV
-            if (reservoir_index_by_catchment(i_catch) > 0 .and. &
-                & reservoir_start_timestep(i_catch) <= i_step) then
-                current_water_volume(i_catch) = min(current_water_volume(i_catch), volume_table(2, i_catch))
-                ! max vol calha cheia
-            end if
-            !! SIN_RESERV
+            call apply_reservoir_limit( &
+                & i_catch, &
+                & i_step, &
+                & current_water_volume(i_catch))
 
             !!Added to include evaporation of open waters from floodplain dynamics
             d_et_output = ((d_et*dt_route*a_flood*1000000.0/(model_timestep*1000.))/(a_catch*1000))
@@ -853,5 +836,52 @@ contains
         end do
 
     end subroutine interpolate_stage_area
+
+    function linear_interpolate( &
+        & x_values, &
+        & y_values, &
+        & point_count, &
+        & query_x)
+        implicit none
+
+        integer(int32), intent(in) :: point_count
+        real(real64), intent(in) :: x_values(point_count)
+        real(real64), intent(in) :: y_values(point_count)
+        real(real64), intent(in) :: query_x
+        real(real64) :: linear_interpolate
+        integer(int32) :: upper_index
+        integer(int32) :: lower_index
+        real(real64) :: x_lower
+        real(real64) :: x_upper
+        real(real64) :: y_lower
+        real(real64) :: y_upper
+
+        ! x_lower    lower tabulated coordinate [same units as query_x]
+        ! x_upper    upper tabulated coordinate [same units as query_x]
+        ! y_lower    lower tabulated value [units of y_values]
+        ! y_upper    upper tabulated value [units of y_values]
+
+        do upper_index = 2, point_count
+            x_upper = x_values(upper_index)
+            y_upper = y_values(upper_index)
+            if (query_x < x_upper) then
+                ! Interpolate, or extrapolate below the first tabulated value.
+                lower_index = upper_index - 1
+                x_lower = x_values(lower_index)
+                y_lower = y_values(lower_index)
+                linear_interpolate = y_lower + (y_upper - y_lower)*(query_x - x_lower)/(x_upper - x_lower)
+                exit
+            elseif (query_x == x_upper) then
+                linear_interpolate = y_upper
+                exit
+            elseif (upper_index == point_count) then
+                ! Extrapolate above the final tabulated value.
+                lower_index = upper_index - 1
+                x_lower = x_values(lower_index)
+                y_lower = y_values(lower_index)
+                linear_interpolate = y_lower + (y_upper - y_lower)*(query_x - x_lower)/(x_upper - x_lower)
+            end if
+        end do
+    end function linear_interpolate
 
 end module river_inertial

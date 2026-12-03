@@ -1,73 +1,38 @@
 # Architecture overview
 
-MGB builds one Fortran executable around five source responsibilities:
-simulation orchestration, hydrological behavior, runtime I/O, shared model
-variables, and common utilities. This organization makes the existing
-module-global data exchange visible while keeping scientific calculations,
-file ownership, and application control separate.
+The runner owns model preparation, routing-dependent setup, catchment–river
+sequencing, forcing, checkpoints and output. For each outer timestep its
+`run_hydrology_step` calls the catchment balance, executes the selected river
+schedule and records rounded inertial discharge for the following interval.
 
-```text
-main program
-    |
-    v
-simulation runner -----> hydrology
-    |                       |
-    +-----> I/O             |
-    |         |             |
-    +---------+-------------+
-              |
-              v
-       shared variables <---- common utilities
+`src/hydrology/catchment/catchment.f90` contains the HRU sequence. The process
+entry points beneath `catchment/` select equations and supply their inputs.
+The river methods own their internal substeps and reservoir boundary timing.
+
+```mermaid
+flowchart TD
+    MAIN[main] --> P[runner preparation]
+    P --> IO[Read raw inputs]
+    P --> S[Prepare catchments and reservoir routing]
+    P --> R[run_timestep_loop]
+    R --> F[Read forcing]
+    F --> H[run_hydrology_step in runner]
+    H --> L[update_catchment]
+    H --> M[Selected river method]
+    L -->|Lateral flows and floodplain exchanges| M
+    M -. Flooded area at next outer step .-> L
+    H --> O[Pack and write output]
 ```
 
-The source preserves established numerical order, data layouts, and model
-interfaces. Architecture rules support incremental modernization without
-introducing a second state representation or hiding legacy coupling behind a
-whole-model object.
+| Source | Responsibility |
+| --- | --- |
+| `simulation/` | Application startup, scientific preparation, coupling, run lifecycle and calendar |
+| `hydrology/catchment/` | HRU processes and terrestrial runoff routing |
+| `hydrology/river/` | Network integration and reservoir operations |
+| `common/vars/` | Flat `attributes`, `config`, `forcing`, `parameters` and `state` modules |
+| `common/date_time.f90` | Calendar conversion and date handling |
+| `io/` | Configuration, model inputs, outputs and restart files |
 
-## Source organization
-
-```text
-src/
-├── simulation/   application entry point and simulation runner
-├── hydrology/    catchment, routing, and reservoir behavior
-├── io/           configuration, input, output, log, and hotstart files
-├── vars/         attributes, configuration, forcing, parameters, and state
-└── common/       date, interpolation, and runtime utilities
-```
-
-Dependencies point from orchestration toward behavior, I/O, shared variables,
-and common utilities. Hydrology modules do not call one another, scientific
-modules do not own runtime files, and variable modules do not import other
-project modules. The runner provides the explicit coordination between these
-layers.
-
-## Runtime shape
-
-The executable prepares configuration, storage, static inputs, routing data,
-and meteorological streams before entering the timestep loop. Each timestep
-updates forcing and catchment hydrology, advances the selected river-routing
-method, prepares outputs, and advances the calendar. The runner then closes
-runtime streams and returns control to the main program for deallocation and
-final reporting.
-
-I/O and hydrology exchange values through five role-based shared namespaces.
-Consumers expose that coupling through explicit `only:` import lists, and the
-architecture checker enforces the allowed dependency direction.
-
-## Architecture references
-
-- [Components and dependencies](components-and-dependencies.md) defines module
-  responsibilities, public APIs, allowed dependencies, and automated policy
-  enforcement.
-- [Execution and data flow](execution-and-data-flow.md) documents preparation,
-  runtime, shutdown, shared-state movement, and scientific handoffs.
-- [I/O reference](io-reference.md) defines configuration, input, output, and
-  hotstart contracts and their owning modules.
-- [Legacy migration reference](../migration/overview.md) maps the pre-#11
-  source tree, shared variables, routines, and runtime names to this layout.
-- [Design decisions](design-decisions.md) records the rationale for durable
-  boundaries and compatibility constraints.
-
-Contributor workflow and change-validation expectations remain in
-[CONTRIBUTING.md](https://github.com/HGE-IPH/MGB-model/blob/main/CONTRIBUTING.md).
+[Execution and data flow](execution-and-data-flow.md) describes the sequence
+within an interval. [Extending scientific processes](../development/extending-processes.md)
+identifies where an alternative method or an additional process enters the model.

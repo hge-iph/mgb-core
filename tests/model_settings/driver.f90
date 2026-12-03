@@ -7,6 +7,7 @@ program model_settings_driver
     use state
     use forcing
     use configuration_io, only: read_model_configuration
+    use runner, only: prepare_catchment_inputs
     use static_input_io, only: read_catchment_inputs
     use catchment, only: initialize_catchment, update_catchment
     use river_muskingum, only: calculate_muskingum_cunge_parameters, &
@@ -15,6 +16,7 @@ program model_settings_driver
     implicit none
     character(30) :: mode
     real(real64) :: initial_water
+    integer, allocatable :: input_catchment_ids(:)
     call get_command_argument(1, mode)
     input_directory = './input/'
     hotstart_input_directory = './hotstart/'
@@ -28,7 +30,17 @@ program model_settings_driver
     call allocate_state(catchment_count, hru_count, max_muskingum_reach_count, muskingum_substep_count)
     call allocate_forcing(catchment_count, substitution_count, timestep_count)
     open (io_unit_log, file='model.log')
-    call read_catchment_inputs
+    if (mode == 'raw') then
+        allocate (input_catchment_ids(catchment_count))
+        call read_catchment_inputs(input_catchment_ids)
+        write (*, '(*(g0,1x))') 'RESULT', hru_percentage(1,1), river_length(1)
+        stop
+    end if
+    call prepare_catchment_inputs
+    if (mode == 'prepared') then
+        write (*, '(*(g0,1x))') 'RESULT', hru_percentage(1,:), river_length(1)
+        stop
+    end if
     if (mode == 'static') then
         write (*, '(*(g0,1x))') 'RESULT', reference_q(1), surface_resistance(1,1,1)
         stop

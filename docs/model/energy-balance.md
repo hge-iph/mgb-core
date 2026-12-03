@@ -3,7 +3,7 @@
 MGB calculates radiation and evaporative demand separately for every active
 HRU in every catchment. The same meteorological forcing is used by all HRUs in
 a catchment, while monthly vegetation parameters vary by HRU and climate
-region. The equations below describe the current `catchment` implementation;
+region. The equations below describe the current land-process implementation;
 their scientific background follows Shuttleworth (1993) and Wigmosta et al.
 (1994), as cited in [References](references.md).
 

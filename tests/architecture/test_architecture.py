@@ -25,7 +25,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     @staticmethod
     def behavior_module(name: str, body: str = "") -> str:
-        return f"module {name}\nimplicit none\nprivate\npublic :: value\ninteger :: value\n{body}\nend module\n"
+        return f"module {name}\nimplicit none\nprivate\npublic :: value\ninteger, parameter :: value = 1\n{body}\nend module\n"
 
     @staticmethod
     def vars_module(name: str, body: str = "integer :: value") -> str:
@@ -38,7 +38,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_all_vars_modules_are_accepted(self) -> None:
         for name in ("attributes", "config", "forcing", "parameters", "state"):
-            self.write(f"vars/{name}.f90", self.vars_module(name))
+            self.write(f"common/vars/{name}.f90", self.vars_module(name))
         self.assertEqual([], check_tree(self.src))
 
     def test_all_hydrology_modules_are_accepted(self) -> None:
@@ -47,7 +47,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_continued_use_only_is_accepted(self) -> None:
-        self.write("vars/state.f90", self.vars_module("state"))
+        self.write("common/vars/state.f90", self.vars_module("state"))
         body = "use state, only: &\n  value\n"
         self.write("io/configuration_io.f90", self.behavior_module("configuration_io", body))
         self.assertEqual([], check_tree(self.src))
@@ -58,7 +58,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_hydrology_may_use_vars(self) -> None:
-        self.write("vars/parameters.f90", self.vars_module("parameters"))
+        self.write("common/vars/parameters.f90", self.vars_module("parameters"))
         body = "use parameters, only: value\n"
         self.write("hydrology/catchment.f90", self.behavior_module("catchment", body))
         self.assertEqual([], check_tree(self.src))
@@ -71,7 +71,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_application_approved_dependencies_are_accepted(self) -> None:
         for name in ("attributes", "config", "forcing", "parameters", "state"):
-            self.write(f"vars/{name}.f90", self.vars_module(name))
+            self.write(f"common/vars/{name}.f90", self.vars_module(name))
         self.write("io/configuration_io.f90", self.behavior_module("configuration_io"))
         self.write("io/log_io.f90", self.behavior_module("log_io"))
         self.write("simulation/runner.f90", self.behavior_module("runner"))
@@ -118,28 +118,97 @@ class ArchitectureCheckerTests(unittest.TestCase):
     def test_vars_may_not_depend_on_project_modules(self) -> None:
         self.write("common/date_time.f90", self.behavior_module("date_time"))
         body = "use date_time, only: value\ninteger :: stored_value"
-        self.write("vars/state.f90", self.vars_module("state", body))
+        self.write("common/vars/state.f90", self.vars_module("state", body))
         self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
 
     def test_unrestricted_project_use_is_rejected(self) -> None:
-        self.write("vars/state.f90", self.vars_module("state"))
+        self.write("common/vars/state.f90", self.vars_module("state"))
         body = self.behavior_module("configuration_io", "use state\n")
         self.write("io/configuration_io.f90", body)
         self.assertTrue(any("requires an only list" in error for error in check_tree(self.src)))
 
     def test_vars_module_must_be_default_public(self) -> None:
-        self.write("vars/state.f90", self.vars_module("state", "private\ninteger :: value"))
+        self.write("common/vars/state.f90", self.vars_module("state", "private\ninteger :: value"))
         self.assertTrue(any("default public" in error for error in check_tree(self.src)))
 
     def test_vars_module_may_not_define_named_type(self) -> None:
         body = "type :: model_state\ninteger :: value\nend type model_state"
-        self.write("vars/state.f90", self.vars_module("state", body))
+        self.write("common/vars/state.f90", self.vars_module("state", body))
         self.assertTrue(any("named types" in error for error in check_tree(self.src)))
 
     def test_behavior_module_requires_default_private(self) -> None:
         text = self.behavior_module("catchment").replace("private\n", "")
         self.write("hydrology/catchment.f90", text)
         self.assertTrue(any("default private" in error for error in check_tree(self.src)))
+
+    def test_saved_procedure_local_is_rejected(self) -> None:
+        body = "contains\nsubroutine compute\nreal, save :: factor = 0.0\nend subroutine"
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+        self.assertTrue(any("saved mutable state" in error for error in check_tree(self.src)))
+
+    def test_implicitly_saved_procedure_local_is_rejected(self) -> None:
+        body = "contains\nsubroutine compute\nreal :: factor = 0.0\nend subroutine"
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+        self.assertTrue(any("implicit saved state" in error for error in check_tree(self.src)))
+
+    def test_all_initialized_local_forms_are_rejected(self) -> None:
+        for declaration in ("type(memory) :: cache = memory(0.0)", "real, pointer :: cache => null()",
+                            "class(memory), pointer :: cache => null()",
+                            "procedure(compute), pointer :: callback => null()",
+                            "integer :: n; data n /1/", "save", "real, save :: factor"):
+            with self.subTest(declaration=declaration):
+                self.write("hydrology/radiation.f90", self.behavior_module(
+                    "radiation", f"contains\nsubroutine compute\n{declaration}\nend subroutine"))
+                self.assertTrue(any("saved" in error for error in check_tree(self.src)))
+
+    def test_local_component_defaults_and_automatic_storage_are_accepted(self) -> None:
+        body = """abstract interface
+subroutine callback(argument)
+integer :: argument
+end subroutine
+end interface
+contains
+subroutine compute
+    type :: memory
+        real :: value = 0.0
+        real, pointer :: pointer => null()
+    contains
+        procedure :: method
+    end type
+    type(memory) :: cache
+    real, pointer :: workspace
+    character(len=10) :: message
+    character(len=*), parameter :: text = 'quoted ! = ; and ''quote'''
+    real, parameter :: factor = 1.0
+    cache%value = factor
+end subroutine"""
+        self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+        self.assertEqual([], check_tree(self.src))
+
+    def test_data_array_assignments_are_distinct_from_data_initialization(self) -> None:
+        for statement, saved in (("data(1) = 1", False), ("data(1) = f(value=1)", False),
+                                 ("data (values(i), i=1,3) /3*1/", True)):
+            with self.subTest(statement=statement):
+                self.write("hydrology/radiation.f90", self.behavior_module(
+                    "radiation", f"contains\nsubroutine compute\ninteger :: data(3)\n{statement}\nend subroutine"))
+                self.assertEqual(saved, any("saved" in error for error in check_tree(self.src)))
+
+    def test_quoted_parentheses_in_type_selectors_preserve_save_detection(self) -> None:
+        for attributes, saved in (("", False), (", save", True)):
+            with self.subTest(attributes=attributes):
+                body = f"contains\nsubroutine compute\ncharacter(len=len(')::(')){attributes} :: text\nend subroutine"
+                self.write("hydrology/radiation.f90", self.behavior_module("radiation", body))
+                self.assertEqual(saved, any("saved" in error for error in check_tree(self.src)))
+
+    def test_process_may_call_its_method(self) -> None:
+        self.write("hydrology/soil.f90", self.behavior_module("soil_water_balance", "use soil_single_layer, only: value"))
+        self.write("hydrology/method.f90", self.behavior_module("soil_single_layer"))
+        self.assertEqual([], check_tree(self.src))
+
+    def test_module_cycle_is_rejected(self) -> None:
+        self.write("simulation/runner.f90", self.behavior_module("runner", "use catchment, only: value"))
+        self.write("hydrology/catchment.f90", self.behavior_module("catchment", "use runner, only: value"))
+        self.assertTrue(any("circular module dependency" in error for error in check_tree(self.src)))
 
     def test_external_procedure(self) -> None:
         self.write("common/orphan.f90", "subroutine orphan\nimplicit none\nend subroutine\n")

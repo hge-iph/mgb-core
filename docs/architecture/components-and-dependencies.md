@@ -15,15 +15,13 @@ model without owning scientific state or model files.
 | Module | Responsibility |
 | --- | --- |
 | `date_time` | Calendar parsing and formatting, Julian-day conversion, and timestep-count calculations |
-| `interpolation` | Linear interpolation and endpoint extrapolation for tabulated values |
-| `runtime_support` | Legacy runtime support for random-seed initialization and timer updates |
 
-These modules have default-private visibility and expose their documented
-procedures. They do not import other project modules.
+`date_time` has default-private visibility and exposes its documented
+procedures. It uses intrinsic modules.
 
 ## Shared variables
 
-The five modules under `src/vars` contain flat module variables. They do not
+The five modules under `src/common/vars` contain flat module variables. They do not
 define derived types or additional storage aggregates.
 
 | Module | Responsibility |
@@ -44,141 +42,123 @@ procedures can load or restore values in these namespaces.
 
 ## Hydrology
 
-Hydrology modules implement terrestrial water balance, reservoir setup, and
-the two available river-routing methods. They exchange data through the shared
-variable modules and use common utilities where needed.
-
-| Module | Responsibility |
+| Caller | Scientific responsibility |
 | --- | --- |
-| `catchment` | Evapotranspiration, interception, HRU water balance, catchment aggregation, and terrestrial linear reservoirs |
-| `reservoirs` | Initialization required by the existing reservoir and substitution behavior |
-| `river_inertial` | Inertial topology and table preparation, initialization, and local-inertial routing |
-| `river_muskingum` | Muskingum-Cunge parameter preparation, initialization, and network routing |
+| `runner` | Schedules input loading, prepares catchments and reservoir inputs, initializes methods and couples catchment and river timesteps. |
+| `catchment` | Iterates over active catchments and HRUs, connects energy and water balances, and accumulates area-weighted contributions. |
+| `soil_water_balance` | Selects the soil method and supplies the state for one catchment/HRU and coefficients for its subbasin/HRU. |
+| `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
+| `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
+| `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps and boundary conditions. |
+| `reservoirs` | Prepares dam mappings, topology, lake-volume tables and series activation, then supplies the selected release and storage constraint at a mapped reach. |
 
-The evapotranspiration kernel is private to `catchment`, preserving the legacy
-per-HRU calculation order without creating a hidden call between hydrology
-modules. Hydrology modules do not import one another; `runner` coordinates
-their public entry points.
+## Module dependencies
 
-## I/O
+The runner calls hydrology and I/O. Scientific coordinators call process
+routines, which can read the five variable modules and pass explicit
+arguments to equation kernels. I/O reads and writes the shared arrays and
+returns raw reservoir records to the runner through temporary arrays. It uses
+configuration for paths, units, dimensions and record interpretation. The
+runner selects inputs and applies scientific preparation.
+Utilities depend only on other utilities. The variable modules receive
+allocation dimensions as arguments.
 
-I/O modules own model files and transfer data to or from the five shared
-namespaces without changing external formats.
+`scripts/check_fortran_architecture.py` checks explicit imports, visibility,
+cycles, shared storage, and allowed scientific module imports. Its `SCIENCE_CALLS`
+table records allowed project-module import relationships.
 
-| Module | Responsibility |
+## Writers and state lifetimes
+
+The shared namespaces store one run's data. A process routine can mutate a
+selected array element directly or pass it by reference to an equation
+procedure. `intent(inout)` on an argument documents that mutation at the
+numerical interface. An explicit `use ..., only:` list identifies access to
+shared arrays in the process adapter.
+
+| Data | Writers and lifecycle |
 | --- | --- |
-| `configuration_io` | Read model configuration, establish dimensions and options, and initialize the simulation calendar |
-| `hotstart_io` | Read and write binary hydrologic/routing state and hotstart schedules |
-| `log_io` | Open and close the model log file |
-| `meteorological_io` | Read climatology and open, read, and close meteorological forcing streams |
-| `output_io` | Open, write, and close configured model-output streams |
-| `reservoir_io` | Read substitution-flow and reservoir input files |
-| `static_input_io` | Read fixed, calibrated, catchment, and floodplain inputs |
+| Geometry and HRU fractions in `attributes` | Static I/O decodes file values. Runner preparation applies reach-length floors, outlet selection and inertial water-HRU redistribution before scientific initialization. |
+| Soil, vegetation and river coefficients in `parameters` | Readers load coefficients. Preparation derives reference flow, topology and stage-area-volume tables. Reservoir preparation can modify routing links and lake tables. |
+| Meteorology in `forcing` | Meteorological I/O refreshes current arrays. The runner preserves previous air temperature before reading the next step. |
+| Soil and interception stores in `state` | `initialize_catchment` establishes cold-start values. The selected soil and canopy methods update individual catchment/HRU elements. Hotstart reading can override initialized values. |
+| Terrestrial stores and component flows | `update_catchment` adds generated HRU volumes in traversal order. `release_linear_stores` applies the accumulated capillary debit and updates storage and discharge. |
+| Hydraulic arrays in `state` | Routing initializers populate the method state. River methods update network and substep arrays in place. |
+| ET resistance factor | `initialize_catchment` initializes one scalar. ET carries it between evaluations, including HRUs, catchments and timesteps. |
+| Throughfall and floodplain exchange arrays | Catchment calculations supply the outer-step vertical exchanges used by inertial continuity. The last active HRU supplies the catchment throughfall. |
+| Previous outer discharge | `run_hydrology_step` records the completed inertial discharge as `real32` for the next interval's reservoir interpolation. |
+| Diagnostics and serialization buffers | Catchment and river calculations reset or accumulate diagnostics at their scientific intervals. `pack_model_outputs` converts completed values into output buffers in `state`, and output I/O writes those records. |
 
-`configuration_io` and `log_io` are called directly by `main.f90`. The runner
-calls static, meteorological, reservoir, hotstart, and output I/O during
-preparation and the timestep sequence. I/O modules do not import hydrology
-behavior.
+Allocation and initialization have separate entry points. The five variable
+modules receive scalar allocation dimensions and release their own arrays.
+Scientific initialization belongs to the catchment and river implementations,
+with the runner scheduling those calls. Temporary reservoir configuration
+arrays live in `prepare_reservoir_inputs` while the reader and preparation
+procedures exchange the raw records.
 
-## Simulation
+### Array indices, units and precision
 
-The simulation component owns application control and the ordering of all
-preparation, runtime, and shutdown operations.
-
-| Unit | Responsibility |
-| --- | --- |
-| `runner` | Coordinate static-input loading, scientific preparation, meteorological-input opening, initialization, timestep updates, hotstart handling, output writing, and shutdown |
-| `mgb_model` program | Assign runtime directories, open the log, read configuration, allocate and deallocate variables, report configuration and status, handle prompts, measure elapsed time, and call the runner |
-
-`main.f90` owns the visible application lifecycle. It calls `runner` for
-hydrology preparation and runtime simulation, while the runner coordinates the
-hydrology and I/O public entry points.
-
-## Dependency direction
-
-The tables below show the current direct project-module imports. Each row is
-read as **consumer → imported dependency**. Compiler-provided modules such as
-`omp_lib` are omitted. Units with no project imports are listed explicitly so
-the inventory covers every module and the `mgb_model` program.
-
-### Simulation
-
-| Consumer | Direct project dependencies |
-| --- | --- |
-| `mgb_model` program | `attributes`, `config`, `configuration_io`, `forcing`, `log_io`, `parameters`, `runner`, `state` |
-| `runner` | `attributes`, `catchment`, `config`, `date_time`, `forcing`, `hotstart_io`, `meteorological_io`, `output_io`, `parameters`, `reservoir_io`, `reservoirs`, `river_inertial`, `river_muskingum`, `state`, `static_input_io` |
-
-### Hydrology
-
-| Consumer | Direct project dependencies |
-| --- | --- |
-| `catchment` | `attributes`, `config`, `date_time`, `forcing`, `parameters`, `state` |
-| `reservoirs` | `parameters` |
-| `river_inertial` | `attributes`, `config`, `forcing`, `interpolation`, `parameters`, `state` |
-| `river_muskingum` | `attributes`, `config`, `forcing`, `parameters`, `state` |
-
-### I/O
-
-| Consumer | Direct project dependencies |
-| --- | --- |
-| `configuration_io` | `config`, `date_time`, `state` |
-| `hotstart_io` | `config`, `date_time`, `forcing`, `parameters`, `state` |
-| `log_io` | `config` |
-| `meteorological_io` | `config`, `forcing` |
-| `output_io` | `config`, `state` |
-| `reservoir_io` | `attributes`, `config`, `date_time`, `forcing`, `parameters`, `state` |
-| `static_input_io` | `attributes`, `config`, `parameters` |
-
-### Shared variables
-
-| Consumer | Direct project dependencies |
-| --- | --- |
-| `attributes` | None |
-| `config` | None |
-| `forcing` | None |
-| `parameters` | None |
-| `state` | None |
-
-### Common utilities
-
-| Consumer | Direct project dependencies |
-| --- | --- |
-| `date_time` | None |
-| `interpolation` | None |
-| `runtime_support` | None |
-
-## Architecture enforcement
-
-Allowed project dependencies are:
-
-| Consumer | May use |
-| --- | --- |
-| Common | Common utilities only |
-| Vars | No project module |
-| Hydrology | Vars modules and common utilities |
-| I/O | Vars modules and common utilities |
-| `runner` | Hydrology, I/O, vars, and common modules |
-| `main` | Vars, `configuration_io`, `log_io`, and `runner` |
-
-Every project-module import requires an `only:` list. Common, hydrology, I/O,
-and runner modules use default `private` visibility and explicit public APIs.
-The vars modules are the sole default-public exception.
-
-Forbidden dependencies include a vars module importing any project module,
-one hydrology module importing another, scientific behavior importing I/O, and
-I/O importing hydrology behavior. The application is also forbidden from
-depending directly on hydrology or on static, meteorological, hotstart, and
-output I/O; those dependencies are owned by `runner`. Its direct I/O
-dependencies are limited to `configuration_io` and `log_io`.
-
-The policy checker runs from the repository root with:
-
-```bash
-python3 scripts/check_fortran_architecture.py
+```mermaid
+flowchart LR
+    C[Catchment index] --> H[State indexed by catchment and HRU]
+    C --> S[catchment_subbasin]
+    S --> P[Soil coefficients indexed by subbasin and HRU]
+    C --> R[climate_region]
+    R --> V[Vegetation indexed by HRU month and climate region]
+    C --> T[River state by catchment and tables by point and catchment]
 ```
 
-The checker enforces approved module names and paths, a single application
-program, contained project procedures, `implicit none`, visibility rules,
-explicit `only:` imports, the dependency table above, and the prohibition on
-named types in vars modules. Focused checker tests are under
-`tests/architecture`, and the check is also registered with CTest.
+HRU stores and accepted water fluxes use mm and mm per outer timestep.
+Catchment areas use km², terrestrial and hydraulic volumes use m³, and river
+and component discharges use m³/s. The catchment coordinator converts accepted
+HRU depths to area-weighted volumes and discharge. The detailed
+[soil exchange](../development/extending-processes.md#soil-exchange-and-accepted-fluxes)
+records the values available to an alternative formulation.
+
+Soil coefficients retain `real32` storage and soil state retains `real64`.
+The process adapter converts coefficients at the numerical interface. Timestep
+arguments can remain `real32` even when the calculation uses `real64` water
+and fluxes. Diagnostics include ordered `real32` accumulations. Each source
+declaration remains the reference for a field's exact shape and kind.
+
+## Process adapters and equation procedures
+
+The soil adapter reads shared coefficients and storage, selects the method
+and supplies scalar arguments. The method jointly adjusts the store, accepted
+ET and runoff/drainage outputs. Those arrays already contain the updated
+store when the call returns. The catchment coordinator consumes the accepted
+fluxes, performs HRU weighting and updates the downstream balances.
+
+ET and canopy calls also share an interval. ET supplies potential demands.
+Canopy interception changes precipitation into throughfall, updates canopy
+storage and returns accepted evaporation with a remaining-energy fraction.
+The coordinator scales soil demand with that fraction before the soil balance.
+The [execution reference](execution-and-data-flow.md#scientific-handoffs)
+shows this ordering.
+
+The current equation modules include `soil_single_layer`, `penman_monteith`,
+`canopy_storage_capacity`, `radiation_balance`, `linear_stores` and
+`prescribed_release`. They receive numerical arguments rather than accessing
+shared model arrays. The extension guide describes additional state, changed
+exchanges and the source registrations involved in a new method.
+
+## Import-policy scope
+
+The architecture checker classifies each project module and examines its
+`use` statements. The executable in `simulation/main.f90` has a specific list
+of allowed imports. The runner can coordinate the other classified modules.
+Hydrology and I/O can import shared-variable and common modules. Hydrology
+imports between processes and their implementations follow `SCIENCE_CALLS`.
+The shared-variable modules have no project-module dependencies.
+
+For example, `soil_water_balance` can import `soil_single_layer`, and
+`catchment` can import `soil_water_balance`. A new soil method becomes another
+allowed dependency of `soil_water_balance`. An additional snow process has
+an edge from `catchment` to its process module and from that module to its
+implementation. Independent ET and soil methods exchange their results through
+the catchment sequence.
+
+The checker also verifies default visibility, explicit project imports,
+module placement, cycles and mutable storage outside the variable modules.
+It detects explicit saved locals and initialized locals with implicit saved
+lifetime. The import metadata establishes allowed dependencies. Scientific
+tests verify actual dispatch, transfer timing, balances and mutation behavior.
