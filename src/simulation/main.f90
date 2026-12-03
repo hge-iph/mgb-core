@@ -3,81 +3,59 @@
 program mgb_model
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
-    use configuration_io, only: &
-        & read_model_configuration
+    use attributes, only: &
+        & allocate_attributes, &
+        & deallocate_attributes
+    use config, only: &
+        & allocate_config, &
+        & catchment_count, &
+        & climate_region_count, &
+        & courant_alpha, &
+        & deallocate_config, &
+        & downstream_water_surface_slope, &
+        & first_subbasin, &
+        & hotstart_input_directory, &
+        & hru_count, &
+        & input_directory, &
+        & last_subbasin, &
+        & io_unit_log, &
+        & max_hru_count, &
+        & max_muskingum_reach_count, &
+        & muskingum_substep_count, &
+        & max_subbasin_count, &
+        & model_timestep, &
+        & monthly_radiation_option, &
+        & output_directory, &
+        & hotstart_read_mode, &
+        & routing_mode, &
+        & subbasin_count, &
+        & substitution_count, &
+        & thread_count, &
+        & timestep_count, &
+        & hotstart_write_mode
+    use forcing, only: &
+        & allocate_forcing, &
+        & deallocate_forcing
+    use parameters, only: &
+        & allocate_parameters, &
+        & deallocate_parameters
+    use state, only: &
+        & allocate_state, &
+        & day, &
+        & deallocate_state, &
+        & hour, &
+        & minute, &
+        & month, &
+        & year
+    use configuration_io, only: read_model_configuration
     use log_io, only: &
         & close_model_log, &
         & open_model_log
-    use initialization, only: &
-        & allocate_domains, &
-        & prepare_simulation
     use runner, only: &
+        & prepare_simulation, &
         & run_simulation
 
-    use configuration_types, only: &
-        & run_settings, &
-        & simulation_clock, &
-        & io_settings, &
-        & allocate_io_settings
-    use geometry_types, only: &
-        & catchment_geometry, &
-        & river_geometry, &
-        & allocate_catchment_geometry, &
-        & allocate_river_geometry
-    use meteorology_types, only: &
-        & meteorological_options, &
-        & atmospheric_forcing, &
-        & allocate_atmospheric_forcing
-    use land_types, only: &
-        & soil_parameters, &
-        & vegetation_parameters, &
-        & catchment_parameters, &
-        & soil_state, &
-        & canopy_state, &
-        & catchment_state, &
-        & evapotranspiration_memory, &
-        & allocate_soil_parameters, &
-        & allocate_vegetation_parameters, &
-        & allocate_catchment_parameters, &
-        & allocate_soil_state, &
-        & allocate_canopy_state, &
-        & allocate_catchment_state
-    use river_types, only: &
-        & routing_options, &
-        & river_parameters, &
-        & river_boundaries, &
-        & land_river_exchange, &
-        & river_state, &
-        & allocate_river_parameters, &
-        & allocate_land_river_exchange, &
-        & allocate_river_state
-    use diagnostics_types, only: &
-        & water_diagnostics
-    use file_units, only: &
-        & io_unit_log
-
     implicit none
-    type(run_settings) :: settings
-    type(simulation_clock) :: clock
-    type(io_settings) :: io
-    type(catchment_geometry) :: basin
-    type(river_geometry) :: channels
-    type(meteorological_options) :: weather_options
-    type(atmospheric_forcing) :: weather
-    type(soil_parameters) :: soil_coefficients
-    type(vegetation_parameters) :: vegetation
-    type(catchment_parameters) :: catchment_coefficients
-    type(soil_state) :: soil_storage
-    type(canopy_state) :: canopy
-    type(catchment_state) :: stores
-    type(routing_options) :: routing_settings
-    type(river_parameters) :: river_coefficients
-    type(river_boundaries) :: boundaries
-    type(land_river_exchange) :: exchange
-    type(river_state) :: hydraulics
-    type(water_diagnostics) :: diagnostics
-    type(evapotranspiration_memory) :: et_memory
-
     !States that non declared variables cannot be used
     real(real64) elapsed_time
     ! Processing time in seconds.
@@ -90,19 +68,23 @@ program mgb_model
     logical :: noninteractive
     !  Statements used to calculate the processing time
 
-    call system_clock(count=clock_start, count_rate=clock_rate, count_max=clock_max)
+    call system_clock( &
+        & count=clock_start, &
+        & count_rate=clock_rate, &
+        & count_max=clock_max)
     noninteractive = .false.
     noninteractive_env = ''
-    call get_environment_variable('MGB_NONINTERACTIVE', noninteractive_env)
+    call get_environment_variable( &
+        & 'MGB_NONINTERACTIVE', &
+        & noninteractive_env)
     if (trim(adjustl(noninteractive_env)) == '1') noninteractive = .true.
 
     !   Input and output directories and log file
-    io%input_directory = trim(adjustl(('./input/')))
-    io%output_directory = trim(adjustl(('./output/')))
-    io%hotstart_input_directory = trim(adjustl(('./hotstart/')))
+    input_directory = trim(adjustl(('./input/')))
+    output_directory = trim(adjustl(('./output/')))
+    hotstart_input_directory = trim(adjustl(('./hotstart/')))
 
-    call open_model_log( &
-        & io)
+    call open_model_log
     !output file with simulation LOG
 
     write (*, *) 'Modelo Hidrologico de Grandes Bacias: MGB v2'
@@ -112,98 +94,86 @@ program mgb_model
     write (io_unit_log, *) 'Reading config.nml file...'
 
     !Suboutine that reads the model main input files with the running main information
-    call read_model_configuration( &
-        & settings, &
-        & clock, &
-        & io, &
-        & basin, &
-        & weather_options, &
-        & routing_settings)
+    call read_model_configuration
 
     write (*, *) 'Allocating variables...'
     write (io_unit_log, *) 'Allocating variables...'
-    call allocate_domains( &
-        & settings, &
-        & io, &
-        & basin, &
-        & channels, &
-        & weather, &
-        & soil_coefficients, &
-        & vegetation, &
-        & catchment_coefficients, &
-        & soil_storage, &
-        & canopy, &
-        & stores, &
-        & river_coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & diagnostics, &
-        & routing_settings)
-    call prepare_simulation( &
-        & settings, &
-        & clock, &
-        & io, &
-        & basin, &
-        & channels, &
-        & weather_options, &
-        & weather, &
-        & soil_coefficients, &
-        & vegetation, &
-        & catchment_coefficients, &
-        & routing_settings, &
-        & river_coefficients, &
-        & boundaries, &
-        & hydraulics)
+    call allocate_config( &
+        & catchment_count, &
+        & timestep_count)
+    call allocate_forcing( &
+        & catchment_count, &
+        & substitution_count, &
+        & timestep_count)
+    call allocate_attributes( &
+        & catchment_count, &
+        & hru_count)
+    call allocate_parameters( &
+        & catchment_count, &
+        & subbasin_count, &
+        & hru_count, &
+        & climate_region_count, &
+        & max_hru_count, &
+        & max_subbasin_count, &
+        & max_muskingum_reach_count)
+    call allocate_state( &
+        & catchment_count, &
+        & hru_count, &
+        & max_muskingum_reach_count, &
+        & muskingum_substep_count)
+
+    call prepare_simulation
 
     !  Ask for verification
     !  Informs the model general setup
     write (io_unit_log, *) 'Input data reading process ended'
     write (io_unit_log, *) ''
-    write (io_unit_log, '(A30,I8)') 'Number of catchments:', basin%catchment_count
-    write (io_unit_log, '(A30,I8)') 'Number of subbasins:', basin%subbasin_count
-    write (io_unit_log, '(A30,I8)') 'Number of HRUs:', basin%hru_count
-    write (io_unit_log, '(A30,I6,"-",I2.2,"-",I2.2," ",I2.2,":",I2.2)') 'Start date:', clock%year, clock%month, &
-        & clock%day, clock%hour, clock%minute
-    write (io_unit_log, '(A30,F16.2)') 'Time step (s):', settings%model_timestep
-    write (io_unit_log, '(A30,I8)') 'Number of time steps:', settings%timestep_count
-    write (io_unit_log, '(A30,I8)') 'Number of climate regions:', basin%climate_region_count
-    write (io_unit_log, '(A30,2I8)') 'first_subbasin / last_subbasin:', settings%first_subbasin, settings%last_subbasin
+    write (io_unit_log, '(A30,I8)') 'Number of catchments:', catchment_count
+    write (io_unit_log, '(A30,I8)') 'Number of subbasins:', subbasin_count
+    write (io_unit_log, '(A30,I8)') 'Number of HRUs:', hru_count
+    write (io_unit_log, '(A30,I6,"-",I2.2,"-",I2.2," ",I2.2,":",I2.2)') 'Start date:', year, month, &
+        & day, hour, minute
+    write (io_unit_log, '(A30,F16.2)') 'Time step (s):', model_timestep
+    write (io_unit_log, '(A30,I8)') 'Number of time steps:', timestep_count
+    write (io_unit_log, '(A30,I8)') 'Number of substitution gauges:', substitution_count
+    write (io_unit_log, '(A30,I8)') 'Number of climate regions:', climate_region_count
+    write (io_unit_log, '(A30,2I8)') 'first_subbasin / last_subbasin:', first_subbasin, last_subbasin
     write (io_unit_log, *) ''
     write (io_unit_log, *), 'monthly_radiation_option (0=sun.hours; 1=sun.perc; 2=radiation):'
-    write (io_unit_log, '(A30,I8)') 'monthly_radiation_option:', weather_options%monthly_radiation_option
-    write (io_unit_log, '(A40,I8)') 'routing_mode (0=Muskingum; 1=inertial):', routing_settings%routing_mode
-    write (io_unit_log, '(A40,I8)') 'thread_count:', routing_settings%thread_count
-    write (io_unit_log, '(A40,I8)') 'hotstart_read_mode (0=no; 1=yes):', io%hotstart_read_mode
-    write (io_unit_log, '(A40,I8)') 'hotstart_write_mode (0=no; 1=yes):', io%hotstart_write_mode
-    write (io_unit_log, '(A40,F10.2)') 'courant_alpha:', routing_settings%courant_alpha
+    write (io_unit_log, '(A30,I8)') 'monthly_radiation_option:', monthly_radiation_option
+    write (io_unit_log, '(A40,I8)') 'routing_mode (0=Muskingum; 1=inertial):', routing_mode
+    write (io_unit_log, '(A40,I8)') 'thread_count:', thread_count
+    write (io_unit_log, '(A40,I8)') 'hotstart_read_mode (0=no; 1=yes):', hotstart_read_mode
+    write (io_unit_log, '(A40,I8)') 'hotstart_write_mode (0=no; 1=yes):', hotstart_write_mode
+    write (io_unit_log, '(A40,F10.2)') 'courant_alpha:', courant_alpha
     write (io_unit_log, '(A40,F10.6)') 'downstream boundary slope (m/m):', &
-        & routing_settings%downstream_water_surface_slope
+        & downstream_water_surface_slope
     write (io_unit_log, *) ''
     write (io_unit_log, *) 'PLEASE VERIFY INPUT INFORMATION AND PRESS ENTER TO START RUN...'
     write (io_unit_log, *) ''
 
     write (*, *) 'Input data reading process ended'
     write (*, *) ''
-    write (*, '(A30,I8)') 'Number of catchments:', basin%catchment_count
-    write (*, '(A30,I8)') 'Number of subbasins:', basin%subbasin_count
-    write (*, '(A30,I8)') 'Number of HRUs:', basin%hru_count
-    write (*, '(A30,I6,"-",I2.2,"-",I2.2," ",I2.2,":",I2.2)') 'Start date:', clock%year, clock%month, &
-        & clock%day, clock%hour, clock%minute
-    write (*, '(A30,F16.2)') 'Time step (s):', settings%model_timestep
-    write (*, '(A30,I8)') 'Number of time steps:', settings%timestep_count
-    write (*, '(A30,I8)') 'Number of climate regions:', basin%climate_region_count
-    write (*, '(A30,2I8)') 'first_subbasin / last_subbasin:', settings%first_subbasin, settings%last_subbasin
+    write (*, '(A30,I8)') 'Number of catchments:', catchment_count
+    write (*, '(A30,I8)') 'Number of subbasins:', subbasin_count
+    write (*, '(A30,I8)') 'Number of HRUs:', hru_count
+    write (*, '(A30,I6,"-",I2.2,"-",I2.2," ",I2.2,":",I2.2)') 'Start date:', year, month, &
+        & day, hour, minute
+    write (*, '(A30,F16.2)') 'Time step (s):', model_timestep
+    write (*, '(A30,I8)') 'Number of time steps:', timestep_count
+    write (*, '(A30,I8)') 'Number of substitution gauges:', substitution_count
+    write (*, '(A30,I8)') 'Number of climate regions:', climate_region_count
+    write (*, '(A30,2I8)') 'first_subbasin / last_subbasin:', first_subbasin, last_subbasin
     write (*, *)
     write (*, *), 'monthly radiation option (0=sun.hours; 1=sun.perc; 2=radiation):'
-    write (*, '(A30,I8)') 'monthly radiation option:', weather_options%monthly_radiation_option
+    write (*, '(A30,I8)') 'monthly radiation option:', monthly_radiation_option
     write (*, *)
-    write (*, '(A40,I8)') 'routing mode (0=Muskingum; 1=inertial):', routing_settings%routing_mode
-    write (*, '(A40,I8)') 'thread count:', routing_settings%thread_count
-    write (*, '(A40,I8)') 'hotstart read mode (0=no; 1=yes):', io%hotstart_read_mode
-    write (*, '(A40,I8)') 'hotstart write mode (0=no; 1=yes):', io%hotstart_write_mode
-    write (*, '(A40,F10.2)') 'courant alpha:', routing_settings%courant_alpha
-    write (*, '(A40,F10.6)') 'downstream boundary slope (m/m):', routing_settings%downstream_water_surface_slope
+    write (*, '(A40,I8)') 'routing mode (0=Muskingum; 1=inertial):', routing_mode
+    write (*, '(A40,I8)') 'thread count:', thread_count
+    write (*, '(A40,I8)') 'hotstart read mode (0=no; 1=yes):', hotstart_read_mode
+    write (*, '(A40,I8)') 'hotstart write mode (0=no; 1=yes):', hotstart_write_mode
+    write (*, '(A40,F10.2)') 'courant alpha:', courant_alpha
+    write (*, '(A40,F10.6)') 'downstream boundary slope (m/m):', downstream_water_surface_slope
     write (*, *)
     if (noninteractive) then
         write (*, *) 'NON-INTERACTIVE MODE ENABLED. STARTUP CONFIRMATION SKIPPED.'
@@ -219,40 +189,25 @@ program mgb_model
     !Warns about the chosen mode
     write (io_unit_log, *) 'SIMULATION MODE'
     !Warns about the chosen mode
-    call run_simulation( &
-        & settings, &
-        & clock, &
-        & io, &
-        & basin, &
-        & channels, &
-        & weather_options, &
-        & weather, &
-        & soil_coefficients, &
-        & vegetation, &
-        & catchment_coefficients, &
-        & soil_storage, &
-        & canopy, &
-        & stores, &
-        & routing_settings, &
-        & river_coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & diagnostics, &
-        & et_memory)
+    call run_simulation
 
     !  After running the model, finish the time count, close all files, and clean all variables
+
+    call deallocate_state
+    call deallocate_parameters
+    call deallocate_attributes
+    call deallocate_forcing
+    call deallocate_config
 
     ! End of closings and cleanings
 
     ! Inform the user that the model run is over and informations about total processing time
 
-    if (routing_settings%routing_mode == 0) then
-    end if
     write (*, *) 'MGB MODEL ENDED SUCCESSFULLY'
     write (io_unit_log, *) 'MGB MODEL ENDED SUCCESSFULLY'
     print *, char(7)
-    call system_clock(count=clock_end)
+    call system_clock( &
+        & count=clock_end)
     if (clock_end >= clock_start) then
         clock_ticks = clock_end - clock_start
     else

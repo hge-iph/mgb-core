@@ -24,58 +24,53 @@ set(MGB_COMMON_SOURCES
 )
 
 set(MGB_SIMULATION_SOURCES
-    src/simulation/initialization.f90
-    src/simulation/steps/advance.f90
-    src/simulation/steps/land_step.f90
-    src/simulation/steps/river_step.f90
     src/simulation/runner.f90
 )
 
-set(MGB_TYPE_SOURCES
-    src/common/types/configuration.f90
-    src/common/types/diagnostics.f90
-    src/common/types/geometry.f90
-    src/common/types/land.f90
-    src/common/types/meteorology.f90
-    src/common/types/river.f90
+set(MGB_VARIABLE_SOURCES
+    src/common/vars/attributes.f90
+    src/common/vars/config.f90
+    src/common/vars/forcing.f90
+    src/common/vars/parameters.f90
+    src/common/vars/state.f90
 )
 
 set(MGB_HYDROLOGY_SOURCES
-    src/hydrology/catchment/runoff_routing.f90
-    src/hydrology/canopy/interception.f90
-    src/hydrology/surface_energy/radiation.f90
-    src/hydrology/surface_energy/surface_radiation_balance.f90
-    src/hydrology/canopy/storage_capacity.f90
-    src/hydrology/surface_energy/evapotranspiration.f90
-    src/hydrology/surface_energy/penman_monteith.f90
-    src/hydrology/soil/water_balance.f90
-    src/hydrology/soil/single_layer.f90
+    src/hydrology/catchment/canopy/interception.f90
+    src/hydrology/catchment/canopy/storage_capacity.f90
+    src/hydrology/catchment/catchment.f90
     src/hydrology/catchment/linear_stores.f90
+    src/hydrology/catchment/open_water.f90
+    src/hydrology/catchment/runoff_routing.f90
+    src/hydrology/catchment/soil/single_layer.f90
+    src/hydrology/catchment/soil/water_balance.f90
+    src/hydrology/catchment/surface_energy/evapotranspiration.f90
+    src/hydrology/catchment/surface_energy/penman_monteith.f90
+    src/hydrology/catchment/surface_energy/radiation.f90
+    src/hydrology/catchment/surface_energy/surface_radiation_balance.f90
+    src/hydrology/river/local_inertial.f90
+    src/hydrology/river/muskingum_cunge.f90
     src/hydrology/river/series.f90
     src/hydrology/river/boundary_conditions.f90
-    src/hydrology/river/channel_routing.f90
-    src/hydrology/river/muskingum_cunge/routing.f90
-    src/hydrology/river/inertial/routing.f90
     src/hydrology/river/inertial/wind_stress.f90
 )
 
 set(MGB_IO_SOURCES
-    src/io/boundary_output_io.f90
+    src/io/configuration_io.f90
+    src/io/hotstart_io.f90
+    src/io/log_io.f90
+    src/io/meteorological_io.f90
+    src/io/output_io.f90
     src/io/series_io.f90
     src/io/boundary_io.f90
     src/io/wind_io.f90
-    src/io/file_units.f90
-    src/io/configuration_io.f90
-    src/io/log_io.f90
+    src/io/boundary_output_io.f90
     src/io/static_input_io.f90
-    src/io/meteorological_io.f90
-    src/io/hotstart_io.f90
-    src/io/output_io.f90
 )
 
 add_library(mgb_core OBJECT
     ${MGB_COMMON_SOURCES}
-    ${MGB_TYPE_SOURCES}
+    ${MGB_VARIABLE_SOURCES}
     ${MGB_SIMULATION_SOURCES}
     ${MGB_HYDROLOGY_SOURCES}
     ${MGB_IO_SOURCES}

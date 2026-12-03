@@ -35,7 +35,7 @@ details are documented separately:
 
 ## Optional inertial capabilities
 
-Three switches, disabled by default, extend the existing local-inertial phases:
+Two switches, disabled by default, extend the existing local-inertial phases:
 
 - [Prescribed boundaries](river-boundaries.md): signed outgoing discharge and
   external downstream stage, including prescribed releases.
@@ -43,11 +43,12 @@ Three switches, disabled by default, extend the existing local-inertial phases:
   bearing, using the existing core wind speed.
 
 
-Channel and connection withdrawals share donor-water availability. Requested,
-accepted and unmet boundary volumes are recorded per outer step. The
-[I/O reference](../architecture/io-reference.md) defines the switches, sparse
-text inputs and connection restart companion. Reservoir operating rules,
-rating curves, offsets and forecast orchestration remain external.
+Prescribed discharge remains exact independently of available storage. Inertial
+continuity clips negative storage and caps bankfull storage at controlled
+catchments. Requested, accepted and unmet boundary volumes are recorded per
+outer interval. The [I/O reference](../architecture/io-reference.md) defines
+the switches and sparse text inputs. Reservoir operating rules, rating curves,
+offsets and forecast orchestration remain external.
 
 ## Common reference discharge
 
@@ -62,7 +63,7 @@ where $Q_0$ is in cubic metres per second. The routing settings
 `reference_discharge_coefficient` ($c_q$, default 0.333) and
 `reference_discharge_exponent` ($e_q$, default 0.7) define this law.
 $A_d$ is total upstream drainage area including the current catchment.
-This value is calculated while
+The runner calculates this value after
 `mini.gtp` is read; it is not itself an input column. Muskingum-Cunge uses
 $Q_0$ to derive celerity and reach parameters, while local-inertial routing
 also uses it to initialize discharge, depth, and volume. Muskingum-Cunge state

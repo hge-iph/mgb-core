@@ -6,10 +6,12 @@ module series_io
         & error_unit
     use, intrinsic :: ieee_arithmetic, only: &
         & ieee_is_finite
-    use configuration_types, only: &
-        & simulation_clock
-    use river_types, only: &
-        & time_series
+    use state, only: &
+        & origin_year => year, &
+        & origin_month => month, &
+        & origin_date => day, &
+        & origin_hour => hour, &
+        & origin_minute => minute
     use date_time, only: &
         & calculate_integer_julian_day, &
         & convert_julian_day_to_calendar
@@ -18,7 +20,7 @@ module series_io
     public :: read_data_line
     public :: count_tokens
     public :: read_time_series
-    public :: validate_series_coverage
+    public :: validate_series_coverage, read_series_into_bank
 
 contains
 
@@ -64,11 +66,11 @@ contains
 
     subroutine read_time_series( &
         & path, &
-        & clock, &
-        & data)
+        & sample_time, &
+        & sample_value)
         character(*), intent(in) :: path
-        type(simulation_clock), intent(in) :: clock
-        type(time_series), intent(inout) :: data
+        real(real64), allocatable, intent(inout) :: sample_time(:)
+        real(real64), allocatable, intent(inout) :: sample_value(:)
         character(4096) :: line
         integer :: input_unit
         integer :: status
@@ -104,11 +106,11 @@ contains
         end do
         if (count < 2) error stop 'Time series needs at least two samples including closing coverage'
         rewind (input_unit)
-        if (allocated(data%time)) deallocate (data%time)
-        if (allocated(data%value)) deallocate (data%value)
-        allocate (data%time(count))
-        allocate (data%value(count))
-        origin_day = calculate_integer_julian_day(clock%year, clock%month, clock%day)
+        if (allocated(sample_time)) deallocate (sample_time)
+        if (allocated(sample_value)) deallocate (sample_value)
+        allocate (sample_time(count))
+        allocate (sample_value(count))
+        origin_day = calculate_integer_julian_day(origin_year, origin_month, origin_date)
         do index = 1, count
             call read_data_line( &
                 & input_unit, &
@@ -130,25 +132,53 @@ contains
                 & check_hour, &
                 & check_minute)
             if (year /= check_year .or. month /= check_month .or. day /= check_day) error stop 'Invalid calendar date'
-            data%time(index) = real(julian_day - origin_day, real64)*86400 + real(hour - clock%hour, real64)*3600 &
-                & - real(clock%minute, real64)*60
-            data%value(index) = value
+            sample_time(index) = real(julian_day - origin_day, real64)*86400 + real(hour - origin_hour, real64)*3600 &
+                & - real(origin_minute, real64)*60
+            sample_value(index) = value
             if (index > 1) then
-                if (data%time(index) <= data%time(index - 1)) error stop 'Series timestamps must increase strictly'
+                if (sample_time(index) <= sample_time(index - 1)) error stop 'Series timestamps must increase strictly'
             end if
         end do
         close (input_unit)
     end subroutine read_time_series
 
     subroutine validate_series_coverage( &
-        & data, &
+        & sample_time, &
         & end_time)
-        type(time_series), intent(in) :: data
+        real(real64), intent(in) :: sample_time(:)
         real(real64), intent(in) :: end_time
 
-        if (.not. allocated(data%time)) error stop 'Time series is not loaded'
-        if (data%time(1) > 0 .or. data%time(size(data%time)) < end_time) &
+        if (sample_time(1) > 0 .or. sample_time(size(sample_time)) < end_time) &
             & error stop 'Series does not cover all advanced model intervals'
     end subroutine validate_series_coverage
+
+    subroutine read_series_into_bank( &
+        & path, &
+        & bank_time, &
+        & bank_value, &
+        & offset, &
+        & count, &
+        & end_time)
+        character(*), intent(in) :: path
+        real(real64), allocatable, intent(inout) :: bank_time(:)
+        real(real64), allocatable, intent(inout) :: bank_value(:)
+        integer, intent(out) :: offset
+        integer, intent(out) :: count
+        real(real64), intent(in) :: end_time
+        real(real64), allocatable :: sample_time(:)
+        real(real64), allocatable :: sample_value(:)
+
+        call read_time_series( &
+            & path, &
+            & sample_time, &
+            & sample_value)
+        call validate_series_coverage( &
+            & sample_time, &
+            & end_time)
+        offset = size(bank_time) + 1
+        count = size(sample_time)
+        bank_time = [bank_time, sample_time]
+        bank_value = [bank_value, sample_value]
+    end subroutine read_series_into_bank
 
 end module series_io

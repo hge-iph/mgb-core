@@ -22,46 +22,26 @@ from fortran_syntax import code_part, split_top_level
 ROOT = Path(__file__).resolve().parents[1]
 
 CLASSIFICATION = {
-    "date_time": "common", "interpolation": "common", "runtime_support": "common",
-    "configuration_types": "types", "geometry_types": "types",
-    "meteorology_types": "types", "land_types": "types", "river_types": "types",
-    "reservoir_types": "types", "diagnostics_types": "types",
-    "radiation": "hydrology", "interception": "hydrology",
-    "evapotranspiration": "hydrology", "penman_monteith": "hydrology",
-    "soil": "hydrology", "mgb_soil": "hydrology",
-    "catchment_routing": "hydrology", "river_muskingum": "hydrology",
-    "river_inertial": "hydrology", "reservoirs": "hydrology",
+    "date_time": "common",
+    "attributes": "vars", "config": "vars", "forcing": "vars",
+    "parameters": "vars", "state": "vars",
+    "catchment": "hydrology", "river_muskingum": "hydrology",
+    "river_inertial": "hydrology",
+    "river_series": "hydrology", "river_prescribed_boundary": "hydrology",
+    "river_wind_stress": "hydrology",
     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
-    "meteorological_io": "io", "hotstart_io": "io", "output_io": "io",
-    "file_units": "io", "runner": "runner", "advance": "steps", "land_step": "steps",
-    "river_step": "steps", "routing": "hydrology",
-    "prescribed_release": "hydrology", "water_balance": "hydrology",
+    "meteorological_io": "io", "series_io": "io", "boundary_io": "io", "wind_io": "io", "boundary_output_io": "io", "hotstart_io": "io", "output_io": "io",
+    "runner": "runner",
 }
 
-# Each facade owns its methods and helpers, independently of physical directories.
-PROCESS_MODULES = {
-    "surface_energy_radiation": ("surface_energy_surface_radiation_balance",),
-    "surface_energy_evapotranspiration": ("surface_energy_penman_monteith",),
-    "canopy_interception": ("canopy_storage_capacity",),
-    "soil_water_balance": ("soil_single_layer",),
-    "catchment_runoff_routing": ("catchment_linear_stores",),
-    "river_channel_routing": ("river_muskingum_cunge", "river_local_inertial", "river_series",
-                              "river_wind_stress", "river_prescribed_boundary"),
+APPLICATION_ALLOWED_DEPENDENCIES = {
+    "attributes", "config", "forcing", "parameters", "state",
+    "configuration_io", "log_io", "runner",
 }
-
-RIVER_METHODS = {
-    "river_muskingum_cunge": "muskingum_cunge",
-    "river_local_inertial": "inertial",
-    "river_wind_stress": "inertial",
-}
-RIVER_SHARED = frozenset({"river_series", "river_prescribed_boundary"})
-RIVER_ENTRYPOINTS = frozenset({"river_muskingum_cunge", "river_local_inertial"})
-
-PUBLIC_PROCESSES = frozenset(PROCESS_MODULES)
 
 EXPECTED_PATHS = {
-    "common": "common/", "types": "common/types/", "hydrology": "hydrology/", "io": "io/",
-    "runner": "simulation/", "steps": "simulation/steps/",
+    "common": "common/", "vars": "common/vars/", "hydrology": "hydrology/", "io": "io/",
+    "runner": "simulation/",
 }
 
 
@@ -126,39 +106,6 @@ def external_procedures(items: list[Statement]) -> list[Statement]:
         if procedure and not (in_module or in_program):
             result.append(item)
     return result
-
-
-def edge_allowed(consumer: str, dependency: str, categories: dict[str, str],
-                 processes: dict[str, str], public_processes=PUBLIC_PROCESSES) -> bool:
-    if consumer in RIVER_SHARED and dependency in RIVER_METHODS:
-        return False
-    if consumer == "river_channel_routing" and dependency in RIVER_METHODS and dependency not in RIVER_ENTRYPOINTS:
-        return False
-    if consumer in RIVER_METHODS and dependency in RIVER_METHODS:
-        if RIVER_METHODS[consumer] != RIVER_METHODS[dependency]:
-            return False
-    dependency_category = categories[dependency]
-    if consumer == "application":
-        return dependency_category == "types" or dependency in {
-            "configuration_io", "log_io", "file_units", "runner", "initialization",
-        }
-    category = categories[consumer]
-    if category == "common":
-        return dependency_category == "common"
-    if category == "types":
-        return dependency_category == "types"
-    if category == "hydrology":
-        return dependency_category in {"types", "common"} or (
-            dependency_category == "hydrology" and processes[consumer] == processes[dependency]
-            and dependency not in public_processes
-        )
-    if category == "io":
-        return dependency_category in {"types", "common"} or dependency in {"file_units", "series_io"}
-    if category in {"steps", "runner"} and dependency_category == "hydrology":
-        return dependency in public_processes
-    if category == "steps":
-        return dependency_category in {"types", "common", "steps"}
-    return category == "runner"
 
 
 def declaration_parts(text: str) -> tuple[list[str], str] | None:
@@ -288,28 +235,55 @@ def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
     return errors
 
 
-def check_tree(source_root: Path, process_modules=None) -> list[str]:
-    registry = PROCESS_MODULES if process_modules is None else process_modules
-    owners = {}
-    for facade, helpers in registry.items():
-        for module in (facade, *helpers):
-            if module in owners:
-                raise ValueError(f"Module '{module}' has multiple process owners")
-            owners[module] = facade
+def expected_location(name: str, category: str) -> str:
+    return EXPECTED_PATHS[category]
+
+
+# The scheduler calls processes, which adapt shared state to equation kernels.
+SCIENCE_CALLS = {
+    "catchment": {"radiation", "surface_evapotranspiration", "interception", "soil_water_balance",
+                  "open_water", "runoff_routing"},
+    "radiation": {"radiation_balance"},
+    "surface_evapotranspiration": {"penman_monteith"},
+    "interception": {"canopy_storage_capacity"},
+    "soil_water_balance": {"soil_single_layer"},
+    "runoff_routing": {"linear_stores"},
+    "river_inertial": {"river_prescribed_boundary", "river_wind_stress"},
+    "river_muskingum": {"river_prescribed_boundary"},
+    "river_prescribed_boundary": {"river_series"},
+    "river_wind_stress": {"river_series"},
+}
+
+for caller, callees in SCIENCE_CALLS.items():
+    CLASSIFICATION[caller] = "hydrology"
+    CLASSIFICATION.update({callee: "hydrology" for callee in callees})
+
+
+def edge_allowed(consumer: str, dependency: str) -> bool:
+    if consumer == "application":
+        return dependency in APPLICATION_ALLOWED_DEPENDENCIES
+
+    category = CLASSIFICATION[consumer]
+    dependency_category = CLASSIFICATION[dependency]
+    if category == "common":
+        return dependency_category == "common"
+    if category == "vars":
+        return False
+    if category == "hydrology" and dependency_category == "hydrology":
+        return dependency in SCIENCE_CALLS.get(consumer, ())
+    if category == "io" and dependency_category == "io":
+        return consumer in {"boundary_io", "wind_io"} and dependency == "series_io"
+    if category in {"hydrology", "io"}:
+        return dependency_category in {"vars", "common"}
+    if category == "runner":
+        return True
+    return False
+
+
+def check_tree(source_root: Path) -> list[str]:
     files = sorted(source_root.rglob("*.f90"))
     parsed = {path: statements(path.read_text(encoding="utf-8")) for path in files}
     modules = {name: path for path, items in parsed.items() if (name := module_name(items))}
-    categories = {}
-    processes = {}
-    for name, path in modules.items():
-        parts = path.relative_to(source_root).parts
-        if parts[:2] == ("common", "types"):
-            categories[name] = "types"
-        elif parts[:2] == ("simulation", "steps"):
-            categories[name] = "steps"
-        else:
-            categories[name] = {"simulation": "runner"}.get(parts[0], parts[0])
-        processes[name] = owners.get(name, name)
     edges: dict[str, set[str]] = {name: set() for name in modules}
     errors: list[str] = []
     programs: list[tuple[Path, Statement]] = []
@@ -321,22 +295,25 @@ def check_tree(source_root: Path, process_modules=None) -> list[str]:
         consumer = name if name else "application" if program_items else None
         programs.extend((path, item) for item in program_items)
         if name:
-            if categories[name] == "hydrology" and name not in owners:
-                errors.append(f"{relative}:1: hydrology module '{name}' requires an explicit process owner in PROCESS_MODULES")
-            if categories[name] not in EXPECTED_PATHS:
+            if name not in CLASSIFICATION:
                 errors.append(f"{relative}:1: unclassified project module '{name}'")
                 continue
-            if name in CLASSIFICATION:
-                prefix = EXPECTED_PATHS[CLASSIFICATION[name]]
-                if not relative.startswith(prefix):
-                    errors.append(f"{relative}:1: module '{name}' must be below src/{prefix}")
-            errors.extend(check_module_storage(relative, items))
+            prefix = expected_location(name, CLASSIFICATION[name])
+            if not relative.startswith(prefix):
+                errors.append(f"{relative}:1: module '{name}' must be below src/{prefix}")
             if not any(item.text == "implicit none" for item in items):
                 errors.append(f"{relative}:1: module '{name}' requires implicit none")
-            if not any(item.text == "private" for item in items):
-                errors.append(f"{relative}:1: module '{name}' requires default private visibility")
-            if not any(re.match(r"public\s*::", item.text) for item in items):
-                errors.append(f"{relative}:1: module '{name}' requires an explicit public API")
+            if CLASSIFICATION[name] == "vars":
+                if any(item.text == "private" for item in items):
+                    errors.append(f"{relative}:1: vars module '{name}' requires default public visibility")
+                if any(re.match(r"type\s*(?:,.*)?::\s*[a-z_]\w*", item.text) for item in items):
+                    errors.append(f"{relative}:1: vars module '{name}' may not define named types")
+            else:
+                errors.extend(check_module_storage(relative, items))
+                if not any(item.text == "private" for item in items):
+                    errors.append(f"{relative}:1: module '{name}' requires default private visibility")
+                if not any(re.match(r"public\s*::", item.text) for item in items):
+                    errors.append(f"{relative}:1: module '{name}' requires an explicit public API")
         elif not program_items and not external_procedures(items):
             errors.append(f"{relative}:1: source is not an approved project module or program")
 
@@ -354,7 +331,7 @@ def check_tree(source_root: Path, process_modules=None) -> list[str]:
                 errors.append(f"{relative}:{item.line}: project import '{dependency}' requires an only list")
             if name:
                 edges[name].add(dependency)
-            if consumer and not edge_allowed(consumer, dependency, categories, processes, registry):
+            if consumer and not edge_allowed(consumer, dependency):
                 errors.append(
                     f"{relative}:{item.line}: forbidden dependency {consumer} -> {dependency}"
                 )

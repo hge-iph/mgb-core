@@ -308,37 +308,27 @@ and both routing regressions use a fresh published download before fixture
 files leave Git tracking. Baseline generation is an explicit maintenance step;
 ordinary tests consume the pinned data.
 
-## Registered validation coverage
+## Scientific process contracts
 
-Test development focuses on architecture enforcement and regression checks. The
-registered suite retains eight tests inherited from `refactor/modularity`:
+The three inherited scientific executables link the production model objects.
+`process_contracts` covers soil, interception and ET behavior.
+`river_coupling_contracts` checks prescribed release timing, current lateral
+flow and the bankfull cap through the inertial method's substep schedule.
+`output_independence_contracts` checks that repeated packing leaves physical
+trajectories and diagnostics unchanged.
 
-- `architecture` enforces module ownership and dependency rules.
-- `regression_harness` checks fixture resolution and output comparisons.
-- `regression_magdalena_inertial` and `regression_magdalena_muskingum` compare
-  both full-basin routing simulations with the pinned release.
-- `model_settings` checks configuration and nondefault process settings.
-- `process_contracts`, `river_coupling_contracts` and
-  `output_independence_contracts` retain the upstream process, coordinator and
-  output-packing checks.
-
-The retired reservoir implementation and its test have been removed. The
-branch-specific boundary, wind, connection, MC, checkpoint-rejection and executable
-lifecycle suites have been removed from the registered suite and source tree.
+The model-settings tests retain raw-input and prepared-input checks, including
+HRU redistribution, active-soil validation, settings bounds and restart precedence.
 
 ```bash
-ctest --test-dir build/gfortran --output-on-failure
-ctest --test-dir build/ifx --output-on-failure
+ctest --test-dir build/ifx --output-on-failure -R "process_contracts|river_coupling_contracts|output_independence_contracts"
 ```
 
-The restored MC equations pass the existing v2 numerical reference. The
-inherited junction-width fix changes inertial results and requires reviewed
-inertial reference updates after merge. Existing pins and tolerances remain
-unchanged; Magdalena v3 remains the proposed next immutable release.
+CTest retains eight registrations inherited from `refactor/modularity`, with
+the retired reservoir test removed. Test development focuses on architecture
+and regression safety. Additional standalone feature suites remain outside
+this branch's scope. Disposable feature investigations belong in `runs/`.
 
-Full land/ET interrupted-run equivalence remains outside these routing checks
-because existing main restart omissions include ET memory and previous outer
-discharge. Disposable full-domain RS comparisons, scripts, adapters, outputs
-and interactive reports belong in ignored `runs/`. Their local legacy data
-are separate from the pinned regression fixture. The removed manual RS test
-driver and connection suites are outside the current branch scope.
+The Magdalena inertial v2 reference predates the inherited junction-width fix.
+Its known tolerance failure is evaluated separately from paired same-compiler
+comparisons. Fixture references and tolerances retain their pinned values.

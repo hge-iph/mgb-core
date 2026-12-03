@@ -1,96 +1,82 @@
 # Execution and data flow
 
-## Initialization
+`main` reads configuration, allocates the five shared variable namespaces and
+calls `runner` for preparation and simulation. Readers decode model files;
+the runner applies scientific preparation and schedules catchment and river
+calculations. Each river method owns its integration schedule.
 
-`main` reads configuration and creates the model data owners. Initialization
-allocates catchment, land, meteorological, routing and diagnostic arrays;
-reads static basin data and climatology; and prepares routing coefficients.
-Enabled `boundary_io` and `wind_io` adapters load their shared timestamped
-series and validate target catchments and coverage.
+## Execution lifecycle
 
-`initialize_state` initializes land and river stores, then restores the
-configured binary hotstart when enabled. Cold-start routing retains the
-upstream initial-condition calculation. Discharge prescriptions apply during
-advancement rather than rewriting cold-start storage.
+1. `prepare_simulation` loads raw catchment inputs, derives reference discharge,
+   selects outlets and applies geometry floors. Inertial mode redistributes
+   open-water HRUs before active-soil validation. Static I/O also loads
+   substitution-flow series. The runner selects the routing method, loads
+   floodplain input when required, and prepares catchment and river parameters.
+2. Enabled boundary and wind readers load their definitions and independent
+   series after routing topology is prepared. MC validation rejects external
+   stage and negative discharge. Meteorological inputs are then opened.
+3. `run_simulation` opens outputs and initializes catchment and river state.
+   A configured hotstart overrides initialized state. The outer loop refreshes
+   meteorology, advances hydrology, writes boundary flux diagnostics, then packs
+   and writes model output. Rounded inertial discharge history is updated by
+   the runner after routing.
+4. The runner writes configured final hotstarts and closes model and forcing
+   files. `main` deallocates shared storage and closes the log.
 
-```mermaid
-flowchart TD
-    C[Configuration] --> A[Allocate model owners]
-    A --> I[Static inputs and climatology]
-    I --> P[Routing coefficients and geometry]
-    P --> E[General boundaries and wind parameters]
-    E --> S[Initialize land and river state]
-    S --> H{Hotstart enabled?}
-    H -->|Yes| R[Restore existing binary payloads]
-    H -->|No| L[Simulation loop]
-    R --> L
-```
+Hotstart modes retain the legacy behavior. Read mode 1 restores both binary
+payloads. Write mode 1 writes after the loop; mode 2 loads the schedule and
+writes at the start of every timestep; mode 3 writes at the start of every
+step and after the loop. The loaded mode-2 schedule is currently unused.
 
-## Outer interval
+## Shared-state flow
 
-The runner reads the current atmospheric record, calls `advance_one_step`,
-and packs completed outputs. `advance_one_step` evaluates land before river
-routing and stores the final river discharge as real32 outer-step history.
+| Input or calculation | Stored values |
+| --- | --- |
+| Configuration reader | Options in `config` and starting calendar in `state` |
+| Static readers and runner preparation | Geometry in `attributes`, coefficients and prepared tables in `parameters` |
+| Boundary and wind readers | Packed series and boundary definitions in `forcing`, wind mappings in `parameters` |
+| Meteorological reader | Climatology and current forcing in `forcing` |
+| Catchment and river methods | Physical state and diagnostics in `state` |
+| Output packing | Completed single-precision serialization records in `state` |
 
-`land_step` evaluates surface energy, interception and soil water balance
-in established HRU order. Catchment linear stores provide groundwater,
-subsurface and surface runoff. Derived throughfall and potential open-water
-ET belong to `land_river_exchange`; raw atmospheric precipitation remains
-read-only. River flooded area from the previous interval participates in
-land/floodplain exchange. Floodplain infiltration and other existing vertical
-exchange conventions retain their upstream behavior.
+Each independent series has offsets and counts into packed time/value arrays.
+Pure series calculations receive numerical arrays. The shared boundary helper
+reads definitions and records requested volumes; routing records the actual
+connection volumes. All three volume records retain their existing text format.
 
-## River advancement
+## Scientific handoffs
 
-MC advances its network before the coordinator refreshes the common runoff
-sum. It retains its own previous/current local runoff history, coefficient
-rules, subreach recurrence, component proportions and clipped component
-stores. General prescribed outlet discharge replaces the natural result;
-other tributaries remain additive at downstream catchments. Each prescribed
-substep contributes its integrated mean to the receiving recurrence.
-
-Inertial routing first assembles current local runoff and prepares wind
-stress. Each hydraulic substep performs these operations:
-
-1. Compute the channel and external-stage stability bounds and truncate the
-   duration at the outer interval end.
-2. Evaluate the shared boundary series, integrating discharge over the substep.
-3. Calculate momentum with wind, apply the existing Froude limiter, then
-   replace discharge at controlled outlets.
-4. Accumulate the actual signed transfers and boundary diagnostics.
-5. Update continuity, clip negative volume to zero, apply the bankfull cap at
-   discharge-controlled catchments, and interpolate stage and flooded area.
-
-The same internal connection flow enters donor and receiver balances.
-Discharge remains enforced when its donor lacks water; the retained storage
-corrections therefore can add or remove water implicitly. Stage boundaries
-supply an external downstream level to momentum rather than resetting the
-catchment's own stage. Additional lateral-connection solvers and joint donor
-acceptance are outside this branch.
+The catchment sequence connects radiation and ET demand, interception, soil or
+open-water balance, weighted diagnostics and terrestrial linear-store routing.
+The ET resistance factor carries across active HRUs and catchments. The last
+active HRU supplies throughfall at the established single precision. All active
+catchments retain their land calculations, including prescribed-flow sites.
 
 ```mermaid
 flowchart TD
-    L[Land evaluation] --> M{Routing method}
-    M -->|MC| N[Network recurrence and prescribed outlet traces]
-    M -->|Inertial| P[Local runoff and wind source]
-    P --> T[Stability timestep and boundary evaluation]
-    T --> Q[Momentum, Froude limiter and exact prescribed Q]
-    Q --> V[Continuity, legacy storage corrections and geometry]
-    V --> D{Outer interval complete?}
-    D -->|No| T
-    D -->|Yes| O[Completed diagnostics and outputs]
-    N --> O
+    R[runner resets interval diagnostics] --> C[Catchment balance]
+    C --> M{Routing method}
+    M -->|MC| N[Shift prior lateral history and route network]
+    N --> S[Refresh lateral flow]
+    M -->|Inertial| L[Refresh lateral flow and select interval wind]
+    L --> T[Choose CFL interval including external stage]
+    T --> B[Evaluate substep mean discharge and starting stage]
+    B --> Q[Momentum, wind and Froude limit, then discharge prescription]
+    Q --> D[Accumulate connection volumes]
+    D --> V[Continuity, zero clipping and prescribed bankfull cap]
+    V -->|Time remains| T
+    V -->|Complete| H[Runner records rounded discharge history]
+    S --> O[Write diagnostics and pack output]
+    H --> O
 ```
 
-## Hotstart and shutdown
+MC preserves legacy interior reach history. A controlled outlet supplies its
+integrated prescribed mean to the receiving recurrence while preserving other
+tributary contributions. Its reported outgoing discharge is the prescribed
+point value at the outer interval end.
 
-Hotstart scheduling and the existing `runoff_state_DATE.bin` and
-`inertial_state_DATE.bin` payloads retain their binary field order and
-precision. The hydraulic payload includes its legacy face-discharge slot.
-The branch requires no MC or connection text companion. Full land/ET
-interrupted-run equivalence remains outside the present validation.
-
-The runner closes forcing and output files after advancement and writes
-configured final checkpoints. The [I/O reference](io-reference.md) defines
-filenames and configuration; the [boundary formulation](../model/river-boundaries.md)
-defines time interpretation and the retained storage policy.
+Inertial discharge prescriptions override the momentum result even for dry
+storage. Stage prescriptions supply external downstream elevation. The land
+balance consumes flooded area at outer-interval start; continuity applies
+vertical fluxes over the evolving area during each substep. Binary restart
+payloads retain their historical contents and precision.

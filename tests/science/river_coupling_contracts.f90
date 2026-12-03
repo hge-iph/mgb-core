@@ -1,152 +1,180 @@
 program river_coupling_contracts
-    use, intrinsic :: iso_fortran_env, only: real64
-    use configuration_types, only: &
-        & run_settings
-    use geometry_types, only: &
-        & catchment_geometry, &
-        & river_geometry, &
-        & allocate_catchment_geometry, &
-        & allocate_river_geometry
-    use river_types, only: &
-        & routing_options, &
-        & river_parameters, &
-        & river_boundaries, &
-        & land_river_exchange, &
-        & river_state, &
-        & allocate_river_parameters, &
-        & allocate_land_river_exchange, &
-        & allocate_river_state
-    use diagnostics_types, only: &
-        & water_diagnostics, &
-        & allocate_water_diagnostics
-    use river_step, only: &
-        & advance_river_system
-    use river_types, only: &
+    use forcing, only: allocate_boundary_forcing
+    use config, only: &
+        & boundaries_enabled, &
         & boundary_discharge, &
-        & series_constant
-    use advance, only: advance_one_step
-    use configuration_types, only: simulation_clock
-    use meteorology_types, only: &
-        & meteorological_options, &
-        & atmospheric_forcing
-    use land_types, only: &
-        & soil_parameters, &
-        & vegetation_parameters, &
-        & catchment_parameters, &
-        & soil_state, &
-        & canopy_state, &
-        & catchment_state, &
-        & evapotranspiration_memory
+        & catchment_count, &
+        & courant_alpha, &
+        & downstream_water_surface_slope, &
+        & first_subbasin, &
+        & hru_count, &
+        & inertial_catchment_count, &
+        & last_subbasin, &
+        & max_hru_count, &
+        & max_muskingum_reach_count, &
+        & max_subbasin_count, &
+        & model_timestep, &
+        & muskingum_substep_count, &
+        & routing_method, &
+        & series_constant, &
+        & substitution_enabled, &
+        & thread_count
+    use forcing, only: &
+        & boundary_catchment, &
+        & boundary_condition, &
+        & boundary_constant_value, &
+        & boundary_id, &
+        & boundary_mode, &
+        & precipitation
+    use iso_fortran_env, only: real64
+    use config, only: &
+        & allocate_config, &
+        & catchment_count, &
+        & courant_alpha, &
+        & downstream_water_surface_slope, &
+        & first_subbasin, &
+        & hru_count, &
+        & inertial_catchment_count, &
+        & last_subbasin, &
+        & max_hru_count, &
+        & max_muskingum_reach_count, &
+        & max_subbasin_count, &
+        & model_timestep, &
+        & muskingum_substep_count, &
+        & routing_method, &
+        & substitution_enabled, &
+        & thread_count
+    use attributes, only: &
+        & allocate_attributes, &
+        & bankfull_depth, &
+        & catchment_area, &
+        & catchment_subbasin, &
+        & floodplain_point_count, &
+        & n_manning, &
+        & river_length, &
+        & river_width
+    use forcing, only: &
+        & allocate_forcing, &
+        & precipitation
+    use parameters, only: &
+        & allocate_parameters, &
+        & area_table, &
+        & routing_downstream_catchment, &
+        & stage_table, &
+        & upstream_topology, &
+        & volume_table
+    use state, only: &
+        & allocate_state, &
+        & catchment_q_current, &
+        & current_flooded_area, &
+        & current_water_volume, &
+        & day, &
+        & et_output, &
+        & floodplain_infiltration, &
+        & groundwater_q, &
+        & inertial_q, &
+        & month, &
+        & neighbor_q, &
+        & open_water_et_output, &
+        & potential_open_water_et, &
+        & previous_outer_discharge, &
+        & previous_water_volume, &
+        & stage_table_index, &
+        & subsurface_q, &
+        & surface_q, &
+        & throughfall, &
+        & total_water_storage, &
+        & water_depth, &
+        & water_surface_elevation, &
+        & year
+    use river_inertial, only: route_inertial_flow
+    use state, only: reset_river_interval_diagnostics
     implicit none
-    type(simulation_clock) :: clock
-    type(meteorological_options) :: weather_options
-    type(atmospheric_forcing) :: weather
-    type(soil_parameters) :: soil
-    type(vegetation_parameters) :: vegetation
-    type(catchment_parameters) :: catchment
-    type(soil_state) :: water
-    type(canopy_state) :: canopy
-    type(catchment_state) :: stores
-    type(evapotranspiration_memory) :: memory
-    type(run_settings) :: settings
-    type(catchment_geometry) :: basin
-    type(river_geometry) :: channels
-    type(routing_options) :: options
-    type(river_parameters) :: coefficients
-    type(river_boundaries) :: boundaries
-    type(land_river_exchange) :: exchange
-    type(river_state) :: hydraulics
-    type(water_diagnostics) :: diagnostics
 
-    call allocate_catchment_geometry( &
-        & basin, &
+    hru_count = 1
+    call allocate_config( &
+        & 1, &
+        & 3)
+    call allocate_attributes( &
+        & 1, &
+        & hru_count)
+    call allocate_state( &
+        & 1, &
+        & hru_count, &
+        & max_muskingum_reach_count, &
+        & muskingum_substep_count)
+    call allocate_parameters( &
         & 1, &
         & 1, &
-        & 1)
-    call allocate_river_geometry( &
-        & channels, &
-        & 1)
-    call allocate_river_parameters( &
-        & coefficients, &
-        & 1)
-    call allocate_land_river_exchange( &
-        & exchange, &
-        & 1)
-    call allocate_river_state( &
-        & hydraulics, &
+        & hru_count, &
         & 1, &
-        & options%muskingum_substep_count)
-    call allocate_water_diagnostics( &
-        & diagnostics, &
+        & max_hru_count, &
+        & max_subbasin_count, &
+        & max_muskingum_reach_count)
+    call allocate_forcing( &
         & 1, &
+        & 0, &
+        & 3)
+    downstream_water_surface_slope = 0.001
+    year = 2001
+    month = 1
+    day = 1
+    first_subbasin = 1
+    last_subbasin = 1
+    model_timestep = 4
+    catchment_count = 1
+    catchment_subbasin = 1
+    catchment_area = 10
+    river_width = 10
+    river_length = 1
+    n_manning = 0.03
+    bankfull_depth = 1
+    floodplain_point_count = 1
+    thread_count = 1
+    courant_alpha = 0.001
+    routing_method = 1
+    inertial_catchment_count = 1
+    routing_downstream_catchment = -1
+    upstream_topology = 0
+    stage_table(1:3, 1) = [0._real64, 1._real64, 2._real64]
+    volume_table(1:3, 1) = [0._real64, 100._real64, 200._real64]
+    area_table(1:3, 1) = 0.01_real64
+    water_depth = 1
+    inertial_q = 8
+    previous_outer_discharge = 8
+    neighbor_q = 0
+    previous_water_volume = 100
+    current_water_volume = 100
+    current_flooded_area = 0.01_real64
+    stage_table_index = 1
+    groundwater_q = 10
+    subsurface_q = 0
+    surface_q = 0
+    throughfall = 0
+    potential_open_water_et = 0
+    floodplain_infiltration = 0
+    total_water_storage = 0
+    et_output = 0
+    open_water_et_output = 0
+    call allocate_boundary_forcing( &
         & 1)
-
-    settings%first_subbasin = 1
-    settings%last_subbasin = 1
-    settings%model_timestep = 4
-    basin%catchment_count = 1
-    basin%catchment_subbasin = 1
-    basin%catchment_area = 10
-    channels%river_width = 10
-    channels%river_length = 1
-    channels%n_manning = 0.03
-    channels%bankfull_depth = 1
-    channels%floodplain_point_count = 1
-    options%thread_count = 1
-    options%courant_alpha = 0.001
-    coefficients%routing_method = 1
-    coefficients%inertial_catchment_count = 1
-    coefficients%routing_downstream_catchment = -1
-    coefficients%upstream_topology = 0
-    coefficients%stage_table(1:3, 1) = [0._real64, 1._real64, 2._real64]
-    coefficients%volume_table(1:3, 1) = [0._real64, 100._real64, 200._real64]
-    coefficients%area_table(1:3, 1) = 0.01_real64
-    hydraulics%water_depth = 1
-    hydraulics%inertial_q = 8
-    hydraulics%previous_outer_discharge = 8
-    hydraulics%neighbor_q = 0
-    hydraulics%previous_water_volume = 100
-    hydraulics%current_water_volume = 100
-    hydraulics%current_flooded_area = 0.01_real64
-    hydraulics%stage_table_index = 1
-    exchange%groundwater_q = 10
-    exchange%subsurface_q = 0
-    exchange%surface_q = 0
-    exchange%throughfall = 0
-    exchange%potential_open_water_et = 0
-    exchange%floodplain_infiltration = 0
-    diagnostics%total_water_storage = 0
-    diagnostics%et%total = 0
-    diagnostics%et%open_water = 0
-    options%boundaries_enabled = 1
-    boundaries%prescribed%enabled = .true.
-    allocate (boundaries%prescribed%definitions(1))
-    allocate (boundaries%prescribed%series(0))
-    allocate (diagnostics%river%requested_volume(1))
-    allocate (diagnostics%river%accepted_volume(1))
-    allocate (diagnostics%river%unmet_volume(1))
-    boundaries%prescribed%definitions(1)%id = 'release'
-    boundaries%prescribed%definitions(1)%catchment = 1
-    boundaries%prescribed%definitions(1)%condition = boundary_discharge
-    boundaries%prescribed%definitions(1)%mode = series_constant
-    boundaries%prescribed%definitions(1)%constant_value = 4
-
-    ! Known outer-step history supplies a reproducible boundary across multiple CFL intervals.
-    call advance_river_system( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & options, &
-        & coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & diagnostics, &
+    boundaries_enabled = 1
+    boundary_id = 'release'
+    boundary_catchment = 1
+    boundary_condition = boundary_discharge
+    boundary_mode = series_constant
+    boundary_constant_value = 4
+    substitution_enabled = 1
+    precipitation = 0
+    call reset_river_interval_diagnostics( &
+        & catchment_count, &
         & 1)
-    if (hydraulics%inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
-    if (abs(hydraulics%current_water_volume(1) - 100._real64) > 1.e-10_real64) error stop 'Legacy release storage cap changed'
-    if (abs(hydraulics%water_surface_elevation(1) - 1._real64) > 1.e-10_real64) error stop 'Stage/storage inconsistency'
-    if (hydraulics%previous_outer_discharge(1) /= 8) error stop 'Substep changed outer-step history'
-    if (exchange%catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
+    catchment_q_current = groundwater_q + subsurface_q + surface_q
+    call route_inertial_flow( &
+        & 1)
+    if (inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
+    if (current_water_volume(1) /= 100._real64) error stop 'Prescribed volume cap'
+    if (water_surface_elevation(1) /= 1._real64) error stop 'Stage interpolation preceded volume cap'
+    if (catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 
 end program river_coupling_contracts

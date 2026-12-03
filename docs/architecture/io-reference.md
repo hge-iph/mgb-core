@@ -249,6 +249,10 @@ table builder; area data provide the fixed floodplain point records. Their
 byte order and precision are defined by the source records, not by the
 filename extension.
 
+The runner loads enabled boundary and wind forcing after routing preparation.
+`boundary_io` and `wind_io` share the strict timestamp parser in `series_io`.
+Series coverage includes the closing time of the final advanced interval.
+
 ## Hotstarts
 
 Hotstarts are named runoff_state_DATE.bin and
@@ -264,7 +268,7 @@ legacy face discharge, and neighbor discharge.
 `hotstart_schedule.txt` is loaded for write mode 2; the current writer does
 not consult that schedule. Modes 2 and 3 call the writer at each timestep
 start; modes 1 and 3 also write after the loop. See the
-[execution lifecycle](execution-and-data-flow.md#hotstart-and-shutdown).
+[execution lifecycle](execution-and-data-flow.md#execution-lifecycle).
 Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.

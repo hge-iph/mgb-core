@@ -29,13 +29,13 @@ $$
 
 The solver applies its existing friction denominator and Froude limiter to
 this numerator. A prescribed discharge boundary sets the outgoing discharge
-at its catchment after the momentum calculation. Available donor water limits
-accepted transfers on every substep, including zero wind.
+at its catchment after the momentum calculation. Continuity retains its legacy zero-storage clipping and the bankfull cap at
+discharge-controlled catchments.
 
 $C$ is entered as its actual dimensionless value: `2e-5` represents
 $2\times10^{-5}$. A zero coefficient contributes exactly zero momentum and
 requires no direction series. An entirely zero-coefficient wind configuration
-preserves the same always-on donor-acceptance result as disabled wind.
+preserves the disabled-wind result.
 
 ## Forcing and timing
 

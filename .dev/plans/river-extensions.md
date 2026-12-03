@@ -1,5 +1,13 @@
 # General river prescriptions and wind
 
+## Alignment with revised modularity
+
+The upstream merge adopts the five flat variable modules, the runner's input
+preparation and catchment–river sequencing, and method-owned routing schedules.
+General boundaries, independent series, sparse wind and interval diagnostics
+retain the behavior of `999537c`. Extension data uses parallel arrays and
+packed series ranges rather than domain-state bundles.
+
 ## Scope after scientific rollback
 
 The branch retains universal boundary definitions, shared timestamped series,

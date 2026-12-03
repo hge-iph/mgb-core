@@ -1,37 +1,31 @@
 module wind_io
+    use config, only: &
+        & catchment_count, &
+        & input_directory, &
+        & model_timestep, &
+        & timestep_count
+    use forcing, only: &
+        & wind_series_count, &
+        & wind_series_offset, &
+        & wind_series_time, &
+        & wind_series_value
+    use parameters, only: &
+        & wind_azimuth, &
+        & wind_direction_series_index, &
+        & wind_stress_coefficient
 
     use, intrinsic :: iso_fortran_env, only: real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use configuration_types, only: &
-        & io_settings, &
-        & run_settings, &
-        & simulation_clock
-    use geometry_types, only: &
-        & catchment_geometry
-    use river_types, only: &
-        & wind_data
     use series_io, only: &
         & read_data_line, &
         & count_tokens, &
-        & read_time_series, &
-        & validate_series_coverage
+        & read_series_into_bank
     implicit none
     private
     public :: read_wind_data
 
 contains
-
-    subroutine read_wind_data( &
-        & io, &
-        & settings, &
-        & clock, &
-        & basin, &
-        & data)
-        type(io_settings), intent(in) :: io
-        type(run_settings), intent(in) :: settings
-        type(simulation_clock), intent(in) :: clock
-        type(catchment_geometry), intent(in) :: basin
-        type(wind_data), intent(out) :: data
+    subroutine read_wind_data
         character(4096) :: line
         character(4096) :: series_id
         character(64), allocatable :: series_ids(:)
@@ -39,6 +33,8 @@ contains
         integer :: status
         integer :: record_count
         integer :: series_count
+        integer :: first_sample
+        integer :: last_sample
         integer :: series_index
         integer :: i_record
         integer :: i_catch
@@ -48,7 +44,7 @@ contains
         real(real64) :: coefficient
         real(real64) :: end_time
 
-        open (newunit=input_unit, file=trim(io%input_directory)//'wind_parameters.txt', &
+        open (newunit=input_unit, file=trim(input_directory)//'wind_parameters.txt', &
             & status='old', action='read', iostat=status)
         if (status /= 0) error stop 'Cannot open wind_parameters.txt'
         record_count = 0
@@ -61,14 +57,14 @@ contains
             record_count = record_count + 1
         end do
         rewind (input_unit)
-        allocate (data%azimuth(basin%catchment_count))
-        allocate (data%stress_coefficient(basin%catchment_count))
-        allocate (data%direction_series_index(basin%catchment_count))
-        allocate (listed(basin%catchment_count))
+        allocate (wind_azimuth(catchment_count))
+        allocate (wind_stress_coefficient(catchment_count))
+        allocate (wind_direction_series_index(catchment_count))
+        allocate (listed(catchment_count))
         allocate (series_ids(record_count))
-        data%azimuth = 0
-        data%stress_coefficient = 0
-        data%direction_series_index = 0
+        wind_azimuth = 0
+        wind_stress_coefficient = 0
+        wind_direction_series_index = 0
         listed = .false.
         series_count = 0
         do i_record = 1, record_count
@@ -82,7 +78,7 @@ contains
             if (scan(line, ',/*'//achar(34)//achar(39)) /= 0) error stop 'Invalid wind parameter token'
             read (line, *, iostat=status) i_catch, azimuth, coefficient, series_id
             if (status /= 0) error stop 'Invalid wind parameter record'
-            if (i_catch < 1 .or. i_catch > basin%catchment_count) error stop 'Wind catchment outside basin'
+            if (i_catch < 1 .or. i_catch > catchment_count) error stop 'Wind catchment outside basin'
             if (listed(i_catch)) error stop 'Duplicate wind catchment'
             if (.not. ieee_is_finite(azimuth) .or. .not. ieee_is_finite(coefficient)) &
                 & error stop 'Nonfinite wind parameter'
@@ -92,8 +88,8 @@ contains
             if (verify(trim(series_id), 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-') /= 0) &
                 & error stop 'Invalid wind direction series ID'
             listed(i_catch) = .true.
-            data%azimuth(i_catch) = modulo(azimuth, 360._real64)
-            data%stress_coefficient(i_catch) = coefficient
+            wind_azimuth(i_catch) = modulo(azimuth, 360._real64)
+            wind_stress_coefficient(i_catch) = coefficient
             ! A listed zero coefficient is physically disabled and needs no direction data.
             if (coefficient == 0) cycle
             series_index = 1
@@ -105,26 +101,29 @@ contains
                 series_count = series_count + 1
                 series_ids(series_count) = series_id
             end if
-            data%direction_series_index(i_catch) = series_index
+            wind_direction_series_index(i_catch) = series_index
         end do
         close (input_unit)
-        allocate (data%direction_series(series_count))
-        end_time = real(settings%timestep_count, real64)*real(settings%model_timestep, real64)
+        allocate (wind_series_offset(series_count))
+        allocate (wind_series_count(series_count))
+        allocate (wind_series_time(0))
+        allocate (wind_series_value(0))
+        end_time = real(timestep_count, real64)*real(model_timestep, real64)
         do series_index = 1, series_count
-            data%direction_series(series_index)%id = series_ids(series_index)
-            call read_time_series( &
-                & trim(io%input_directory)//'wind_direction/'//trim(series_ids(series_index))//'.txt', &
-                & clock, &
-                & data%direction_series(series_index))
-            call validate_series_coverage( &
-                & data%direction_series(series_index), &
+            call read_series_into_bank( &
+                & trim(input_directory)//'wind_direction/'//trim(series_ids(series_index))//'.txt', &
+                & wind_series_time, &
+                & wind_series_value, &
+                & wind_series_offset(series_index), &
+                & wind_series_count(series_index), &
                 & end_time)
-            if (any(data%direction_series(series_index)%value < 0) &
-                & .or. any(data%direction_series(series_index)%value > 360)) &
+            first_sample = wind_series_offset(series_index)
+            last_sample = first_sample + wind_series_count(series_index) - 1
+            if (any(wind_series_value(first_sample:last_sample) < 0) &
+                & .or. any(wind_series_value(first_sample:last_sample) > 360)) &
                 & error stop 'Wind direction must be between 0 and 360 degrees'
-            data%direction_series(series_index)%value = modulo(data%direction_series(series_index)%value, 360._real64)
+            wind_series_value(first_sample:last_sample) = modulo(wind_series_value(first_sample:last_sample), 360._real64)
         end do
-        data%enabled = .true.
     end subroutine read_wind_data
 
 end module wind_io

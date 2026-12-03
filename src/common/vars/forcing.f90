@@ -1,0 +1,129 @@
+module forcing
+
+    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    implicit none
+    save
+
+    real(real32), allocatable :: monthly_air_temperature(:, :)
+    real(real32), allocatable :: monthly_relative_humidity(:, :)
+    real(real32), allocatable :: monthly_wind_speed(:, :)
+    real(real32), allocatable :: monthly_air_pressure(:, :)
+    real(real32), allocatable :: monthly_solar_input(:, :)
+    real(real32), allocatable :: climate_station_coordinates(:, :)
+    real(real32), allocatable :: previous_air_temperature(:)
+    real(real32), allocatable :: air_temperature(:)
+    real(real32), allocatable :: relative_humidity(:)
+    real(real32), allocatable :: wind_speed(:)
+    real(real32), allocatable :: solar_input(:)
+    real(real32), allocatable :: air_pressure(:)
+    real(real32), allocatable :: precipitation(:)
+    real(real32), allocatable :: substituted_q(:, :)
+
+    character(64), allocatable :: boundary_id(:)
+    integer(int32), allocatable :: boundary_catchment(:)
+    integer(int32), allocatable :: boundary_condition(:)
+    integer(int32), allocatable :: boundary_mode(:)
+    integer(int32), allocatable :: boundary_series_index(:)
+    integer(int32), allocatable :: boundary_series_offset(:)
+    integer(int32), allocatable :: boundary_series_count(:)
+    integer(int32), allocatable :: wind_series_offset(:)
+    integer(int32), allocatable :: wind_series_count(:)
+    real(real64), allocatable :: boundary_constant_value(:)
+    real(real64), allocatable :: boundary_series_time(:)
+    real(real64), allocatable :: boundary_series_value(:)
+    real(real64), allocatable :: wind_series_time(:)
+    real(real64), allocatable :: wind_series_value(:)
+
+contains
+
+    subroutine allocate_forcing( &
+        & catchment_count, &
+        & substitution_count, &
+        & timestep_count)
+        integer(int32), intent(in) :: catchment_count
+        integer(int32), intent(in) :: substitution_count
+        integer(int32), intent(in) :: timestep_count
+        allocate (climate_station_coordinates(catchment_count, 2))
+        allocate (monthly_air_temperature(catchment_count, 12))
+        allocate (monthly_relative_humidity(catchment_count, 12))
+        allocate (monthly_wind_speed(catchment_count, 12))
+        allocate (monthly_air_pressure(catchment_count, 12))
+        allocate (monthly_solar_input(catchment_count, 12))
+        allocate (previous_air_temperature(catchment_count))
+        allocate (air_temperature(catchment_count))
+        allocate (relative_humidity(catchment_count))
+        allocate (wind_speed(catchment_count))
+        allocate (solar_input(catchment_count))
+        allocate (air_pressure(catchment_count))
+        allocate (precipitation(catchment_count))
+        allocate (substituted_q(substitution_count, timestep_count))
+    end subroutine allocate_forcing
+
+    subroutine deallocate_forcing
+
+        if (allocated(boundary_id)) deallocate (boundary_id)
+        if (allocated(boundary_catchment)) deallocate (boundary_catchment)
+        if (allocated(boundary_condition)) deallocate (boundary_condition)
+        if (allocated(boundary_mode)) deallocate (boundary_mode)
+        if (allocated(boundary_series_index)) deallocate (boundary_series_index)
+        if (allocated(boundary_series_offset)) deallocate (boundary_series_offset)
+        if (allocated(boundary_series_count)) deallocate (boundary_series_count)
+        if (allocated(wind_series_offset)) deallocate (wind_series_offset)
+        if (allocated(wind_series_count)) deallocate (wind_series_count)
+        if (allocated(boundary_constant_value)) deallocate (boundary_constant_value)
+        if (allocated(boundary_series_time)) deallocate (boundary_series_time)
+        if (allocated(boundary_series_value)) deallocate (boundary_series_value)
+        if (allocated(wind_series_time)) deallocate (wind_series_time)
+        if (allocated(wind_series_value)) deallocate (wind_series_value)
+        if (allocated(substituted_q)) deallocate (substituted_q)
+        if (allocated(precipitation)) deallocate (precipitation)
+        if (allocated(air_pressure)) deallocate (air_pressure)
+        if (allocated(solar_input)) deallocate (solar_input)
+        if (allocated(wind_speed)) deallocate (wind_speed)
+        if (allocated(relative_humidity)) deallocate (relative_humidity)
+        if (allocated(air_temperature)) deallocate (air_temperature)
+        if (allocated(previous_air_temperature)) deallocate (previous_air_temperature)
+        if (allocated(monthly_solar_input)) deallocate (monthly_solar_input)
+        if (allocated(monthly_air_pressure)) deallocate (monthly_air_pressure)
+        if (allocated(monthly_wind_speed)) deallocate (monthly_wind_speed)
+        if (allocated(monthly_relative_humidity)) deallocate (monthly_relative_humidity)
+        if (allocated(monthly_air_temperature)) deallocate (monthly_air_temperature)
+        if (allocated(climate_station_coordinates)) deallocate (climate_station_coordinates)
+    end subroutine deallocate_forcing
+
+    subroutine allocate_boundary_forcing( &
+        & count)
+        integer, intent(in) :: count
+        if (allocated(boundary_id)) deallocate (boundary_id)
+        if (allocated(boundary_catchment)) deallocate (boundary_catchment)
+        if (allocated(boundary_condition)) deallocate (boundary_condition)
+        if (allocated(boundary_mode)) deallocate (boundary_mode)
+        if (allocated(boundary_series_index)) deallocate (boundary_series_index)
+        if (allocated(boundary_series_offset)) deallocate (boundary_series_offset)
+        if (allocated(boundary_series_count)) deallocate (boundary_series_count)
+        if (allocated(boundary_constant_value)) deallocate (boundary_constant_value)
+        if (allocated(boundary_series_time)) deallocate (boundary_series_time)
+        if (allocated(boundary_series_value)) deallocate (boundary_series_value)
+        allocate (boundary_id(count))
+        allocate (boundary_catchment(count))
+        allocate (boundary_condition(count))
+        allocate (boundary_mode(count))
+        allocate (boundary_series_index(count))
+        allocate (boundary_series_offset(count))
+        allocate (boundary_series_count(count))
+        allocate (boundary_constant_value(count))
+        allocate (boundary_series_time(0))
+        allocate (boundary_series_value(0))
+        boundary_id = ''
+        boundary_catchment = 0
+        boundary_condition = 0
+        boundary_mode = 0
+        boundary_series_index = 0
+        boundary_series_offset = 0
+        boundary_series_count = 0
+        boundary_constant_value = 0
+        boundary_series_time = 0
+        boundary_series_value = 0
+    end subroutine allocate_boundary_forcing
+
+end module forcing

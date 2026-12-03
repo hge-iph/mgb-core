@@ -202,16 +202,13 @@ At an ordinary local-inertial outlet:
 [Prescribed boundaries](river-boundaries.md) optionally replace outgoing
 connection discharge or supply external downstream stage. Discharge requests
 use exact substep-integrated series volumes; stage is evaluated at the substep
-start. These conditions replace reservoir-specific substitution without
-resetting internal stage, altering geometry or capping bankfull storage.
+start. Discharge-controlled catchments retain the legacy bankfull storage cap,
+including signed prescriptions. External stage leaves internal storage to the
+ordinary continuity calculation.
 
-[Wind stress](wind-stress.md) optionally adds a projected source to the
-main-channel momentum numerator. Every substep uses the same joint donor limit for competing channel and connection withdrawals before continuity. Incoming routed water enters storage at the
-end of that explicit substep. Existing land/river vertical-flux accounting and
-initialization retain their core formulations.
-
-Material negative storage is a water-budget error. The only zeroing permitted is a
-roundoff residual bounded by `128*epsilon` times the substep storage/flux scale, with a
-1 m3 minimum scale. Local vertical fluxes that exhaust stored water and runoff are
-reported before transfer acceptance, even when outgoing candidates are zero. The model
-does not silently revise land/floodplain vertical fluxes to satisfy this check.
+[Wind stress](wind-stress.md) adds a projected source to the main-channel
+momentum numerator. The source is held fixed through the outer interval.
+Prescribed discharge overrides the momentum result. Incoming routed water
+enters storage at the end of each explicit substep, and continuity clips
+negative storage to zero. Land/river vertical-flux accounting and initialization
+retain their existing formulations.
