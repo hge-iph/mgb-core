@@ -64,5 +64,101 @@ Utilities depend only on other utilities. The variable modules receive
 allocation dimensions as arguments.
 
 `scripts/check_fortran_architecture.py` checks explicit imports, visibility,
-cycles, shared storage, and allowed scientific calls. Its `SCIENCE_CALLS`
-table records caller-to-callee relationships.
+cycles, shared storage, and allowed scientific module imports. Its `SCIENCE_CALLS`
+table records allowed project-module import relationships.
+
+## Writers and state lifetimes
+
+The shared namespaces store one run's data. A process routine can mutate a
+selected array element directly or pass it by reference to an equation
+procedure. `intent(inout)` on an argument documents that mutation at the
+numerical interface. An explicit `use ..., only:` list identifies access to
+shared arrays in the process adapter.
+
+| Data | Writers and lifecycle |
+| --- | --- |
+| Geometry and HRU fractions in `attributes` | Static I/O decodes file values. Runner preparation applies reach-length floors, outlet selection and inertial water-HRU redistribution before scientific initialization. |
+| Soil, vegetation and river coefficients in `parameters` | Readers load coefficients. Preparation derives reference flow, topology and stage-area-volume tables. Reservoir preparation can modify routing links and lake tables. |
+| Meteorology in `forcing` | Meteorological I/O refreshes current arrays. The runner preserves previous air temperature before reading the next step. |
+| Soil and interception stores in `state` | `initialize_catchment` establishes cold-start values. The selected soil and canopy methods update individual catchment/HRU elements. Hotstart reading can override initialized values. |
+| Terrestrial stores and component flows | `update_catchment` adds generated HRU volumes in traversal order. `release_linear_stores` applies the accumulated capillary debit and updates storage and discharge. |
+| Hydraulic arrays in `state` | Routing initializers populate the method state. River methods update network and substep arrays in place. |
+| ET resistance factor | `initialize_catchment` initializes one scalar. ET carries it between evaluations, including HRUs, catchments and timesteps. |
+| Throughfall and floodplain exchange arrays | Catchment calculations supply the outer-step vertical exchanges used by inertial continuity. The last active HRU supplies the catchment throughfall. |
+| Previous outer discharge | `run_hydrology_step` records the completed inertial discharge as `real32` for the next interval's reservoir interpolation. |
+| Diagnostics and serialization buffers | Catchment and river calculations reset or accumulate diagnostics at their scientific intervals. `pack_model_outputs` converts completed values into output buffers in `state`, and output I/O writes those records. |
+
+Allocation and initialization have separate entry points. The five variable
+modules receive scalar allocation dimensions and release their own arrays.
+Scientific initialization belongs to the catchment and river implementations,
+with the runner scheduling those calls. Temporary reservoir configuration
+arrays live in `prepare_reservoir_inputs` while the reader and preparation
+procedures exchange the raw records.
+
+### Array indices, units and precision
+
+```mermaid
+flowchart LR
+    C[Catchment index] --> H[State indexed by catchment and HRU]
+    C --> S[catchment_subbasin]
+    S --> P[Soil coefficients indexed by subbasin and HRU]
+    C --> R[climate_region]
+    R --> V[Vegetation indexed by HRU month and climate region]
+    C --> T[River state by catchment and tables by point and catchment]
+```
+
+HRU stores and accepted water fluxes use mm and mm per outer timestep.
+Catchment areas use km², terrestrial and hydraulic volumes use m³, and river
+and component discharges use m³/s. The catchment coordinator converts accepted
+HRU depths to area-weighted volumes and discharge. The detailed
+[soil exchange](../development/extending-processes.md#soil-exchange-and-accepted-fluxes)
+records the values available to an alternative formulation.
+
+Soil coefficients retain `real32` storage and soil state retains `real64`.
+The process adapter converts coefficients at the numerical interface. Timestep
+arguments can remain `real32` even when the calculation uses `real64` water
+and fluxes. Diagnostics include ordered `real32` accumulations. Each source
+declaration remains the reference for a field's exact shape and kind.
+
+## Process adapters and equation procedures
+
+The soil adapter reads shared coefficients and storage, selects the method
+and supplies scalar arguments. The method jointly adjusts the store, accepted
+ET and runoff/drainage outputs. Those arrays already contain the updated
+store when the call returns. The catchment coordinator consumes the accepted
+fluxes, performs HRU weighting and updates the downstream balances.
+
+ET and canopy calls also share an interval. ET supplies potential demands.
+Canopy interception changes precipitation into throughfall, updates canopy
+storage and returns accepted evaporation with a remaining-energy fraction.
+The coordinator scales soil demand with that fraction before the soil balance.
+The [execution reference](execution-and-data-flow.md#scientific-handoffs)
+shows this ordering.
+
+The current equation modules include `soil_single_layer`, `penman_monteith`,
+`canopy_storage_capacity`, `radiation_balance`, `linear_stores` and
+`prescribed_release`. They receive numerical arguments rather than accessing
+shared model arrays. The extension guide describes additional state, changed
+exchanges and the source registrations involved in a new method.
+
+## Import-policy scope
+
+The architecture checker classifies each project module and examines its
+`use` statements. The executable in `simulation/main.f90` has a specific list
+of allowed imports. The runner can coordinate the other classified modules.
+Hydrology and I/O can import shared-variable and common modules. Hydrology
+imports between processes and their implementations follow `SCIENCE_CALLS`.
+The shared-variable modules have no project-module dependencies.
+
+For example, `soil_water_balance` can import `soil_single_layer`, and
+`catchment` can import `soil_water_balance`. A new soil method becomes another
+allowed dependency of `soil_water_balance`. An additional snow process has
+an edge from `catchment` to its process module and from that module to its
+implementation. Independent ET and soil methods exchange their results through
+the catchment sequence.
+
+The checker also verifies default visibility, explicit project imports,
+module placement, cycles and mutable storage outside the variable modules.
+It detects explicit saved locals and initialized locals with implicit saved
+lifetime. The import metadata establishes allowed dependencies. Scientific
+tests verify actual dispatch, transfer timing, balances and mutation behavior.

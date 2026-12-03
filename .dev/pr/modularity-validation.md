@@ -113,3 +113,27 @@ rounding, missing and zero observations, empty catchment lists and independent
 simulation/lake flags. Disabled reservoirs complete preparation with the
 outflow file absent. The four scientific contracts still link the production
 model objects.
+
+
+## Extension documentation and drift audit
+
+The extension guide describes the current mutating process APIs, state
+indices, kinds, units, selector validation, dispatch and source registration.
+It includes a worked second-soil-method dispatch, additional-store/restart
+decisions, snow insertion points and river/reservoir timing. Architecture
+references record writers, lifetimes, the production call sequence and
+cross-domain exchanges.
+
+The source review distinguished reservoir simulation and lake flags,
+strictly positive cap activation from nonnegative release targets, and
+whole-day initial series alignment from subsequent row reading. It qualified
+capillary-credit versus clamped groundwater debit and the effect of adding
+melt to the hydraulic throughfall exchange. It corrected the regression
+product inventory, configurable ET threshold and radiation-input description.
+The checker documentation describes module imports rather than claiming to
+verify numerical call execution.
+
+Validation covers both strict MkDocs builds, internal documentation links,
+referenced source paths, mapped routine names, shared-variable mappings and
+the three-column table limit. Scientific source files are unchanged in this
+documentation revision.

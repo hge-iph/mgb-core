@@ -144,10 +144,21 @@ byte order and precision are defined by the source records, not by the
 filename extension.
 
 The runner selects reservoir input loading. `reservoir_io` returns the
-simulation flags and catchment lists from `reservoir_config.txt`. Reservoir
-preparation applies dam mappings, routing-link changes and constant-area
-lake volume tables. The outflow reader aligns records with the simulation
-calendar, and reservoir preparation identifies the first positive observation.
+simulation and lake-treatment flags and catchment lists from
+`reservoir_config.txt`. With a nonempty list, a positive simulation flag
+maps its first catchment as the dam and terminates the dam and direct-upstream
+routing links. A positive lake-treatment flag independently applies
+constant-area lake volume tables to the listed catchments.
+
+The runner loads outflows when a dam is mapped. The outflow reader aligns
+records using a whole-day offset from the first observation date, then reads
+one row per model timestep. Later row dates are not checked or resampled.
+Reservoir preparation records the first
+strictly positive observation for volume-cap activation, retaining step 1 if
+none is positive. Release interpolation accepts targets greater than -0.01,
+including zero. The
+[reservoir lifecycle](execution-and-data-flow.md#reservoir-preparation-and-activation)
+describes preparation and substep application.
 
 ## Hotstarts
 
