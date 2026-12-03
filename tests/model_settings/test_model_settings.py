@@ -16,7 +16,7 @@ DRIVER = ARGS.driver.resolve()
 
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
-                  wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100):
+                  wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100, boundary=None):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
@@ -53,6 +53,11 @@ class ModelSettings(unittest.TestCase):
             fractions = str(fraction) if water_fraction is None else f'{100-water_fraction} {water_fraction}'
             (inputs / 'mini.gtp').write_text('catchment\n'+
                 f'1 1 0 0 1 1 100 {river_length} 1 1 1 -1 2 0 10 1 0.03 {fractions}\n')
+            if boundary is not None:
+                condition, interpretation, samples = boundary
+                (inputs / 'boundaries.txt').write_text(f'control 1 {condition} {interpretation} series\n')
+                (inputs / 'boundary_series').mkdir()
+                (inputs / 'boundary_series/series.txt').write_text(samples)
             if restart:
                 (root / 'hotstart').mkdir()
                 # One catchment and HRU: WM state + six stores/flows + canopy +
@@ -67,7 +72,48 @@ class ModelSettings(unittest.TestCase):
                 return result.stdout
             self.assertEqual(result.returncode, 0, result.stdout)
             lines = [line.split('RESULT', 1)[1] for line in result.stdout.splitlines() if 'RESULT' in line]
+            if mode == 'boundary':
+                return [[float(value) for value in line.split()] for line in lines]
             return [float(value) for value in lines[-1].split()] if lines else []
+
+    def test_boundary_missing_samples_and_interpolation(self):
+        def evaluate(condition, interpretation, samples, success=True):
+            return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
+                                  boundary=(condition, interpretation, samples), success=success)
+
+        for condition in ('discharge', 'stage'):
+            for gap in ('', '2001 1 1 1\n', '2001 1 1 1 nA\n'):
+                with self.subTest(condition=condition, gap=gap):
+                    samples = '2001 1 1 0 10\n'+gap+'2001 1 1 2 0\n'
+                    rows = evaluate(condition, 'instantaneous', samples)
+                    active = 0 if condition == 'discharge' else 2
+                    self.assertEqual([row[active] for row in rows], [1, 0, 1])
+                    self.assertEqual([row[active+1] for row in rows], [10, 0, 0])
+            rows = evaluate(condition, 'instantaneous', '')
+            self.assertTrue(all(value == 0 for row in rows for value in row))
+            samples = '2001 1 1 0 10\n2001 1 1 1 NA\n2001 1 1 2\n2001 1 1 3 40\n'
+            rows = evaluate(condition, 'interpolated', samples)
+            if condition == 'discharge':
+                self.assertEqual([row[1] for row in rows], [15, 25, 35])
+                self.assertEqual(rows[-1][-1], 75*3600)
+            else:
+                self.assertEqual([row[3] for row in rows], [10, 20, 30])
+        for retired in ('constant', 'interval_mean'):
+            self.assertIn('expected instantaneous or interpolated',
+                          evaluate('discharge', retired, '', success=False))
+        self.assertIn('two valid samples',
+                      evaluate('stage', 'interpolated', '2001 1 1 0 NA\n', success=False))
+
+        for invalid in ('NaN', 'Inf'):
+            self.assertIn('Nonfinite', evaluate('discharge', 'instantaneous',
+                                               f'2001 1 1 0 {invalid}\n', success=False))
+        self.assertIn('increase strictly', evaluate('stage', 'instantaneous',
+                                                    '2001 1 1 0 NA\n2001 1 1 0 2\n', success=False))
+        self.assertIn('does not cover', evaluate('stage', 'interpolated',
+                                                '2001 1 1 1 10\n2001 1 1 2 20\n', success=False))
+        self.assertIn('align', self.run_model('boundary', dt=7200, routing='boundaries_enabled=1',
+                                             boundary=('stage', 'instantaneous', '2001 1 1 1 20\n'),
+                                             success=False))
 
     def test_raw_reader_preserves_inputs_before_model_preparation(self):
         fraction, length = self.run_model('raw', wc=0, routing='routing_mode=1', water_fraction=20, river_length=1)

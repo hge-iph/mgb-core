@@ -132,7 +132,7 @@ ordering, rather than external station identifiers. IDs are unique within
 their table and at most 64 characters. Boundary and series IDs contain only
 letters, digits, underscores and hyphens; references omit the `.txt` suffix.
 
-All boundary and wind-direction series contain exactly five columns:
+Boundary and wind-direction series use timestamped text records:
 
 ```text
 # year month day hour value
@@ -141,24 +141,28 @@ All boundary and wind-direction series contain exactly five columns:
 1979 1 3 0 140.0
 ```
 
-Dates must be valid, hours range from 0 to 23, and timestamps increase strictly.
-There are no minute or validity columns. Missing-data preparation occurs
-externally. Inertial discharge may be negative; MC discharge must be nonnegative. Zero is valid for both.
-Every referenced series has at least two samples, starts at or before
-simulation start, and closes coverage through
-`timestep_count * model_timestep` seconds after that start. The core advances
-the interval labeled by `simulation_end` as well: a run labeled 00:00 through
-01:00 at an hourly timestep requires coverage through 02:00.
+Dates are valid, hours range from 0 to 23, and timestamps increase strictly.
+Wind-direction records require exactly five columns and finite numeric values.
+Boundary records also accept a missing value written as `NA` (case-insensitive)
+or a timestamp-only row. Omitting a row also represents a missing sample.
+Inertial discharge can be negative; MC discharge is nonnegative. Zero is valid.
+
+Interpolated boundary series require two valid samples and coverage through
+`timestep_count * model_timestep` seconds after simulation start. The core
+advances the interval labeled by `simulation_end` as well. An hourly run labeled
+00:00 through 01:00 requires closing coverage through 02:00. Instantaneous
+boundary timestamps align with model timestep starts and can cover any subset
+of the run. Wind-direction coverage follows its separate requirements below.
 
 ### Prescribed boundaries
 
 `input/boundaries.txt` defines each condition:
 
 ```text
-# boundary_id catchment condition mode value_or_series
-release 42 discharge interval_mean release
-tributary 87 discharge constant 12.5
-outlet_level 120 stage instantaneous outlet_level
+# boundary_id catchment condition mode series_id
+release 42 discharge interpolated release
+tributary 87 discharge instantaneous tributary
+outlet_level 120 stage interpolated outlet_level
 ```
 
 | Field | Meaning |
@@ -166,8 +170,8 @@ outlet_level 120 stage instantaneous outlet_level
 | boundary_id | Unique diagnostic identifier |
 | catchment | Active catchment whose outgoing connection is controlled |
 | condition | `discharge` in m3/s or `stage` in metres |
-| mode | `constant`, `instantaneous`, or discharge-only `interval_mean` |
-| value_or_series | Numeric constant or ID of `boundary_series/<id>.txt` |
+| mode | `instantaneous` or `interpolated` for either condition |
+| series_id | ID of `boundary_series/<id>.txt` |
 
 Only one condition can target an outgoing connection. Internal discharge
 requires an active downstream catchment. Positive discharge follows the
@@ -176,10 +180,24 @@ uses the geometry elevation datum; it supplies the downstream level to
 momentum without resetting the catchment's own stage or storage.
 
 The series file is `input/boundary_series/release.txt` for reference `release`.
-Instantaneous discharge is linearly interpolated and integrated exactly over
-each routing substep. Interval-mean discharge holds the value at each sample
-until the next timestamp; the last sample closes coverage. Stage is linearly
-interpolated at each substep start. A numeric constant requires no series file.
+Interpolated discharge is integrated exactly over each routing substep.
+Interpolated stage is evaluated at each substep start. Missing samples are
+skipped when joining valid samples. Equal values at the start and closing time
+prescribe a constant.
+
+Instantaneous values are held throughout their model timestep. Missing timesteps
+use ordinary routing. An inactive discharge boundary also disables its bankfull
+storage cap; an inactive stage boundary uses the ordinary downstream rule.
+For example, these hourly records prescribe at 00:00 and 03:00 and leave 01:00
+and 02:00 inactive:
+
+```text
+1979 1 1 0 120.0
+1979 1 1 1 NA
+1979 1 1 2
+1979 1 1 3 140.0
+```
+
 Several definitions may reference a common series ID.
 
 The [boundary formulation](../model/river-boundaries.md) describes legacy storage

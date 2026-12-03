@@ -67,11 +67,17 @@ contains
     subroutine read_time_series( &
         & path, &
         & sample_time, &
-        & sample_value)
+        & sample_value, &
+        & allow_missing)
         character(*), intent(in) :: path
         real(real64), allocatable, intent(inout) :: sample_time(:)
         real(real64), allocatable, intent(inout) :: sample_value(:)
+        logical, optional, intent(in) :: allow_missing
         character(4096) :: line
+        character(64) :: value_token
+        logical :: missing_allowed
+        integer :: kept
+        real(real64) :: previous_time
         integer :: input_unit
         integer :: status
         integer :: count
@@ -95,6 +101,8 @@ contains
             write (error_unit, '(a)') 'Cannot open series: '//trim(path)
             error stop 'Cannot open time series'
         end if
+        missing_allowed = .false.
+        if (present(allow_missing)) missing_allowed = allow_missing
         count = 0
         do
             call read_data_line( &
@@ -104,25 +112,30 @@ contains
             if (.not. found) exit
             count = count + 1
         end do
-        if (count < 2) error stop 'Time series needs at least two samples including closing coverage'
+        if (count < 2 .and. .not. missing_allowed) &
+            & error stop 'Time series needs at least two samples including closing coverage'
         rewind (input_unit)
         if (allocated(sample_time)) deallocate (sample_time)
         if (allocated(sample_value)) deallocate (sample_value)
         allocate (sample_time(count))
         allocate (sample_value(count))
         origin_day = calculate_integer_julian_day(origin_year, origin_month, origin_date)
+        kept = 0
+        previous_time = -huge(0._real64)
         do index = 1, count
             call read_data_line( &
                 & input_unit, &
                 & line, &
                 & found)
-            if (count_tokens(line) /= 5) error stop 'Series records require year month day hour value'
+            if (count_tokens(line) /= 5) then
+                if (.not. missing_allowed .or. count_tokens(line) /= 4) &
+                    & error stop 'Series records require year month day hour value'
+            end if
             if (scan(line, ',/*'//achar(34)//achar(39)) /= 0) error stop 'Invalid time series token'
-            read (line, *, iostat=status) year, month, day, hour, value
+            read (line, *, iostat=status) year, month, day, hour
             if (status /= 0) error stop 'Invalid time series record'
             if (month < 1 .or. month > 12 .or. day < 1 .or. day > 31 .or. hour < 0 .or. hour > 23) &
                 & error stop 'Invalid series timestamp'
-            if (.not. ieee_is_finite(value)) error stop 'Nonfinite time series value'
             julian_day = calculate_integer_julian_day(year, month, day)
             call convert_julian_day_to_calendar( &
                 & real(julian_day, real64), &
@@ -134,11 +147,25 @@ contains
             if (year /= check_year .or. month /= check_month .or. day /= check_day) error stop 'Invalid calendar date'
             sample_time(index) = real(julian_day - origin_day, real64)*86400 + real(hour - origin_hour, real64)*3600 &
                 & - real(origin_minute, real64)*60
-            sample_value(index) = value
-            if (index > 1) then
-                if (sample_time(index) <= sample_time(index - 1)) error stop 'Series timestamps must increase strictly'
+            if (sample_time(index) <= previous_time) error stop 'Series timestamps must increase strictly'
+            previous_time = sample_time(index)
+            value_token = 'NA'
+            if (count_tokens(line) == 5) read (line, *, iostat=status) year, month, day, hour, value_token
+            if (missing_allowed) then
+                select case (trim(value_token))
+                case ('NA', 'na', 'Na', 'nA')
+                    cycle
+                end select
             end if
+            read (value_token, *, iostat=status) value
+            if (status /= 0) error stop 'Invalid time series value'
+            if (.not. ieee_is_finite(value)) error stop 'Nonfinite time series value'
+            kept = kept + 1
+            sample_time(kept) = previous_time
+            sample_value(kept) = value
         end do
+        sample_time = sample_time(:kept)
+        sample_value = sample_value(:kept)
         close (input_unit)
     end subroutine read_time_series
 
@@ -152,29 +179,61 @@ contains
             & error stop 'Series does not cover all advanced model intervals'
     end subroutine validate_series_coverage
 
+    subroutine validate_boundary_series( &
+        & sample_time, &
+        & end_time, &
+        & mode)
+        use config, only: &
+            & series_interpolated, &
+            & model_timestep
+        real(real64), intent(in) :: sample_time(:)
+        real(real64), intent(in) :: end_time
+        integer, intent(in) :: mode
+
+        if (mode == series_interpolated) then
+            if (size(sample_time) < 2) error stop 'Interpolated boundary needs two valid samples'
+            call validate_series_coverage( &
+                & sample_time, &
+                & end_time)
+        else
+            if (any(abs(sample_time/model_timestep - anint(sample_time/model_timestep)) > 1.e-8_real64)) &
+                & error stop 'Instantaneous boundary timestamps must align with model timesteps'
+        end if
+    end subroutine validate_boundary_series
+
     subroutine read_series_into_bank( &
         & path, &
         & bank_time, &
         & bank_value, &
         & offset, &
         & count, &
-        & end_time)
+        & end_time, &
+        & boundary_mode)
         character(*), intent(in) :: path
         real(real64), allocatable, intent(inout) :: bank_time(:)
         real(real64), allocatable, intent(inout) :: bank_value(:)
         integer, intent(out) :: offset
         integer, intent(out) :: count
         real(real64), intent(in) :: end_time
+        integer, optional, intent(in) :: boundary_mode
         real(real64), allocatable :: sample_time(:)
         real(real64), allocatable :: sample_value(:)
 
         call read_time_series( &
             & path, &
             & sample_time, &
-            & sample_value)
-        call validate_series_coverage( &
-            & sample_time, &
-            & end_time)
+            & sample_value, &
+            & allow_missing=present(boundary_mode))
+        if (present(boundary_mode)) then
+            call validate_boundary_series( &
+                & sample_time, &
+                & end_time, &
+                & boundary_mode)
+        else
+            call validate_series_coverage( &
+                & sample_time, &
+                & end_time)
+        end if
         offset = size(bank_time) + 1
         count = size(sample_time)
         bank_time = [bank_time, sample_time]

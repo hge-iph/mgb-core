@@ -36,37 +36,57 @@ remain outside this interface. Catchments continue their land calculations.
 
 ## Time interpretation and coverage
 
-Discharge supports `constant`, `instantaneous`, and `interval_mean` modes.
-Stage supports `constant` and `instantaneous` modes. Instantaneous values are
-interpolated linearly between timestamps. An interval-mean discharge value at
-$t_i$ applies over $[t_i,t_{i+1})$; the next value takes effect at $t_{i+1}$.
+Discharge and stage support two modes.
 
-For a hydraulic substep from $t_a$ to $t_b$, the requested discharge is
+| Mode | Time interpretation |
+| --- | --- |
+| `instantaneous` | A valid sample applies throughout the model timestep beginning at its timestamp. A missing sample leaves that timestep freely routed. |
+| `interpolated` | Valid samples define a continuous piecewise-linear series. Missing samples are skipped and the surrounding valid values are joined. |
+
+Instantaneous timestamps align with model timestep starts, including when a run
+resumes from a hot start. A valid sample remains fixed during all routing
+substeps of that timestep. Missing rows, timestamp-only rows with a blank value,
+and case-insensitive `NA` values all represent missing samples. An empty
+instantaneous series leaves the connection freely routed throughout the run.
+Zero explicitly prescribes zero flow. Negative discharge retains its reverse-flow
+meaning in inertial routing.
+
+An inactive discharge timestep uses ordinary momentum and continuity, including
+the ordinary storage calculation without the prescribed-discharge bankfull cap.
+An inactive stage timestep uses the ordinary external downstream boundary rule.
+Boundary diagnostics record zero requested and accepted volume during inactive
+timesteps.
+
+For an interpolated discharge, the requested mean over a hydraulic substep from
+$t_a$ to $t_b$ is
 
 $$
 Q_{\mathrm{requested}}=
 \frac{1}{t_b-t_a}\int_{t_a}^{t_b}Q_{\mathrm{prescribed}}(t)\,dt.
 $$
 
-The integration crosses every series knot within the substep. Uneven
-stability-controlled substeps therefore preserve the requested volume of the
-prescribed series. Stage is evaluated at the start of each hydraulic substep.
-External stage also contributes to the hydraulic stability timestep.
+Integration crosses every series knot, preserving prescribed volume with uneven
+routing substeps. Interpolated stage is evaluated at each substep start and
+contributes to the hydraulic stability timestep. Two equal valid samples at the
+start and closing time prescribe a constant value.
 
-Each referenced series has its own file under `input/boundary_series/`.
-Every data record contains exactly five columns: `year month day hour value`.
-Timestamps use whole hours, increase strictly, and carry finite values.
-Minute columns, validity columns, and missing-value sentinels are unsupported.
-Zero is valid in both methods. Negative discharge retains its reverse-flow meaning in inertial routing.
+Each series is stored under `input/boundary_series/`. Records contain
+`year month day hour value`, or only the four timestamp fields for a blank
+value. Timestamps use whole hours and increase strictly, including records with
+missing values. Numeric values are finite.
 
-Coverage begins at or before simulation start and includes a closing sample
-through all intervals actually advanced: `timestep_count * model_timestep`
-seconds after simulation start. The configured `simulation_end` labels the
-final outer timestep, whose interval still advances by `model_timestep`.
-For example, a run from 00:00 through 01:00 with an hourly model timestep
-advances two intervals and requires coverage through 02:00. The final sample
-closes coverage; an interval-mean value attached to that final timestamp has
-no interval within the covered run.
+Interpolated series require at least two valid samples, beginning at or before
+simulation start and closing through every advanced interval. The configured
+`simulation_end` labels the final outer timestep, which advances another
+`model_timestep`. An hourly run labeled 00:00 through 01:00 therefore requires
+closing coverage through 02:00. Instantaneous series can cover any subset of
+timesteps.
+
+The earlier `constant` and `interval_mean` boundary mode names are retired.
+A former constant becomes two equal values in an `interpolated` series.
+Earlier `instantaneous` series with linear interpolation use the
+`interpolated` name. Earlier interval means map to `instantaneous` records
+at each model timestep start.
 
 ## Enforced transfers and diagnostics
 
@@ -96,7 +116,7 @@ For each MC substep, the controlled outlet supplies its exact prescribed
 mean to both ends of that interval in the receiving recurrence. Separate left
 values represent discontinuous intervals without replacing other tributary
 contributions. The shared series integral handles every crossed knot.
-Reported outgoing Q is the prescribed point value at the outer interval end.
+Reported outgoing Q is the prescribed value for an instantaneous timestep, or the interpolated point value at the outer interval end.
 The release remains exact independently of the legacy component water stores.
 The method therefore retains its original component clipping rather than
 imposing the branch's former conservative storage reconciliation.

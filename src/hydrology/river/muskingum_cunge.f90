@@ -17,6 +17,7 @@ module river_muskingum
         & model_timestep, &
         & muskingum_substep_count, &
         & routing_method, &
+        & series_instantaneous, &
         & series_constant
     use forcing, only: &
         & boundary_catchment, &
@@ -71,6 +72,7 @@ module river_muskingum
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
     use river_prescribed_boundary, only: &
+        & boundary_is_active, &
         & boundary_value, &
         & boundary_integral
     implicit none
@@ -308,7 +310,7 @@ contains
         segment_duration = real(model_timestep, real64)/n_route_steps
         if (boundaries_enabled == 1) then
             do index = 1, size(boundary_id)
-                prescription(boundary_catchment(index)) = index
+                if (boundary_is_active(index, outer_start)) prescription(boundary_catchment(index)) = index
             end do
         end if
 
@@ -597,7 +599,11 @@ contains
                 outgoing_q_boundary(i_catch, step + 1) = segment_mean
                 forced_left(step) = segment_mean - outgoing_q_boundary(i_catch, step)
             end do
-            q = boundary_value(boundary_index, outer_start + real(model_timestep, real64))
+            if (boundary_mode(boundary_index) == series_instantaneous) then
+                q = boundary_value(boundary_index, outer_start)
+            else
+                q = boundary_value(boundary_index, outer_start + real(model_timestep, real64))
+            end if
             prescribed_volume = boundary_integral(boundary_index, outer_start, outer_start + real(model_timestep, real64))
             requested_volume(boundary_index) = prescribed_volume
             accepted_volume(boundary_index) = prescribed_volume

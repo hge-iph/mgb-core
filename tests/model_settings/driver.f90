@@ -12,10 +12,13 @@ program model_settings_driver
     use catchment, only: initialize_catchment, update_catchment
     use river_muskingum, only: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, route_muskingum_cunge_network
     use hotstart_io, only: read_hotstart
+    use boundary_io, only: read_boundary_data
+    use river_prescribed_boundary, only: evaluate_boundary_conditions
     implicit none
     character(30) :: mode
     real(real64) :: initial_water
     integer, allocatable :: input_catchment_ids(:)
+    integer :: boundary_step
     call get_command_argument(1, mode)
     input_directory = './input/'
     hotstart_input_directory = './hotstart/'
@@ -36,6 +39,22 @@ program model_settings_driver
         stop
     end if
     call prepare_catchment_inputs
+    if (mode == 'boundary') then
+        routing_downstream_catchment = downstream_catchment
+        call read_boundary_data
+        call reset_river_interval_diagnostics( &
+            & catchment_count, &
+            & size(boundary_id))
+        do boundary_step = 0, 2
+            call evaluate_boundary_conditions( &
+                & real(boundary_step, real64)*model_timestep, &
+                & real(boundary_step + 1, real64)*model_timestep)
+            write (*, '(*(g0,1x))') 'RESULT', merge(1, 0, boundary_discharge_active(1)), &
+                & boundary_discharge_value(1), merge(1, 0, boundary_stage_active(1)), boundary_stage_value(1), &
+                & requested_volume(1)
+        end do
+        stop
+    end if
     if (mode == 'prepared') then
         write (*, '(*(g0,1x))') 'RESULT', hru_percentage(1,:), river_length(1)
         stop

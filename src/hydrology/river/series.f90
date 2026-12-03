@@ -4,7 +4,7 @@ module river_series
         & int32, &
         & real64
     use config, only: &
-        & series_instantaneous, &
+        & series_interpolated, &
         & series_interval_mean
     implicit none
     private
@@ -56,7 +56,7 @@ contains
         select case (mode)
         case (series_interval_mean)
             value = sample_value(index)
-        case (series_instantaneous)
+        case (series_interpolated)
             fraction = (time - sample_time(index))/(sample_time(index + 1) - sample_time(index))
             value = sample_value(index) + fraction*(sample_value(index + 1) - sample_value(index))
         case default
@@ -92,7 +92,7 @@ contains
             select case (mode)
             case (series_interval_mean)
                 volume = volume + (finish - cursor)*sample_value(index)
-            case (series_instantaneous)
+            case (series_interpolated)
                 first_value = series_value(sample_time, sample_value, cursor, mode)
                 last_value = series_value(sample_time, sample_value, finish, mode)
                 volume = volume + 0.5_real64*(finish - cursor)*(first_value + last_value)

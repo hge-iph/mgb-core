@@ -11,14 +11,12 @@ module boundary_io
         & last_subbasin, &
         & model_timestep, &
         & routing_method, &
-        & series_constant, &
         & series_instantaneous, &
-        & series_interval_mean, &
+        & series_interpolated, &
         & timestep_count
     use forcing, only: &
         & boundary_catchment, &
         & boundary_condition, &
-        & boundary_constant_value, &
         & boundary_id, &
         & boundary_mode, &
         & boundary_series_count, &
@@ -30,8 +28,6 @@ module boundary_io
 
     use, intrinsic :: iso_fortran_env, only: &
         & real64
-    use, intrinsic :: ieee_arithmetic, only: &
-        & ieee_is_finite
     use series_io, only: &
         & read_data_line, &
         & count_tokens, &
@@ -117,22 +113,9 @@ contains
                     & error stop 'Boundary downstream catchment is outside the active subbasins'
             end if
             select case (trim(fields(4)))
-            case ('constant')
-                boundary_mode(boundary_index) = series_constant
-                if (scan(trim(fields(5)), ',/*'//achar(39)//achar(34)) /= 0) &
-                    & error stop 'Invalid boundary constant'
-                read (fields(5), *, iostat=status) boundary_constant_value(boundary_index)
-                if (status /= 0) error stop 'Invalid boundary constant'
-                if (.not. ieee_is_finite(boundary_constant_value(boundary_index))) &
-                    & error stop 'Nonfinite boundary constant'
-            case ('instantaneous', 'interval_mean')
-                if (fields(4) == 'instantaneous') then
-                    boundary_mode(boundary_index) = series_instantaneous
-                else
-                    if (boundary_condition(boundary_index) == boundary_stage) &
-                        & error stop 'Stage boundary does not accept interval_mean mode'
-                    boundary_mode(boundary_index) = series_interval_mean
-                end if
+            case ('instantaneous', 'interpolated')
+                boundary_mode(boundary_index) = series_instantaneous
+                if (fields(4) == 'interpolated') boundary_mode(boundary_index) = series_interpolated
                 if (.not. valid_identifier(trim(fields(5)))) error stop 'Invalid boundary series identifier'
                 series_count = series_count + 1
                 boundary_series_index(boundary_index) = series_count
@@ -142,9 +125,10 @@ contains
                     & boundary_series_value, &
                     & boundary_series_offset(series_count), &
                     & boundary_series_count(series_count), &
-                    & end_time)
+                    & end_time, &
+                    & boundary_mode(boundary_index))
             case default
-                error stop 'Unknown boundary mode; expected constant, instantaneous or interval_mean'
+                error stop 'Unknown boundary mode; expected instantaneous or interpolated'
             end select
         end do
         close (input_unit)

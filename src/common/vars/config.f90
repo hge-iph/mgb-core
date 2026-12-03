@@ -125,8 +125,9 @@ module config
     integer(int32), parameter :: boundary_discharge = 1
     integer(int32), parameter :: boundary_stage = 2
     integer(int32), parameter :: series_constant = 1
-    integer(int32), parameter :: series_instantaneous = 2
+    integer(int32), parameter :: series_interpolated = 2
     integer(int32), parameter :: series_interval_mean = 3
+    integer(int32), parameter :: series_instantaneous = 4
     integer(int32) :: boundaries_enabled = 0
     integer(int32) :: wind_stress_enabled = 0
 

@@ -75,6 +75,7 @@ module river_inertial
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use river_prescribed_boundary, only: &
         & boundary_value, &
+        & boundary_is_active, &
         & evaluate_boundary_conditions
     use river_wind_stress, only: compute_wind_source
     implicit none
@@ -151,6 +152,7 @@ contains
         if (boundaries_enabled /= 1) return
         do index = 1, size(boundary_id)
             if (boundary_condition(index) /= boundary_stage) cycle
+            if (.not. boundary_is_active(index, time)) cycle
             i_catch = boundary_catchment(index)
             stage = boundary_value(index, time)
             depth = max(stage, water_surface_elevation(i_catch)) - stage_table(1, i_catch)
@@ -174,6 +176,8 @@ contains
         end do
         if (boundaries_enabled /= 1) return
         do index = 1, size(boundary_id)
+            if (.not. boundary_discharge_active(boundary_catchment(index)) .and. &
+                & .not. boundary_stage_active(boundary_catchment(index))) cycle
             i_catch = boundary_catchment(index)
             volume = inertial_q(i_catch)*duration
             if (boundary_condition(index) == boundary_stage) &
