@@ -85,27 +85,36 @@ def outlet_checks(executable, sample, directory):
     if ' gauge ' not in assimilated or ' sea ' in assimilated:
         raise ValueError('Hydraulic and local observations require separate ledgers')
 
-    # Restart during simultaneous stage and discharge observation gaps.
-    entries = [line for line in original if line.split()[1] != '8337']
+    # Restart during simultaneous gaps, then resume PI at two connected discharge sites with distinct gains.
+    entries = [line for line in original if ' downstream ' in line]
     entries += ['sea 8529 downstream stage interpolated stage20',
                 'gauge 8529 prescription stage instantaneous test',
-                'release 8337 prescription discharge instantaneous gap']
-    boundary.write_text('\n'.join(entries) + '\n')
+                'gauge_up 7929 prescription discharge instantaneous gap 3600 0.25',
+                'gauge_down 7966 prescription discharge instantaneous gap 3600 4']
+    header = '# boundary_id catchment role condition mode series_id timescale_seconds kp\n'
+    boundary.write_text(header + '\n'.join(entries) + '\n')
     series.write_text('2026 2 20 0 20\n2026 2 20 1 20\n2026 2 20 2 20\n')
-    (inputs / 'boundary_series/gap.txt').write_text('2026 2 20 0 135\n2026 2 20 1 135\n2026 2 20 2 135\n')
+    (inputs / 'boundary_series/gap.txt').write_text('2026 2 20 0 45\n2026 2 20 1 47\n2026 2 20 2 50\n2026 2 20 5 60\n')
     full, first, second = [directory / n for n in ('gap-full', 'gap-first', 'gap-second')]
     simulate(executable, local, full, 0, 5, local / 'hotstart')
     simulate(executable, local, first, 0, 2, local / 'hotstart')
+    checkpoint = first / 'hotstart/assimilation_state_2026022003.txt'
+    restored = checkpoint.read_text()
+    checkpoint.write_text('\n'.join(reversed(restored.splitlines())) + '\n')
     simulate(executable, local, second, 3, 5, first / 'hotstart')
-    restored = (first / 'hotstart/assimilation_state_2026022003.txt').read_text()
-    for site in ('gauge', 'release'):
+    for site in ('gauge', 'gauge_up', 'gauge_down'):
         state = next(line.split() for line in restored.splitlines() if line.split()[0] == site)
         held = float(state[2])
         if abs(held) < 1e-8:
             raise ValueError(f'Missing correction at restart for {site}')
+        if site != 'gauge' and (len(state) != 4 or abs(float(state[3])) < 1e-8):
+            raise ValueError(f'Missing proportional history at restart for {site}')
         records = [line.split() for line in (second / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]
                    if line.split()[1] == site]
-        np.testing.assert_allclose([float(row[2]) for row in records], held*3600, atol=1e-6)
+        gap_records = records if site == 'gauge' else records[:2]
+        np.testing.assert_allclose([float(row[2]) for row in gap_records], held*3600, atol=1e-6)
+        if site != 'gauge' and abs(float(records[2][2]) - held*3600) < 1e-6:
+            raise ValueError(f'Restored observations did not update PI at {site}')
     for field in ('level', 'discharge'):
         np.testing.assert_allclose(output(second, field), output(full, field)[3:], rtol=2e-5, atol=.03)
 

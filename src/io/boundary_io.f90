@@ -27,6 +27,7 @@ module boundary_io
         & boundary_id, &
         & boundary_index_by_catchment, &
         & boundary_timescale, &
+        & boundary_proportional_gain, &
         & boundary_mode, &
         & boundary_series_count, &
         & boundary_series_index, &
@@ -38,7 +39,6 @@ module boundary_io
     use, intrinsic :: iso_fortran_env, only: &
         & real64
     use series_io, only: &
-        & read_data_line, &
         & count_tokens, &
         & read_series_into_bank
     implicit none
@@ -50,6 +50,7 @@ contains
         character(4096) :: line
         character(4096) :: fields(8)
         logical :: downstream
+        logical :: kp_column
         integer :: input_unit
         integer :: status
         integer :: boundary_count
@@ -66,25 +67,29 @@ contains
         open (newunit=input_unit, file=trim(input_directory)//'boundaries.txt', status='old', action='read', iostat=status)
         if (status /= 0) error stop 'Cannot open enabled boundary input boundaries.txt'
         boundary_count = 0
+        kp_column = .false.
         do
-            call read_data_line( &
+            call read_boundary_record( &
                 & input_unit, &
                 & line, &
-                & found)
+                & found, &
+                & kp_column)
             if (.not. found) exit
             boundary_count = boundary_count + 1
         end do
         rewind (input_unit)
+        kp_column = .false.
         call allocate_boundary_forcing( &
             & boundary_count)
         series_count = 0
         end_time = real(timestep_count, real64)*real(model_timestep, real64)
 
         do boundary_index = 1, boundary_count
-            call read_data_line( &
+            call read_boundary_record( &
                 & input_unit, &
                 & line, &
-                & found)
+                & found, &
+                & kp_column)
             field_count = count_tokens(line)
             if (field_count < 5 .or. field_count > 8) error stop 'Invalid boundary record length'
             call split_boundary_record( &
@@ -109,8 +114,9 @@ contains
                 if (outlet_index(i_catch) /= 0) error stop 'Duplicate downstream condition'
                 outlet_index(i_catch) = boundary_index
             else
-                if (field_count == 7) error stop 'Observation flow limits are retired; remove the final limit field'
-                if (field_count < 5 .or. field_count > 6) error stop 'Invalid observation record length'
+                if (field_count == 7 .and. .not. kp_column) &
+                    & error stop 'Observation flow limits are retired; a proportional gain requires the kp column header'
+                if (field_count < 5 .or. field_count > 7) error stop 'Invalid observation record length'
                 if (boundary_index_by_catchment(i_catch) /= 0) error stop 'Multiple observations target the same catchment'
                 boundary_index_by_catchment(i_catch) = boundary_index
             end if
@@ -153,6 +159,13 @@ contains
                 boundary_timescale(boundary_index) = numeric_setting(fields(6))
                 if (boundary_timescale(boundary_index) <= 0) error stop 'Observation timescale must be positive'
             end if
+            if (.not. downstream .and. field_count == 7) then
+                boundary_proportional_gain(boundary_index) = numeric_setting(fields(7))
+                if (boundary_proportional_gain(boundary_index) < 0) error stop 'Proportional gain must be nonnegative'
+                if (boundary_condition(boundary_index) /= boundary_discharge .and. &
+                    & boundary_proportional_gain(boundary_index) /= 0) &
+                    & error stop 'Proportional gain applies to discharge observations'
+            end if
             select case (trim(fields(4)))
             case ('instantaneous', 'interpolated')
                 boundary_mode(boundary_index) = series_instantaneous
@@ -174,6 +187,52 @@ contains
         end do
         close (input_unit)
     end subroutine read_boundary_data
+
+    subroutine read_boundary_record( &
+        & input_unit, &
+        & line, &
+        & found, &
+        & kp_column)
+        integer, intent(in) :: input_unit
+        character(*), intent(out) :: line
+        logical, intent(out) :: found
+        logical, intent(inout) :: kp_column
+        character(4096) :: fields(8)
+        integer :: status
+        integer :: field_count
+
+        found = .false.
+        do
+            read (input_unit, '(a)', iostat=status) line
+            if (is_iostat_end(status)) return
+            if (status /= 0) error stop 'Cannot read boundary text record'
+            line = adjustl(line)
+            if (len_trim(line) == 0) cycle
+            if (line(1:1) == '#') then
+                line = adjustl(line(2:))
+                call split_boundary_record( &
+                    & line, &
+                    & fields)
+                if (fields(1) == 'boundary_id') then
+                    kp_column = .false.
+                    if (any(fields == 'kp')) then
+                        field_count = count_tokens(line)
+                        if (fields(3) == 'role') then
+                            fields(3:7) = fields(4:8)
+                            field_count = field_count - 1
+                        end if
+                        if (field_count /= 7 .or. any(fields(1:7) /= [character(32) :: &
+                            & 'boundary_id', 'catchment', 'condition', 'mode', 'series_id', 'timescale_seconds', 'kp'])) &
+                            & error stop 'Expected boundary header ending in timescale_seconds kp'
+                        kp_column = .true.
+                    end if
+                end if
+                cycle
+            end if
+            found = .true.
+            return
+        end do
+    end subroutine read_boundary_record
 
     function numeric_setting( &
         & field) result(value)

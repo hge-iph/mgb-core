@@ -135,6 +135,7 @@ program model_settings_driver
         call write_hotstart
         discharge = discharge_correction_volume(1, 1800.0_real64, 1800.0_real64, 4.0_real64, 18000.0_real64)/1800.0_real64
         assimilation_flow = -20
+        assimilation_previous_error = -20
         call read_hotstart
         level = assimilation_flow(1)
         applied = discharge_correction_volume(1, 1800.0_real64, 1800.0_real64, 4.0_real64, 18000.0_real64)/1800.0_real64

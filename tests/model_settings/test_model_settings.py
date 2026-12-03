@@ -16,7 +16,8 @@ DRIVER = ARGS.driver.resolve()
 
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
-                  wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100, boundary=None):
+                  wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100,
+                  boundary=None, boundary_header='', controller_checkpoint=None):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
@@ -55,7 +56,8 @@ class ModelSettings(unittest.TestCase):
                 f'1 1 0 0 1 1 100 {river_length} 1 1 1 -1 2 0 10 1 0.03 {fractions}\n')
             if boundary is not None:
                 condition, interpretation, samples, *settings = boundary
-                (inputs / 'boundaries.txt').write_text(f'control 1 {condition} {interpretation} series {" ".join(settings)}\n')
+                (inputs / 'boundaries.txt').write_text(boundary_header +
+                    f'control 1 {condition} {interpretation} series {" ".join(settings)}\n')
                 (inputs / 'boundary_series').mkdir()
                 (inputs / 'boundary_series/series.txt').write_text(samples)
             if restart:
@@ -65,6 +67,8 @@ class ModelSettings(unittest.TestCase):
                 (inputs / 'mini.gtp').write_text((inputs / 'mini.gtp').read_text().replace('-1 2 0', '-1 1 0'))
                 (root / 'hotstart' / 'runoff_state_2001010100.bin').write_bytes(struct.pack('=10f', 73, *([0]*9)))
                 (root / 'hotstart' / 'inertial_state_2001010100.bin').write_bytes(struct.pack('=9d', *([0]*9)))
+                if controller_checkpoint is not None:
+                    (root / 'hotstart/assimilation_state_2001010100.txt').write_text(controller_checkpoint)
             result = subprocess.run([str(DRIVER), mode], cwd=root, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if not success:
@@ -135,6 +139,64 @@ class ModelSettings(unittest.TestCase):
                                 boundary=('discharge', 'instantaneous', '2001 1 1 0 -10\n'))
         self.assertEqual(result, [-36000, 0, -10, -36000, -10])
 
+    def test_pi_column_and_gap_response(self):
+        header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+        samples = '2001 1 1 0 10\n2001 1 1 1 NA\n2001 1 1 2 4\n'
+        def run(gain, **options):
+            return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
+                                  boundary=('discharge', 'instantaneous', samples, '7200', gain), **options)
+        rows = run('2')
+        self.assertEqual([row[4] for row in rows], [25, 25, 15])
+        self.assertEqual(rows[-1][5:], [65*3600, 65*3600, 0])
+        role_header = header.replace('catchment condition', 'catchment role condition')
+        self.assertEqual(self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
+            boundary_header=role_header, boundary=('prescription discharge', 'instantaneous', samples, '7200', '2')), rows)
+        old_header = '# boundary_id catchment condition mode series_id timescale_seconds\n'
+        self.assertIn('flow limits are retired', self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
+            boundary_header=header + old_header, boundary=('discharge', 'instantaneous', samples, '7200', '2'), success=False))
+        integral = self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
+                                  boundary=('discharge', 'instantaneous', samples, '7200'))
+        self.assertEqual(run('0'), integral)
+        # A labelled header can omit the optional gain in existing rows.
+        self.assertEqual(self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
+                                        boundary=('discharge', 'instantaneous', samples, '7200')), integral)
+        for invalid in ['-1', 'NaN', 'Inf', 'kp=2']:
+            run(invalid, success=False)
+        for fields in [header.replace('timescale_seconds kp', 'kp timescale_seconds'),
+                       header.replace('series_id', 'series')]:
+            self.assertIn('Expected boundary header', self.run_model('boundary', dt=3600,
+                routing='boundaries_enabled=1', boundary_header=fields,
+                boundary=('discharge', 'instantaneous', samples, '7200', '2'), success=False))
+        self.assertIn('discharge observations', self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
+            boundary_header=header, boundary=('stage', 'instantaneous', samples, '7200', '1'), success=False))
+        self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
+                       boundary=('stage', 'instantaneous', samples, '7200', '0'))
+        # A finite gain has no imposed amplitude ceiling.
+        large = run('120')
+        self.assertEqual(large[0][4], 1205)
+        self.assertIn('Nonfinite PI correction', run('1e308', success=False))
+
+    def test_pi_history_and_withdrawal_survive_a_water_shortage(self):
+        header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+        result = self.run_model('gap_shortage', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
+                                boundary=('discharge', 'instantaneous', '2001 1 1 0 -10\n', '3600', '2'))
+        self.assertEqual(result, [-36000, 0, -10, -36000, -10])
+
+    def test_pi_checkpoint_reads_previous_errors_and_older_records(self):
+        header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+        for checkpoint, expected in [(None, [0, 12.5, 17.5, 17.5]),
+                                      ('control 1 7\n', [7, 19.5, 24.5, 24.5]),
+                                      ('control 1 7 3\n', [7, 13.5, 18.5, 18.5])]:
+            with self.subTest(checkpoint=checkpoint):
+                result = self.run_model('controller_restart', dt=3600, restart=True,
+                    routing='boundaries_enabled=1', boundary_header=header, controller_checkpoint=checkpoint,
+                    boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600', '2'))
+                self.assertEqual(result, expected)
+        for error in ['NaN', 'Inf', 'invalid']:
+            self.run_model('controller_restart', dt=3600, restart=True, routing='boundaries_enabled=1',
+                boundary_header=header, controller_checkpoint=f'control 1 7 {error}\n',
+                boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600', '2'), success=False)
+
     def test_controller_checkpoint(self):
         restored = self.run_model('controller_restart', dt=3600, restart=True, routing='boundaries_enabled=1',
                                   boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n'))
@@ -156,6 +218,17 @@ class ModelSettings(unittest.TestCase):
             result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
                                     boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600'))
             self.assertEqual(result[0], 8)
+            self.assertEqual(result[1], result[3]*3600)
+            self.assertEqual(result[2], 0)
+            self.assertEqual(result[3], result[4])
+
+    def test_mc_pi_uses_the_shared_controller_and_retains_its_correction(self):
+        header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+        for mode in ('mc_gap_reach', 'mc_gap_headwater'):
+            result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
+                boundary_header=header, boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600', '0.25'))
+            self.assertGreater(result[0], 0)
+            self.assertNotEqual(result[0], 8)
             self.assertEqual(result[1], result[3]*3600)
             self.assertEqual(result[2], 0)
             self.assertEqual(result[3], result[4])

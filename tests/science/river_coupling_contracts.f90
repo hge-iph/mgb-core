@@ -1,12 +1,24 @@
 program river_coupling_contracts
-    use forcing, only: allocate_boundary_forcing, boundary_index_by_catchment, boundary_timescale
-    use forcing, only: boundary_series_index, boundary_series_offset, boundary_series_count
+    use forcing, only: &
+        & allocate_boundary_forcing, &
+        & boundary_index_by_catchment, &
+        & boundary_timescale
+    use forcing, only: &
+        & boundary_series_index, &
+        & boundary_series_offset, &
+        & boundary_series_count
     use config, only: series_instantaneous
     use state, only: assimilation_flow
-    use state, only: accepted_volume, channel_forward_volume, channel_reverse_volume, withdrawn_volume, added_volume
+    use state, only: &
+        & accepted_volume, &
+        & channel_forward_volume, &
+        & channel_reverse_volume, &
+        & withdrawn_volume, &
+        & added_volume
     use config, only: &
         & boundaries_enabled, &
-        & boundary_discharge, boundary_stage, &
+        & boundary_discharge, &
+        & boundary_stage, &
         & catchment_count, &
         & courant_alpha, &
         & downstream_water_surface_slope, &
@@ -108,6 +120,7 @@ program river_coupling_contracts
 
     real(real64) :: face_q(1)
     real(real64) :: face_stage(2)
+    real(real64) :: face_depth(2)
     real(real64) :: expected
     integer :: trial
 
@@ -206,8 +219,11 @@ program river_coupling_contracts
     inertial_q = 0
     catchment_q_current = 0
     boundary_constant_value = -10
-    call reset_river_interval_diagnostics(catchment_count, 1)
-    call route_inertial_flow(1)
+    call reset_river_interval_diagnostics( &
+        & catchment_count, &
+        & 1)
+    call route_inertial_flow( &
+        & 1)
     if (current_water_volume(1) /= 0 .or. accepted_volume(1) /= 0) error stop 'Dry-cell withdrawal'
     ! A level reach at rest has zero channel flux in the first (single) substep.
     downstream_water_surface_slope = 0
@@ -233,8 +249,11 @@ program river_coupling_contracts
             boundary_timescale = 4
             expected = 650
         end select
-        call reset_river_interval_diagnostics(catchment_count, 1)
-        call route_inertial_flow(1)
+        call reset_river_interval_diagnostics( &
+            & catchment_count, &
+            & 1)
+        call route_inertial_flow( &
+            & 1)
         if (inertial_q(1) /= 0) error stop 'Observed level changed the momentum boundary'
         if (abs(current_water_volume(1) - expected) > 1.e-10_real64) error stop 'Storage relaxation'
         if (abs(added_volume(1) - withdrawn_volume(1) - (expected - 100)) > 1.e-10_real64) error stop 'Stage water budget'
@@ -246,8 +265,11 @@ program river_coupling_contracts
     boundary_series_index = 1
     boundary_series_offset = 1
     boundary_series_count = 0
-    call reset_river_interval_diagnostics(catchment_count, 1)
-    call route_inertial_flow(2)
+    call reset_river_interval_diagnostics( &
+        & catchment_count, &
+        & 1)
+    call route_inertial_flow( &
+        & 2)
     if (assimilation_flow(1) /= expected) error stop 'Stage gap reset the correction'
     if (abs(accepted_volume(1) - expected*model_timestep) > 1.e-10_real64) error stop 'Stage gap lost its lateral flow'
 
@@ -260,6 +282,7 @@ program river_coupling_contracts
     connection_manning_n = [0.03_real64]
     connection_sill_elevation = [0.0_real64]
     face_q = 0
+    face_depth = 1
     do trial = 1, 4
         select case (trial)
         case (1)
@@ -272,7 +295,7 @@ program river_coupling_contracts
             face_stage = [-1.0_real64, -2.0_real64]
         end select
         call compute_connection_discharge( &
-            & [1.0_real64, 1.0_real64], &
+            & face_depth, &
             & face_stage, &
             & face_stage, &
             & 1.0_real64, &

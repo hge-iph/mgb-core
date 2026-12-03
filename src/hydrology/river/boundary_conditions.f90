@@ -6,6 +6,7 @@ module river_prescribed_boundary
     use forcing, only: &
         & boundary_catchment, &
         & boundary_timescale, &
+        & boundary_proportional_gain, &
         & boundary_constant_value, &
         & boundary_mode, &
         & boundary_series_count, &
@@ -15,12 +16,14 @@ module river_prescribed_boundary
         & boundary_series_value
     use state, only: &
         & assimilation_flow, &
+        & assimilation_previous_error, &
         & requested_volume, &
         & accepted_volume, &
         & unmet_volume, &
         & added_volume, &
         & withdrawn_volume
     use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use river_series, only: &
         & series_value, &
         & series_integral
@@ -129,6 +132,7 @@ contains
         real(real64) :: observed_q
         real(real64) :: trial
         real(real64) :: gain
+        real(real64) :: error
         logical :: observed
         integer :: i_catch
 
@@ -139,6 +143,12 @@ contains
             observed_q = boundary_integral(index, start_time, start_time + duration)/duration
             gain = duration/max(duration, boundary_timescale(index))
             trial = trial + gain*(observed_q - simulated_q)
+            if (boundary_proportional_gain(index) > 0) then
+                error = observed_q - simulated_q
+                trial = trial + boundary_proportional_gain(index)*(error - assimilation_previous_error(i_catch))
+                if (.not. ieee_is_finite(trial)) error stop 'Nonfinite PI correction; check observation gains and timescale'
+                assimilation_previous_error(i_catch) = error
+            end if
         end if
         applied = max(-available_volume, duration*trial)
         call record_correction( &

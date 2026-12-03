@@ -489,8 +489,11 @@ contains
         use forcing, only: &
             & boundary_id, &
             & boundary_catchment, &
+            & boundary_proportional_gain, &
             & boundary_index_by_catchment
-        use state, only: assimilation_flow
+        use state, only: &
+            & assimilation_flow, &
+            & assimilation_previous_error
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use, intrinsic :: iso_fortran_env, only: iostat_end
         character(*), intent(in) :: timestamp
@@ -499,6 +502,7 @@ contains
         character(64) :: id
         character(256) :: line
         real(real64) :: flow
+        real(real64) :: previous_error
         integer :: unit
         integer :: status
         integer :: index
@@ -518,11 +522,17 @@ contains
                 do index = 1, size(boundary_id)
                     cell = boundary_catchment(index)
                     if (boundary_index_by_catchment(cell) /= index) cycle
-                    write (unit, '(a,1x,i0,1x,es25.17e3)') trim(boundary_id(index)), cell, assimilation_flow(cell)
+                    if (boundary_proportional_gain(index) > 0) then
+                        write (unit, '(a,1x,i0,2(1x,es25.17e3))') trim(boundary_id(index)), cell, &
+                            & assimilation_flow(cell), assimilation_previous_error(cell)
+                    else
+                        write (unit, '(a,1x,i0,1x,es25.17e3)') trim(boundary_id(index)), cell, assimilation_flow(cell)
+                    end if
                 end do
             end if
         else
             assimilation_flow = 0
+            assimilation_previous_error = 0
             if (.not. exists .or. .not. has_sites) return
             allocate (restored(size(boundary_id)))
             restored = .false.
@@ -531,15 +541,20 @@ contains
                 read (unit, '(a)', iostat=status) line
                 if (status == iostat_end) exit
                 if (status /= 0) error stop 'Cannot read assimilation hot start'
-                read (line, *, iostat=status) id, cell, flow
+                previous_error = 0
+                read (line, *, iostat=status) id, cell, flow, previous_error
+                ! Earlier companions contain only the retained flow; their proportional history starts at zero.
+                if (status == iostat_end) read (line, *, iostat=status) id, cell, flow
                 if (status /= 0) error stop 'Invalid assimilation hot-start record'
                 if (.not. ieee_is_finite(flow)) error stop 'Nonfinite assimilation hot-start flow'
+                if (.not. ieee_is_finite(previous_error)) error stop 'Nonfinite assimilation hot-start error'
                 if (cell < 1 .or. cell > size(assimilation_flow)) cycle
                 index = boundary_index_by_catchment(cell)
                 if (index == 0) cycle
                 if (boundary_id(index) /= id) cycle
                 if (restored(index)) error stop 'Duplicate assimilation hot-start record'
                 assimilation_flow(cell) = flow
+                assimilation_previous_error(cell) = previous_error
                 restored(index) = .true.
             end do
         end if

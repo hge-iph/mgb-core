@@ -176,6 +176,35 @@ finite. Observation corrections have no amplitude limit. Files with the retired
 maximum-flow field require its removal. Missing observations retain the last
 estimated lateral correction while freezing the observation update.
 
+A labelled `kp` column enables per-site proportional feedback for discharge
+observations. The following header identifies the final numeric column; the
+optional `role` column follows the existing role syntax.
+
+```text
+# boundary_id catchment role condition mode series_id timescale_seconds kp
+release 42 prescription discharge interpolated release 7200 0.25
+tributary 87 prescription discharge instantaneous tributary 3600 1
+lake 120 prescription stage interpolated lake 86400 0
+```
+
+The gain is finite, nonnegative and dimensionless, with zero as its default.
+Positive gains use proportional–integral discharge feedback. The timescale
+continues to set integral response. Supply the timescale before a supplied gain.
+Existing rows may omit the gain, and existing files retain integral-only behavior.
+Stage observations accept zero as a placeholder in this column.
+
+The header is required before rows containing a gain. Its labels are
+`boundary_id catchment [role] condition mode series_id timescale_seconds kp`.
+A later `boundary_id` header without `kp` ends that section. Downstream
+hydraulic records continue to use their separate format below. An unlabelled
+extra numeric field remains an error for the retired maximum-flow setting.
+
+The `assimilation_state_<timestamp>.txt` companion stores `site_id catchment flow`
+for integral-only discharge and stage sites. PI discharge sites add a fourth
+numeric value, the preceding discharge residual in m³/s. The reader accepts the
+earlier three-field records with zero proportional history. Missing observations
+preserve both saved PI quantities.
+
 The following instantaneous series activates the controller at 00:00 and
 03:00. Both missing records pause observation updates for their timestep. The last correction continues through continuity.
 

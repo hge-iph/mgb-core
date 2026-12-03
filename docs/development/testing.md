@@ -21,6 +21,8 @@ also runs the architecture check and regression-harness unit tests.
 configuration values, restart precedence, canopy timestep scaling, configurable
 subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
 and compiled production routines with bounds checking.
+The boundary checks cover numeric proportional-gain columns, retained corrections,
+PI residual history, earlier checkpoint records, water shortages and both routing methods.
 
 The v2 parameter files supply final absolute resistance, WC, and Kinf values.
 The model reads these inputs directly. Tests stage the released inputs with

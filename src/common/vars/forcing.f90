@@ -25,6 +25,7 @@ module forcing
     real(real64), allocatable :: outlet_slope(:)
     real(real64), allocatable :: outlet_offset(:)
     real(real64), allocatable :: boundary_timescale(:)
+    real(real64), allocatable :: boundary_proportional_gain(:)
     integer(int32), allocatable :: boundary_catchment(:)
     integer(int32), allocatable :: boundary_condition(:)
     integer(int32), allocatable :: boundary_mode(:)
@@ -71,6 +72,7 @@ contains
     subroutine deallocate_forcing
         if (allocated(boundary_index_by_catchment)) deallocate (boundary_index_by_catchment, outlet_index)
 
+        if (allocated(boundary_proportional_gain)) deallocate (boundary_proportional_gain)
         if (allocated(boundary_timescale)) deallocate (boundary_timescale, outlet_slope, outlet_offset)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
@@ -105,6 +107,7 @@ contains
     subroutine allocate_boundary_forcing( &
         & count)
         integer, intent(in) :: count
+        if (allocated(boundary_proportional_gain)) deallocate (boundary_proportional_gain)
         if (allocated(boundary_timescale)) deallocate (boundary_timescale, outlet_slope, outlet_offset)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
@@ -119,6 +122,8 @@ contains
         outlet_index = 0
         boundary_index_by_catchment = 0
         allocate (boundary_timescale(count))
+        allocate (boundary_proportional_gain(count))
+        boundary_proportional_gain = 0
         allocate (outlet_slope(count))
         allocate (outlet_offset(count))
         outlet_offset = 0

@@ -8,13 +8,28 @@ one observation type. Enable the sites with `boundaries_enabled=1`. The
 
 ## Discharge
 
-Both routing methods use an integral controller. For substep duration $\Delta t$,
+Both routing methods use an integral controller with optional proportional feedback. For substep duration $\Delta t$,
 site response time $\tau$, observed mean outgoing discharge $Q_o$, simulated
 outgoing discharge $Q_s$, and previously applied lateral flow $L$, the request is
 
 $$
 L_{req}=L+\min(1,\Delta t/\tau)(Q_o-Q_s).
 $$
+
+The optional per-site proportional gain $K_p$ defaults to zero, which retains this
+integral update. For a positive gain, the controller also responds to the change
+in discharge residual $e=Q_o-Q_s$ since the preceding observed substep:
+
+$$
+L_{req}=L+\min(1,\Delta t/\tau)e+K_p(e-e_{prev}).
+$$
+
+The dimensionless gain applies to discharge observations. A fresh controller
+starts with $e_{prev}=0$. An observed substep saves the current residual for the
+next update. Each site has its own gain and residual history. The timescale $\tau$
+continues to control integral response; 3,600 seconds represents one hour.
+Gains require assessment against tracking error, oscillation and performance
+during observation gaps. The hydraulic response still determines outgoing flow.
 
 The request has no amplitude ceiling. Available water bounds the accepted
 withdrawal so that continuity keeps storage nonnegative. With an observation,
@@ -60,7 +75,7 @@ An `instantaneous` sample applies throughout the model timestep beginning at
 its timestamp. An omitted row, a timestamp-only row or case-insensitive `NA`
 makes that observation unavailable. During a gap, the controller keeps its last
 estimate and continues applying that signed lateral flow through continuity.
-The estimate stays fixed until another observation updates it. Water availability
+The estimate and proportional residual history stay fixed until another observation updates them. Water availability
 can reduce an actual withdrawal during the gap. The unmet volume is recorded
 and the held estimate remains available when water returns. Zero is a valid
 observation. A site with no observation history starts with zero correction.
@@ -73,8 +88,11 @@ represent a constant target.
 
 The optional timescale is in seconds and defaults to one model timestep.
 A timestamped hot-start companion restores the retained lateral estimate for
-both discharge and stage observations, keyed by site ID and catchment.
-Older checkpoints and newly introduced sites start with zero correction.
+both discharge and stage observations, keyed by site ID and catchment. Discharge
+sites with a positive proportional gain also save their preceding residual.
+Earlier three-field companions restore the flow with zero proportional history.
+A missing companion or newly introduced site starts with zero correction and
+zero residual history.
 The former maximum-flow field is retired and produces an input error so that
 existing files can be migrated explicitly.
 

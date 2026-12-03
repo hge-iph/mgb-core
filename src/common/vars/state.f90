@@ -105,6 +105,7 @@ module state
     real(real64), allocatable :: channel_reverse_volume(:)
     ! Last applied discharge assimilation rate per catchment [m3/s], carried across timesteps.
     real(real64), allocatable :: assimilation_flow(:) ! Retained artificial lateral-flow estimate [m3/s].
+    real(real64), allocatable :: assimilation_previous_error(:) ! Last observed discharge residual [m3/s].
     real(real64), allocatable :: added_volume(:)
     real(real64), allocatable :: withdrawn_volume(:)
     real(real64), allocatable :: requested_volume(:)
@@ -169,6 +170,8 @@ contains
 
         allocate (assimilation_flow(catchment_count))
         assimilation_flow = 0.0_real64
+        allocate (assimilation_previous_error(catchment_count))
+        assimilation_previous_error = 0.0_real64
         allocate (inertial_q(catchment_count))
         allocate (upstream_q(3))
         allocate (current_water_volume(catchment_count))
@@ -259,6 +262,7 @@ contains
         if (allocated(current_water_volume)) deallocate (current_water_volume)
         if (allocated(upstream_q)) deallocate (upstream_q)
         if (allocated(assimilation_flow)) deallocate (assimilation_flow)
+        if (allocated(assimilation_previous_error)) deallocate (assimilation_previous_error)
         if (allocated(added_volume)) deallocate (added_volume, withdrawn_volume)
         if (allocated(inertial_q)) deallocate (inertial_q)
         if (allocated(outgoing_surface_fraction_previous)) &
