@@ -290,7 +290,7 @@ entry point supplies the relevant shared state and coefficients.
 For a snow process, one possible design partitions forcing precipitation
 before liquid canopy interception, updates snow storage and melt, then supplies
 meltwater to soil after interception. Its placement can be expressed as follows.
-Dashed nodes and arrows describe the proposed process.
+Dashed arrows describe the proposed process connections.
 
 ```mermaid
 flowchart TD
