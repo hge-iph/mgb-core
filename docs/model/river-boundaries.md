@@ -1,4 +1,4 @@
-# River observation assimilation
+# River boundaries and observation assimilation
 
 An observation site adds or withdraws water in its catchment through an artificial lateral
 flow. Positive corrections add water. The river solver computes outgoing discharge and
@@ -50,8 +50,8 @@ $$
 The lateral flow is $\Delta V/\Delta t$. Each update moves storage toward
 the observation by a bounded fraction. For example, when the response time
 equals the hydraulic substep, half of the storage residual is applied.
-At an outlet a 20 m observation targets the local cell elevation. The configured
-downstream slope or bankfull external level still supplies the momentum boundary.
+At an outlet a 20 m observation with the role `prescription` targets the local cell
+elevation. The downstream hydraulic condition still supplies the momentum boundary.
 
 ## Sampling, gaps and continuity across restarts
 
@@ -83,3 +83,18 @@ applied. Gross additions and withdrawals are both nonnegative, and their
 difference is the applied signed volume. These terms enter the local water
 budget alongside physical fluxes. Channel transfer and ordinary dry-cell
 clipping are separate quantities.
+
+
+## Downstream hydraulic conditions
+
+At an inertial outlet, a downstream stage series sets the external water surface
+in the momentum calculation. A steady external stage allows the simulated cell
+level to vary with the hydraulic gradient. A downstream discharge series supplies
+the signed outlet flux. Positive discharge leaves the basin and negative discharge
+enters it. Stored water and local sources constrain competing withdrawals.
+
+Each outlet uses its configured bankfull elevation or surface slope during
+missing instantaneous intervals. The other outlets keep their own hydraulic
+conditions. Local observations and downstream conditions can coexist at one
+outlet. Their separate IDs identify artificial water in `boundary_fluxes.txt`
+and boundary exchange in `outlet_fluxes.txt`.

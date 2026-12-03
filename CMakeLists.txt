@@ -62,6 +62,8 @@ set(MGB_IO_SOURCES
     src/io/meteorological_io.f90
     src/io/output_io.f90
     src/io/series_io.f90
+    src/io/connection_io.f90
+    src/hydrology/river/lateral_connections.f90
     src/io/boundary_io.f90
     src/io/wind_io.f90
     src/io/boundary_output_io.f90

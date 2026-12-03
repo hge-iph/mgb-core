@@ -37,6 +37,7 @@ nav:
           - Muskingum-Cunge: model/muskingum-cunge-routing.md
           - Local-inertial: model/local-inertial-routing.md
           - River observation assimilation: model/river-boundaries.md
+          - Lateral connections: model/lateral-connections.md
           - Wind stress: model/wind-stress.md
       - Parameters and initial state: model/parameters-and-initial-state.md
       - Processes and numerical assumptions: model/model-processes.md

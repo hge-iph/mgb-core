@@ -330,8 +330,6 @@ contains
         close (io_unit_flood_area)
         !Close floodplain area binary file
 
-        ! Read lateral face connections when pseudo-2D routing is enabled.
-
         return
     end
 

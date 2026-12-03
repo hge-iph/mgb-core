@@ -8,6 +8,9 @@ module runner
     use state, only: reset_river_interval_diagnostics
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use connection_io, only: read_connection_table
+    use config, only: lateral_connections_enabled
+    use state, only: connection_q
     use boundary_io, only: read_boundary_data
     use wind_io, only: read_wind_data
     use boundary_output_io, only: write_boundary_fluxes
@@ -77,6 +80,7 @@ contains
             call read_boundary_data
             call validate_muskingum_boundaries
         end if
+        if (lateral_connections_enabled == 1) call read_connection_table(connection_q)
         if (wind_stress_enabled == 1) call read_wind_data
 
         ! End of subroutines that calculates Unit-catchments, rivers channels, and floodplains

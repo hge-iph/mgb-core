@@ -129,6 +129,7 @@ module config
     integer(int32), parameter :: series_interval_mean = 3
     integer(int32), parameter :: series_instantaneous = 4
     integer(int32) :: boundaries_enabled = 0
+    integer(int32) :: lateral_connections_enabled = 0
     integer(int32) :: wind_stress_enabled = 0
 
 contains

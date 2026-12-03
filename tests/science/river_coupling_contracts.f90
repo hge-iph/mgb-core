@@ -88,10 +88,23 @@ program river_coupling_contracts
         & water_depth, &
         & water_surface_elevation, &
         & year
+    use river_lateral_connections, only: compute_connection_discharge
+    use parameters, only: &
+        & connection_count, &
+        & connection_from_catchment, &
+        & connection_to_catchment, &
+        & connection_mode, &
+        & connection_overbank, &
+        & connection_width, &
+        & connection_distance, &
+        & connection_manning_n, &
+        & connection_sill_elevation
     use river_inertial, only: route_inertial_flow
     use state, only: reset_river_interval_diagnostics
     implicit none
 
+    real(real64) :: face_q(1)
+    real(real64) :: face_stage(2)
     real(real64) :: expected
     integer :: trial
 
@@ -225,4 +238,34 @@ program river_coupling_contracts
         if (abs(added_volume(1) - withdrawn_volume(1) - (expected - 100)) > 1.e-10_real64) error stop 'Stage water budget'
     end do
 
+    connection_count = 1
+    connection_from_catchment = [1]
+    connection_to_catchment = [2]
+    connection_mode = [connection_overbank]
+    connection_width = [10.0_real64]
+    connection_distance = [100.0_real64]
+    connection_manning_n = [0.03_real64]
+    connection_sill_elevation = [0.0_real64]
+    face_q = 0
+    do trial = 1, 4
+        select case (trial)
+        case (1)
+            face_stage = [0.5_real64, 0.0_real64]
+        case (2)
+            face_stage = [2.0_real64, 0.0_real64]
+        case (3)
+            face_stage = [0.0_real64, 3.0_real64]
+        case (4)
+            face_stage = [-1.0_real64, -2.0_real64]
+        end select
+        call compute_connection_discharge( &
+            & [1.0_real64, 1.0_real64], &
+            & face_stage, &
+            & face_stage, &
+            & 1.0_real64, &
+            & face_q)
+        if ((trial == 1 .or. trial == 4) .and. face_q(1) /= 0) error stop 'Closed overbank face'
+        if (trial == 2 .and. face_q(1) <= 0) error stop 'Wet overbank donor'
+        if (trial == 3 .and. face_q(1) >= 0) error stop 'Reverse overbank flow'
+    end do
 end program river_coupling_contracts

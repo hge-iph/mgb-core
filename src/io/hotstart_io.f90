@@ -1,4 +1,9 @@
 module hotstart_io
+    use connection_io, only: &
+        & read_connection_state, &
+        & write_connection_state
+    use config, only: lateral_connections_enabled
+    use state, only: connection_q
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
@@ -238,6 +243,8 @@ contains
         call controller_checkpoint( &
             & hotstart_filename, &
             & .false.)
+        if (lateral_connections_enabled == 1) call read_connection_state( &
+            & hotstart_input_directory, hotstart_filename, connection_q)
     end subroutine read_hotstart
 
     subroutine write_hotstart
@@ -469,6 +476,8 @@ contains
         call controller_checkpoint( &
             & hotstart_filename, &
             & .true.)
+        if (lateral_connections_enabled == 1) call write_connection_state( &
+            & hotstart_input_directory, hotstart_filename, connection_q)
     end subroutine write_hotstart
 
     subroutine controller_checkpoint( &
@@ -511,6 +520,7 @@ contains
                 do index = 1, size(boundary_id)
                     if (boundary_condition(index) /= boundary_discharge) cycle
                     cell = boundary_catchment(index)
+                    if (boundary_index_by_catchment(cell) /= index) cycle
                     write (unit, '(a,1x,i0,1x,es25.17e3)') trim(boundary_id(index)), cell, assimilation_flow(cell)
                 end do
             end if

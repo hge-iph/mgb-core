@@ -1,5 +1,13 @@
 module boundary_io
-    use forcing, only: allocate_boundary_forcing
+    use forcing, only: &
+        & allocate_boundary_forcing, &
+        & outlet_index, &
+        & outlet_slope, &
+        & outlet_offset
+    use config, only: &
+        & routing_method, &
+        & downstream_water_surface_slope
+    use parameters, only: routing_downstream_catchment
     use attributes, only: catchment_subbasin
     use config, only: &
         & boundaries_enabled, &
@@ -42,7 +50,8 @@ module boundary_io
 contains
     subroutine read_boundary_data
         character(4096) :: line
-        character(4096) :: fields(7)
+        character(4096) :: fields(8)
+        logical :: downstream
         integer :: input_unit
         integer :: status
         integer :: boundary_count
@@ -81,7 +90,7 @@ contains
                 & line, &
                 & found)
             field_count = count_tokens(line)
-            if (field_count < 5 .or. field_count > 7) error stop 'Expected five to seven fields in boundaries.txt'
+            if (field_count < 5 .or. field_count > 8) error stop 'Invalid boundary record length'
             call split_boundary_record( &
                 & line, &
                 & fields)
@@ -93,12 +102,47 @@ contains
             if (i_catch < 1 .or. i_catch > catchment_count) error stop 'Boundary catchment is outside the basin'
             if (catchment_subbasin(i_catch) < first_subbasin .or. catchment_subbasin(i_catch) > last_subbasin) &
                 & error stop 'Boundary catchment is outside the active subbasins'
+            downstream = fields(3) == 'downstream'
+            if (downstream .or. fields(3) == 'prescription') then
+                fields(3:7) = fields(4:8)
+                field_count = field_count - 1
+            end if
+            if (downstream) then
+                if (routing_downstream_catchment(i_catch) >= 0 .or. routing_method(i_catch) /= 1) &
+                    & error stop 'Downstream condition requires an active inertial outlet'
+                if (outlet_index(i_catch) /= 0) error stop 'Duplicate downstream condition'
+                outlet_index(i_catch) = boundary_index
+            else
+                if (field_count < 5 .or. field_count > 7) error stop 'Invalid observation record length'
+                if (boundary_index_by_catchment(i_catch) /= 0) error stop 'Multiple observations target the same catchment'
+                boundary_index_by_catchment(i_catch) = boundary_index
+            end if
             boundary_catchment(boundary_index) = i_catch
             do previous_index = 1, boundary_index - 1
                 if (boundary_id(previous_index) == fields(1)) error stop 'Duplicate boundary identifier'
-                if (boundary_catchment(previous_index) == i_catch) &
-                    & error stop 'Multiple observations target the same catchment'
             end do
+            if (downstream) then
+                outlet_slope(boundary_index) = downstream_water_surface_slope
+                if (field_count == 4 .or. field_count == 7) then
+                    select case (trim(fields(field_count - 1)))
+                    case ('bankfull')
+                        outlet_slope(boundary_index) = 0
+                        outlet_offset(boundary_index) = numeric_setting(fields(field_count))
+                    case ('slope')
+                        outlet_slope(boundary_index) = numeric_setting(fields(field_count))*0.001_real64
+                        if (outlet_slope(boundary_index) <= 0) error stop 'Outlet slope must be positive'
+                    case default
+                        error stop 'Expected bankfull offset or slope in downstream definition'
+                    end select
+                elseif (field_count /= 5) then
+                    error stop 'Invalid downstream boundary fields'
+                end if
+                write (*, *) 'Outlet ', i_catch, ' ', trim(fields(3)), ' ', trim(fields(4)), &
+                    & ' fallback slope (m/m), bankfull offset (m): ', &
+                    & outlet_slope(boundary_index), outlet_offset(boundary_index)
+                if (field_count == 4) cycle
+                field_count = 5
+            end if
             select case (trim(fields(3)))
             case ('discharge')
                 boundary_condition(boundary_index) = boundary_discharge
@@ -108,7 +152,6 @@ contains
             case default
                 error stop 'Unknown boundary condition; expected discharge or stage'
             end select
-            boundary_index_by_catchment(i_catch) = boundary_index
             boundary_timescale(boundary_index) = model_timestep
             if (field_count >= 6) then
                 boundary_timescale(boundary_index) = numeric_setting(fields(6))
@@ -132,6 +175,7 @@ contains
             case default
                 error stop 'Unknown boundary mode; expected instantaneous or interpolated'
             end select
+            if (downstream) cycle
             boundary_flow_limit(boundary_index) = abs(reference_q(i_catch))
             if (field_count == 7) then
                 boundary_flow_limit(boundary_index) = numeric_setting(fields(7))

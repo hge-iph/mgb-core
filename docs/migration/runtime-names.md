@@ -35,8 +35,8 @@ The legacy file was `input/infomgb.sim`; the current file is
 | `N_HRUS` | `hru_count` | Number of HRUs |
 | `N_SUBASINS` | `subbasin_count` | Number of subbasins |
 | `N_CLI_REGIONS` | `climate_region_count` | Number of climate regions |
-| `OPT_RES_SUB` | Retired | General boundaries replace reservoir-specific inputs; lateral connections remain deferred. |
-| `N_RES_SUB` | Retired | General boundaries replace reservoir-specific inputs; lateral connections remain deferred. |
+| `OPT_RES_SUB` | Retired | General boundaries replace reservoir-specific inputs. |
+| `N_RES_SUB` | Retired | General boundaries replace reservoir-specific inputs. |
 | `TS_TEMP` | `use_temperature_timeseries` | Read temperature time series |
 | `TS_RAD` | `use_radiation_timeseries` | Read radiation time series |
 | `TS_RH` | `use_humidity_timeseries` | Read humidity time series |
@@ -83,7 +83,7 @@ m/m. The current key names and complete key set are also listed in the
 | `paruso.cal` | `soil.par` | Soil and routing calibration parameters |
 | `mini.gtp` | `mini.gtp` | Name retained; catchment and network records |
 | `cota_area.flp` | `floodplain_stage_area.txt` | Text stage-area relations |
-| `face.con` | Retired | General boundaries replace reservoir-specific inputs; lateral connections remain deferred. |
+| `face.con` | `floodplain_connections.txt` | Convert endpoints, geometry and sill elevation to the core connection format. |
 | `qsubst.qsb` | `substitution_flows.txt` | Substitution discharge series |
 | `chuvabin.pbi` | `precipitation.bin` | Precipitation records |
 | `medias_cru.bin` | `monthly_climatology.bin` | Monthly climatology records |
@@ -94,8 +94,8 @@ m/m. The current key names and complete key set are also listed in the
 | `met_pres.pbi` | `air_pressure.bin` | Optional pressure records |
 | `flood_stage.bin` | `flood_stage.bin` | Name retained; binary floodplain stage data |
 | `flood_area.bin` | `flood_area.bin` | Name retained; binary floodplain area data |
-| `input/sin_minibacias_lago.txt` | Retired | General boundaries replace reservoir-specific inputs; lateral connections remain deferred. |
-| `input/sin_dados_defluencia.txt` | Retired | General boundaries replace reservoir-specific inputs; lateral connections remain deferred. |
+| `input/sin_minibacias_lago.txt` | Retired | General boundaries replace reservoir-specific inputs. |
+| `input/sin_dados_defluencia.txt` | Retired | General boundaries replace reservoir-specific inputs. |
 | `hotstartlist.prev` | `hotstart_schedule.txt` | Scheduled hotstart times |
 
 These legacy support files are not opened by the model's Fortran readers.

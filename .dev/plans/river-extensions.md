@@ -1,5 +1,7 @@
 # General river prescriptions and wind
 
+The subsequent [RS downstream comparison](../pr/rs-downstream-comparison.md) records the restoration of lateral connections and the current outlet and assimilation roles.
+
 ## Alignment with revised modularity
 
 The upstream merge adopts the five flat variable modules, the runner's input

@@ -24,7 +24,7 @@ multiple modules after the refactor.
 | `flood_timestep.f90` | `hydrology/river/local_inertial.f90` | Inertial substep selection<br><br>Consolidated in inertial routing |
 | `flood_topo.f90` | `hydrology/river/local_inertial.f90` | Upstream topology construction<br><br>Consolidated in inertial routing |
 | `flood_writehot.f90` | `io/hotstart_io.f90` | Hotstart state writes<br><br>Consolidated in hotstart I/O |
-| `le_reserv.f90` | Retired | General boundaries replace reservoir-specific inputs; lateral connections remain deferred. |
+| `le_reserv.f90` | Retired | General boundaries replace reservoir-specific inputs. |
 | `lecell.f90` | `io/static_input_io.f90`<br>`simulation/runner.f90` | Raw catchment inputs and scientific preparation |
 | `lefloodpln.f90` | `io/static_input_io.f90` | Floodplain stage-area text<br><br>Moved to static I/O |
 | `lesubst.f90` | `io/static_input_io.f90` | Substitution-flow input<br><br>Moved to static I/O |

@@ -15,7 +15,7 @@ the documentation needed to understand and maintain the current implementation.
 The documented supported baselines are Windows x64 and Linux x64 with Intel
 `ifx`, plus Linux x64 with GNU Fortran 13.3.
 
-Local-inertial routing also supports optional [discharge and local stage assimilation](docs/model/river-boundaries.md) and [wind stress](docs/model/wind-stress.md). The
+Local-inertial routing also supports [downstream conditions and local assimilation](docs/model/river-boundaries.md), [lateral connections](docs/model/lateral-connections.md), and [wind stress](docs/model/wind-stress.md). The
 [I/O reference](docs/architecture/io-reference.md) defines their configuration
 and input layouts.
 

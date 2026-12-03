@@ -154,9 +154,9 @@ advances the interval labeled by `simulation_end` as well. An hourly run labeled
 boundary timestamps align with model timestep starts and can cover any subset
 of the run. Wind-direction coverage follows its separate requirements below.
 
-### River observation sites
+### River observations and downstream conditions
 
-`input/boundaries.txt` defines one observation per active catchment.
+`input/boundaries.txt` accepts one local observation per active catchment and one hydraulic condition per active inertial outlet. The optional role `prescription` identifies a local observation. Existing records without a role also identify local observations.
 
 ```text
 # boundary_id catchment condition mode series_id [timescale_seconds [max_abs_lateral_flow_m3s]]
@@ -169,8 +169,7 @@ The unique site ID identifies output and restart records. The series ID selects
 `input/boundary_series/<id>.txt`. Several sites may share a series.
 Discharge is observed outgoing flow in m³/s. Stage is local water level in
 metres in the geometry datum at any inertial catchment. MC accepts nonnegative
-discharge observations only. A former external stage series now targets storage
-in the identified catchment.
+discharge observations only.
 
 The optional positive timescale defaults to one model timestep. A discharge
 site can also specify a nonnegative maximum absolute correction. Its default
@@ -189,6 +188,35 @@ The following instantaneous series activates the controller at 00:00 and
 
 The [assimilation formulation](../model/river-boundaries.md) describes
 the controller, storage relaxation and treatment of intermittent observations.
+
+### Outlet and lateral connection inputs
+
+```text
+ocean 8529 downstream stage interpolated tide bankfull 0
+release 8649 downstream discharge instantaneous outlet_q slope 0.12
+lake 6422 downstream bankfull 0.25
+estuary 7475 downstream slope 0.05
+```
+
+Both hydraulic variables use the common time-series format. Equal interpolated
+endpoints give a constant value. The optional final pair supplies the fallback
+during missing instantaneous intervals. `bankfull` takes a signed offset in
+metres above bankfull elevation. `slope` takes a positive slope in m/km.
+A standalone fallback applies throughout the simulation. The model-wide
+`downstream_boundary_slope` supplies the default. The outlet ledger records
+requested, accepted, unmet, gross exported and gross imported volumes in m³.
+
+With `lateral_connections_enabled=1` in `&routing`, read
+`input/floodplain_connections.txt` with whitespace-separated columns:
+
+```text
+connection_id from to mode width_m distance_m manning_n sill_elevation_m
+channel_1 658 2337 open 50 10000 0.03 16.57
+```
+
+The included header is optional. The endpoints use active inertial catchment
+IDs. The [connection equations and restart format](../model/lateral-connections.md)
+describe signed transfers and momentum storage.
 
 ### Wind parameters and direction
 

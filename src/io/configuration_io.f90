@@ -1,6 +1,7 @@
 module configuration_io
     use config, only: &
         & boundaries_enabled, &
+        & lateral_connections_enabled, &
         & wind_stress_enabled
 
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -137,6 +138,7 @@ contains
             & reference_discharge_exponent, &
             & muskingum_substep_count, &
             & boundaries_enabled, &
+            & lateral_connections_enabled, &
             & wind_stress_enabled
         namelist /output/ &
             & write_discharge, &
@@ -237,6 +239,8 @@ contains
 
         if (boundaries_enabled < 0 .or. boundaries_enabled > 1 .or. &
             & wind_stress_enabled < 0 .or. wind_stress_enabled > 1) error stop 'River extension flags must be zero or one'
+        if (lateral_connections_enabled < 0 .or. lateral_connections_enabled > 1) error stop 'Invalid lateral connection flag'
+        if (lateral_connections_enabled == 1 .and. routing_mode /= 1) error stop 'Connections require inertial routing'
         if (wind_stress_enabled > 0 .and. routing_mode /= 1) error stop 'Wind stress requires inertial routing'
         downstream_water_surface_slope = downstream_boundary_slope
         downstream_water_surface_slope = downstream_water_surface_slope*0.001

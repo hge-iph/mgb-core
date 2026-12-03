@@ -1,5 +1,20 @@
 module river_inertial
-    use config, only: thread_count
+    use river_lateral_connections, only: &
+        & compute_connection_discharge, &
+        & compute_connection_timestep
+    use config, only: lateral_connections_enabled
+    use parameters, only: &
+        & connection_count, &
+        & connection_from_catchment, &
+        & connection_to_catchment
+    use state, only: connection_q
+    use forcing, only: &
+        & outlet_index, &
+        & outlet_slope, &
+        & outlet_offset
+    use config, only: &
+        & thread_count, &
+        & boundary_discharge
     use attributes, only: &
         & bankfull_depth, &
         & catchment_area, &
@@ -69,6 +84,7 @@ module river_inertial
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use river_prescribed_boundary, only: &
         & boundary_value, &
+        & boundary_integral, &
         & boundary_is_active, &
         & discharge_correction_volume, &
         & record_correction
@@ -89,6 +105,16 @@ contains
         real(real64) :: start_time
         real(real64) :: wind_source(catchment_count)
 
+        integer :: site
+        logical :: limit_transfers
+
+        limit_transfers = lateral_connections_enabled == 1
+        if (boundaries_enabled == 1) then
+            do site = 1, catchment_count
+                if (outlet_index(site) == 0) cycle
+                if (boundary_condition(outlet_index(site)) == boundary_discharge) limit_transfers = .true.
+            end do
+        end if
         outer_start = real(i_step - 1, real64)*real(model_timestep, real64)
         wind_source = 0
         if (wind_stress_enabled == 1) then
@@ -109,13 +135,19 @@ contains
         do while (dt_elapsed < dt_remaining)
             start_time = outer_start + dt_elapsed
             call calculate_inertial_timestep( &
+                & start_time, &
                 & dt_route)
+            if (lateral_connections_enabled == 1) call compute_connection_timestep( &
+                & water_surface_elevation, courant_alpha, dt_route)
             dt_route = min(dt_route, dt_remaining - dt_elapsed)
             if (dt_route <= 0) error stop 'Nonpositive routing timestep'
             call calculate_inertial_discharge( &
                 & dt_route, &
-                & wind_source)
+                & wind_source, &
+                & start_time)
+            if (limit_transfers) call exchange_lateral_flow(dt_route, start_time)
             call record_inertial_transfers( &
+                & start_time, &
                 & dt_route)
             dt_elapsed = dt_elapsed + dt_route
             call update_inertial_continuity( &
@@ -126,9 +158,83 @@ contains
         end do
     end subroutine route_inertial_flow
 
+    subroutine exchange_lateral_flow( &
+        & dt, &
+        & start_time)
+        real(real64), intent(in) :: start_time
+        integer :: site
+        real(real64), intent(in) :: dt
+        real(real64) :: withdrawals(catchment_count)
+        real(real64) :: factor(catchment_count)
+        real(real64) :: available
+        integer :: cell
+        integer :: downstream
+        integer :: donor
+        integer :: face
+        integer :: first
+        integer :: last
+
+        if (lateral_connections_enabled == 1) call compute_connection_discharge( &
+            & bankfull_depth, &
+            & water_depth, &
+            & water_surface_elevation, &
+            & dt, &
+            & connection_q)
+        ! An explicit substep can spend stored and locally supplied water once per donor.
+        withdrawals = 0
+        do cell = 1, catchment_count
+            if (catchment_subbasin(cell) < first_subbasin .or. catchment_subbasin(cell) > last_subbasin) cycle
+            donor = cell
+            if (inertial_q(cell) < 0) donor = routing_downstream_catchment(cell)
+            if (donor > 0) withdrawals(donor) = withdrawals(donor) + abs(inertial_q(cell))
+        end do
+        do face = 1, connection_count
+            donor = connection_from_catchment(face)
+            if (connection_q(face) < 0) donor = connection_to_catchment(face)
+            withdrawals(donor) = withdrawals(donor) + abs(connection_q(face))
+        end do
+        factor = 1
+        do cell = 1, catchment_count
+            if (withdrawals(cell) <= 0) cycle
+            if (lateral_connections_enabled == 0) then
+                site = outlet_index(cell)
+                if (site == 0) cycle
+                if (boundary_condition(site) /= boundary_discharge .or. .not. boundary_is_active(site, start_time)) cycle
+            end if
+            available = previous_water_volume(cell)/dt + catchment_q_current(cell) - &
+                & (potential_open_water_et(cell) + floodplain_infiltration(cell) - throughfall(cell))* &
+                & current_flooded_area(cell)*1000.0_real64/model_timestep
+            factor(cell) = min(1.0_real64, max(0.0_real64, available)/withdrawals(cell))
+        end do
+        do cell = 1, catchment_count
+            if (catchment_subbasin(cell) < first_subbasin .or. catchment_subbasin(cell) > last_subbasin) cycle
+            downstream = routing_downstream_catchment(cell)
+            donor = cell
+            if (inertial_q(cell) < 0) donor = downstream
+            if (donor <= 0) cycle
+            inertial_q(cell) = inertial_q(cell)*factor(donor)
+            outgoing_q_current(cell) = inertial_q(cell)
+            flow_velocity(cell) = real(flow_velocity(cell)*factor(donor), real32)
+        end do
+        neighbor_q = 0
+        do face = 1, connection_count
+            first = connection_from_catchment(face)
+            last = connection_to_catchment(face)
+            donor = first
+            if (connection_q(face) < 0) donor = last
+            connection_q(face) = connection_q(face)*factor(donor)
+            neighbor_q(first) = neighbor_q(first) - connection_q(face)
+            neighbor_q(last) = neighbor_q(last) + connection_q(face)
+        end do
+    end subroutine exchange_lateral_flow
+
     subroutine record_inertial_transfers( &
+        & start_time, &
         & duration)
+        real(real64), intent(in) :: start_time
         real(real64), intent(in) :: duration
+        real(real64) :: requested
+        integer :: site
         integer :: i_catch
         real(real64) :: volume
 
@@ -136,6 +242,18 @@ contains
             if (catchment_subbasin(i_catch) < first_subbasin .or. &
                 & catchment_subbasin(i_catch) > last_subbasin) cycle
             volume = inertial_q(i_catch)*duration
+            if (boundaries_enabled == 1) then
+                site = outlet_index(i_catch)
+                if (site > 0) then
+                    requested = volume
+                    if (boundary_condition(site) == boundary_discharge .and. boundary_is_active(site, start_time)) &
+                        & requested = boundary_integral(site, start_time, start_time + duration)
+                    call record_correction( &
+                        & site, &
+                        & requested, &
+                        & volume)
+                end if
+            end if
             channel_forward_volume(i_catch) = channel_forward_volume(i_catch) + max(volume, 0.0_real64)
             channel_reverse_volume(i_catch) = channel_reverse_volume(i_catch) + max(-volume, 0.0_real64)
         end do
@@ -243,10 +361,13 @@ contains
         end do
     end subroutine initialize_inertial_routing
     subroutine calculate_inertial_timestep( &
+        & start_time, &
         & dt_route)
 
         implicit none
 
+        real(real64), intent(in) :: start_time
+        integer :: site
         real(real64), intent(out) :: dt_route    ! selected inertial timestep [s]
         integer(int32) :: i_catch                ! catchment index [1]
         integer(int32) :: i_sub                  ! subbasin index [1]
@@ -267,6 +388,16 @@ contains
 
             ! MAX H to calculates the time-step of Inertial model:
             h_max = (water_depth(i_catch))
+            if (boundaries_enabled == 1) then
+                site = outlet_index(i_catch)
+                if (site /= 0) then
+                    if (boundary_condition(site) == boundary_stage .and. boundary_is_active(site, start_time)) then
+                        h_max = max(h_max, boundary_value(site, start_time) - stage_table(1, i_catch))
+                    elseif (outlet_slope(site) <= 1.e-12_real64) then
+                        h_max = max(h_max, bankfull_depth(i_catch) + outlet_offset(site))
+                    end if
+                end if
+            end if
             ! Correct if equal to zero:
             h_max = max(h_max, 0.001)
             ! Compute time interval:
@@ -281,7 +412,8 @@ contains
     end subroutine calculate_inertial_timestep
     subroutine calculate_inertial_discharge( &
         & dt_route, &
-        & wind_source)
+        & wind_source, &
+        & start_time)
 
         use omp_lib
 
@@ -289,6 +421,11 @@ contains
 
         real(real64), intent(in) :: dt_route
         real(real64), intent(in), optional :: wind_source(:)
+        real(real64), intent(in) :: start_time
+        real(real64) :: slope
+        real(real64) :: offset
+        real(real64) :: target
+        integer :: site
 
         ! z_up          upstream bed elevation [m]
         ! z_down        downstream bed elevation [m]
@@ -325,6 +462,7 @@ contains
         !$omp parallel num_threads(thread_count)
 
         !$omp do &
+        !$omp& private(site,slope,offset,target) &
         !$omp& private(i_sub,y_up,y_down,z_up,z_down,i_down,h_flow,dx,b_flow,n_flow,q_width_prev,s_flow,q, &
         !$omp& q_numerator,q_denominator)
         do i_catch = 1, catchment_count
@@ -341,19 +479,33 @@ contains
             i_down = routing_downstream_catchment(i_catch)
 
             ! Negative downstream indices identify external outlets.
+            site = 0
             if (i_down < 0) then
 
-                if (downstream_water_surface_slope <= 0.000000000001) then
+                slope = downstream_water_surface_slope
+                offset = 0
+                if (boundaries_enabled == 1) site = outlet_index(i_catch)
+                if (site /= 0) then
+                    slope = outlet_slope(site)
+                    offset = outlet_offset(site)
+                end if
+                if (slope <= 0.000000000001) then
                     ! If slope = 0.00, water is reaching Oceans/Endorreic Lakes -> Fixed level
                     ! condition !
                     z_down = z_up
-                    y_down = real(bankfull_depth(i_catch), real64) + z_down
+                    y_down = real(bankfull_depth(i_catch), real64) + z_down + offset
                 else
                     ! Use the configured downstream boundary condition.
-                    z_down = z_up - downstream_water_surface_slope*real(river_length(i_catch)*1000., real64)
-                    y_down = y_up - downstream_water_surface_slope*real(river_length(i_catch)*1000., real64)
+                    z_down = z_up - slope*real(river_length(i_catch)*1000., real64)
+                    y_down = y_up - slope*real(river_length(i_catch)*1000., real64)
                 end if
 
+                if (site /= 0) then
+                    if (boundary_condition(site) == boundary_stage .and. boundary_is_active(site, start_time)) then
+                        z_down = z_up
+                        y_down = boundary_value(site, start_time)
+                    end if
+                end if
             else
                 !Computes downstream water elevation
                 z_down = stage_table(1, i_down)
@@ -411,6 +563,12 @@ contains
                 q = 0.0
             end if
 
+            if (site /= 0) then
+                if (boundary_condition(site) == boundary_discharge .and. boundary_is_active(site, start_time)) then
+                    target = boundary_integral(site, start_time, start_time + dt_route)/dt_route
+                    q = target
+                end if
+            end if
             ! Updates variable flow inertial:
             inertial_q(i_catch) = q
             ! in m3/s
@@ -494,7 +652,7 @@ contains
                 q_up = sum(inertial_q(upstream_topology(i_catch, 2:1 + n_up)))
             end if
 
-            !to use lateral connections
+            ! Accepted face transfers enter both endpoint balances with opposite signs.
             d_vertical = d_et + d_infil - p
             q_net = q_up + r - q + q_neighbor
             v = v_prev + dt_route*q_net - d_vertical*dt_route*a_flood*1000000.0/(model_timestep*1000.)

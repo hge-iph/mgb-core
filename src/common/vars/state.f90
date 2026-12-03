@@ -3,6 +3,7 @@ module state
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     save
+    real(real64), allocatable :: connection_q(:)
 
     ! Sequential resistance memory carried from the preceding active HRU.
     real(real64) :: et_resistance_factor
@@ -212,6 +213,7 @@ contains
     end subroutine allocate_state
 
     subroutine deallocate_state
+        if (allocated(connection_q)) deallocate (connection_q)
 
         if (allocated(channel_forward_volume)) deallocate (channel_forward_volume)
         if (allocated(channel_reverse_volume)) deallocate (channel_reverse_volume)

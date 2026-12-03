@@ -332,3 +332,23 @@ this branch's scope. Disposable feature investigations belong in `runs/`.
 The Magdalena inertial v2 reference predates the inherited junction-width fix.
 Its known tolerance failure is evaluated separately from paired same-compiler
 comparisons. Fixture references and tolerances retain their pinned values.
+
+## Standalone RS inertial regression
+
+The regional regression uses the prepared RS input and hotstart bundle for
+20 February 2026 00:00. The full network contains 8,649 catchments, 22
+discharge observations, nine hydraulic outlets and 1,031 lateral connections.
+From the repository root, the following command uses the local comparison
+bundle and a GNU Release build.
+
+```bash
+python tests/regression/rs_inertial/verify.py build/gfortran/mgb_model runs/reports/sample-input-rs-hydraulics
+```
+
+The runner requires NumPy. It compares six hourly discharge and level fields
+at selected sites with the checked-in reference, checks finite output across
+the network, and compares a three-hour restart against continuous routing.
+It also checks flow reversal, discharge shortage, missing stage fallback and
+simultaneous hydraulic and observation records at the same outlet. The
+local six-hour bundle is `runs/rs-hydraulics/rs-inertial-fixture.tar.gz`. Its
+`manifest.json` records SHA-256 digests for the prepared inputs and checkpoint.

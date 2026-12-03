@@ -21,6 +21,9 @@ module forcing
 
     character(64), allocatable :: boundary_id(:)
     integer(int32), allocatable :: boundary_index_by_catchment(:)
+    integer(int32), allocatable :: outlet_index(:)
+    real(real64), allocatable :: outlet_slope(:)
+    real(real64), allocatable :: outlet_offset(:)
     real(real64), allocatable :: boundary_timescale(:)
     real(real64), allocatable :: boundary_flow_limit(:)
     integer(int32), allocatable :: boundary_catchment(:)
@@ -47,6 +50,8 @@ contains
         integer(int32), intent(in) :: substitution_count
         integer(int32), intent(in) :: timestep_count
         allocate (boundary_index_by_catchment(catchment_count))
+        allocate (outlet_index(catchment_count))
+        outlet_index = 0
         boundary_index_by_catchment = 0
         allocate (climate_station_coordinates(catchment_count, 2))
         allocate (monthly_air_temperature(catchment_count, 12))
@@ -65,9 +70,9 @@ contains
     end subroutine allocate_forcing
 
     subroutine deallocate_forcing
-        if (allocated(boundary_index_by_catchment)) deallocate (boundary_index_by_catchment)
+        if (allocated(boundary_index_by_catchment)) deallocate (boundary_index_by_catchment, outlet_index)
 
-        if (allocated(boundary_timescale)) deallocate (boundary_timescale, boundary_flow_limit)
+        if (allocated(boundary_timescale)) deallocate (boundary_timescale, boundary_flow_limit, outlet_slope, outlet_offset)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
         if (allocated(boundary_condition)) deallocate (boundary_condition)
@@ -101,7 +106,7 @@ contains
     subroutine allocate_boundary_forcing( &
         & count)
         integer, intent(in) :: count
-        if (allocated(boundary_timescale)) deallocate (boundary_timescale, boundary_flow_limit)
+        if (allocated(boundary_timescale)) deallocate (boundary_timescale, boundary_flow_limit, outlet_slope, outlet_offset)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
         if (allocated(boundary_condition)) deallocate (boundary_condition)
@@ -112,8 +117,12 @@ contains
         if (allocated(boundary_constant_value)) deallocate (boundary_constant_value)
         if (allocated(boundary_series_time)) deallocate (boundary_series_time)
         if (allocated(boundary_series_value)) deallocate (boundary_series_value)
+        outlet_index = 0
         boundary_index_by_catchment = 0
         allocate (boundary_timescale(count))
+        allocate (outlet_slope(count))
+        allocate (outlet_offset(count))
+        outlet_offset = 0
         allocate (boundary_flow_limit(count))
         allocate (boundary_id(count))
         allocate (boundary_catchment(count))

@@ -198,6 +198,9 @@ At an ordinary local-inertial outlet:
 - a zero or negligible configured slope uses a fixed downstream water level at
   the upstream catchment's bankfull elevation.
 
+An explicit downstream record overrides the default at its outlet. Physical lateral
+connections contribute signed transfers between storage cells.
+
 [Stage observations](river-boundaries.md) target the local catchment storage.
 [Wind stress](wind-stress.md) adds a projected source to the main-channel
 momentum numerator and is held fixed through the outer interval.
