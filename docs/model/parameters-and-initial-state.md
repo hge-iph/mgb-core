@@ -184,7 +184,5 @@ If `hotstart_read_mode` requests a restart, the model first performs these
 default initializers and then restores the saved water-balance and inertial
 payloads. The restored values are the effective starting state.
 
-The application stores the four `&model` coefficients in `run_settings`
-(`src/common/types/configuration.f90`) and the reference-discharge law and
-substep count in `routing_options` (`src/common/types/river.f90`).
-The land coordinator passes each coefficient explicitly to its process.
+The flat `config` module holds the process settings, reference-discharge law and routing substep count.
+Process routines supply the selected formulation with the coefficients for the current HRU.

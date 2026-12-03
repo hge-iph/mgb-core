@@ -8,239 +8,172 @@ module meteorological_io
 
 contains
 
-    subroutine open_meteorological_inputs( &
-        & io, &
-        & basin, &
-        & weather_options, &
-        & weather)
-        use configuration_types, only: &
-            & io_settings
-        use geometry_types, only: &
-            & catchment_geometry
-        use meteorology_types, only: &
-            & meteorological_options, &
-            & atmospheric_forcing
-
+    subroutine open_meteorological_inputs
         implicit none
 
-        type(io_settings), intent(in) :: io
-        type(catchment_geometry), intent(in) :: basin
-        type(meteorological_options), intent(in) :: weather_options
-        type(atmospheric_forcing), intent(in) :: weather
-
         call manage_meteorological_input_files( &
-            & io, &
-            & basin, &
-            & weather_options, &
-            & weather, &
             & 1)
     end subroutine open_meteorological_inputs
 
-    subroutine close_meteorological_inputs( &
-        & io, &
-        & basin, &
-        & weather_options, &
-        & weather)
-        use configuration_types, only: &
-            & io_settings
-        use geometry_types, only: &
-            & catchment_geometry
-        use meteorology_types, only: &
-            & meteorological_options, &
-            & atmospheric_forcing
-
+    subroutine close_meteorological_inputs
         implicit none
 
-        type(io_settings), intent(in) :: io
-        type(catchment_geometry), intent(in) :: basin
-        type(meteorological_options), intent(in) :: weather_options
-        type(atmospheric_forcing), intent(in) :: weather
-
         call manage_meteorological_input_files( &
-            & io, &
-            & basin, &
-            & weather_options, &
-            & weather, &
             & 0)
     end subroutine close_meteorological_inputs
 
-    subroutine read_climatology( &
-        & io, &
-        & basin, &
-        & weather)
-
-        use configuration_types, only: &
-            & io_settings
-        use geometry_types, only: &
-            & catchment_geometry
-        use meteorology_types, only: &
-            & atmospheric_forcing
-        use file_units, only: &
-            & io_unit_climatology
+    subroutine read_climatology
+        use config, only: &
+            & catchment_count, &
+            & io_unit_climatology, &
+            & input_directory
+        use forcing, only: &
+            & monthly_air_pressure, &
+            & monthly_air_temperature, &
+            & monthly_relative_humidity, &
+            & monthly_solar_input, &
+            & monthly_wind_speed
 
         implicit none
-
-        type(io_settings), intent(in) :: io
-        type(catchment_geometry), intent(in) :: basin
-        type(atmospheric_forcing), intent(inout) :: weather
-
         integer(int32) :: i_catch
         integer(int32) :: i_month
         integer(int32) :: record_index
         integer(int32) :: record_length
 
-        associate ( &
-            & t_month => weather%monthly_air_temperature, &       ! monthly air temperature [deg C]
-            & rh_month => weather%monthly_relative_humidity, &    ! monthly relative humidity [%]
-            & solar_month => weather%monthly_solar_input, &       ! solar forcing [h, %, or MJ/m2/day]
-            & u_month => weather%monthly_wind_speed, &            ! monthly wind speed [m/s]
-            & p_month => weather%monthly_air_pressure, &          ! monthly air pressure [kPa]
-            & n_catch => basin%catchment_count, &    ! catchment count [1]
-            & in_dir => io%input_directory)
+        inquire (iolength=record_length) (monthly_air_temperature(i_catch, 1), i_catch=1, catchment_count)
+        open (io_unit_climatology, file=input_directory//'monthly_climatology.bin', status='old', recl=record_length, &
+            & form='UNFORMATTED', access='DIRECT')
 
-            inquire (iolength=record_length) (t_month(i_catch, 1), i_catch=1, n_catch)
-            open (io_unit_climatology, file=in_dir//'monthly_climatology.bin', status='old', recl=record_length, &
-                & form='UNFORMATTED', access='DIRECT')
+        record_index = 1
+        do i_month = 1, 12
+            read (io_unit_climatology, rec=record_index) (monthly_air_temperature(i_catch, i_month), &
+                & i_catch=1, catchment_count)
+            record_index = record_index + 1
+        end do
+        do i_month = 1, 12
+            read (io_unit_climatology, rec=record_index) (monthly_relative_humidity(i_catch, i_month), &
+                & i_catch=1, catchment_count)
+            record_index = record_index + 1
+        end do
+        do i_month = 1, 12
+            read (io_unit_climatology, rec=record_index) (monthly_solar_input(i_catch, i_month), &
+                & i_catch=1, catchment_count)
+            record_index = record_index + 1
+        end do
+        do i_month = 1, 12
+            read (io_unit_climatology, rec=record_index) (monthly_wind_speed(i_catch, i_month), &
+                & i_catch=1, catchment_count)
+            record_index = record_index + 1
+        end do
+        do i_month = 1, 12
+            read (io_unit_climatology, rec=record_index) (monthly_air_pressure(i_catch, i_month), &
+                & i_catch=1, catchment_count)
+            record_index = record_index + 1
+        end do
 
-            record_index = 1
-            do i_month = 1, 12
-                read (io_unit_climatology, rec=record_index) (t_month(i_catch, i_month), &
-                    & i_catch=1, n_catch)
-                record_index = record_index + 1
-            end do
-            do i_month = 1, 12
-                read (io_unit_climatology, rec=record_index) (rh_month(i_catch, i_month), &
-                    & i_catch=1, n_catch)
-                record_index = record_index + 1
-            end do
-            do i_month = 1, 12
-                read (io_unit_climatology, rec=record_index) (solar_month(i_catch, i_month), &
-                    & i_catch=1, n_catch)
-                record_index = record_index + 1
-            end do
-            do i_month = 1, 12
-                read (io_unit_climatology, rec=record_index) (u_month(i_catch, i_month), &
-                    & i_catch=1, n_catch)
-                record_index = record_index + 1
-            end do
-            do i_month = 1, 12
-                read (io_unit_climatology, rec=record_index) (p_month(i_catch, i_month), &
-                    & i_catch=1, n_catch)
-                record_index = record_index + 1
-            end do
+        close (io_unit_climatology)
 
-            close (io_unit_climatology)
-        end associate
     end subroutine read_climatology
 
-    subroutine manage_meteorological_input_files( &
-        & io, &
-        & basin, &
-        & weather_options, &
-        & weather, &
-        & file_action)
 
-        use configuration_types, only: &
-            & io_settings
-        use geometry_types, only: &
-            & catchment_geometry
-        use meteorology_types, only: &
-            & meteorological_options, &
-            & atmospheric_forcing
-        use file_units, only: &
+    subroutine manage_meteorological_input_files( &
+        & file_action)
+        use config, only: &
+            & catchment_count, &
+            & input_directory, &
             & io_unit_precipitation, &
             & io_unit_pressure, &
             & io_unit_radiation, &
             & io_unit_relative_humidity, &
             & io_unit_temperature, &
+            & use_humidity_timeseries, &
+            & use_pressure_timeseries, &
+            & use_radiation_timeseries, &
+            & use_temperature_timeseries, &
+            & use_wind_timeseries, &
             & io_unit_wind
+        use forcing, only: &
+            & air_pressure, &
+            & air_temperature, &
+            & precipitation, &
+            & relative_humidity, &
+            & wind_speed
 
         implicit none
-
-        type(io_settings), intent(in) :: io
-        type(catchment_geometry), intent(in) :: basin
-        type(meteorological_options), intent(in) :: weather_options
-        type(atmospheric_forcing), intent(in) :: weather
-
         integer(int32), intent(in) :: file_action
         integer(int32) :: record_length
 
         !input met files
         ! Open forcing streams before the timestep loop.
-        associate ( &
-            & p_rain => weather%precipitation, &    ! precipitation [mm/step]
-            & n_catch => basin%catchment_count, &    ! catchment count [1]
-            & in_dir => io%input_directory, &
-            & use_t_series => weather_options%use_temperature_timeseries, &
-            & use_rad_series => weather_options%use_radiation_timeseries, &
-            & use_rh_series => weather_options%use_humidity_timeseries, &
-            & use_u_series => weather_options%use_wind_timeseries, &
-            & use_p_series => weather_options%use_pressure_timeseries)
+        if (file_action == 1) then
+            inquire (iolength=record_length) precipitation(1:catchment_count)
 
-            if (file_action == 1) then
-                inquire (iolength=record_length) p_rain(1:n_catch)
+            !input binary file with interpolated rainfall data
+            open (io_unit_precipitation, file=input_directory//'precipitation.bin', status='old', recl=record_length, &
+                & form='UNFORMATTED', access='DIRECT')
 
-                !input binary file with interpolated rainfall data
-                open (io_unit_precipitation, file=in_dir//'precipitation.bin', status='old', recl=record_length, &
-                    & form='UNFORMATTED', access='DIRECT')
+            if (use_temperature_timeseries == 1) open (io_unit_temperature, file= &
+                & input_directory//'air_temperature.bin', status='old', recl=record_length, form= &
+                & 'UNFORMATTED', access='DIRECT')
 
-                if (use_t_series == 1) open (io_unit_temperature, file= &
-                    & in_dir//'air_temperature.bin', status='old', recl=record_length, form= &
-                    & 'UNFORMATTED', access='DIRECT')
+            if (use_radiation_timeseries == 1) open (io_unit_radiation, file= &
+                & input_directory//'solar_radiation.bin', status='old', recl=record_length, form= &
+                & 'UNFORMATTED', access='DIRECT')
 
-                if (use_rad_series == 1) open (io_unit_radiation, file= &
-                    & in_dir//'solar_radiation.bin', status='old', recl=record_length, form= &
-                    & 'UNFORMATTED', access='DIRECT')
+            if (use_humidity_timeseries == 1) open (io_unit_relative_humidity, file= &
+                & input_directory//'relative_humidity.bin', status='old', recl=record_length, &
+                & form='UNFORMATTED', access='DIRECT')
 
-                if (use_rh_series == 1) open (io_unit_relative_humidity, file= &
-                    & in_dir//'relative_humidity.bin', status='old', recl=record_length, &
-                    & form='UNFORMATTED', access='DIRECT')
+            if (use_wind_timeseries == 1) open (io_unit_wind, file=input_directory//'wind_speed.bin', &
+                & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
-                if (use_u_series == 1) open (io_unit_wind, file=in_dir//'wind_speed.bin', &
-                    & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
+            if (use_pressure_timeseries == 1) open (io_unit_pressure, file= &
+                & input_directory//'air_pressure.bin', status='old', recl=record_length, form= &
+                & 'UNFORMATTED', access='DIRECT')
 
-                if (use_p_series == 1) open (io_unit_pressure, file= &
-                    & in_dir//'air_pressure.bin', status='old', recl=record_length, form= &
-                    & 'UNFORMATTED', access='DIRECT')
+        else
+            ! Closing met files
+            close (io_unit_precipitation)
+            close (io_unit_temperature)
+            close (io_unit_radiation)
+            close (io_unit_relative_humidity)
+            close (io_unit_wind)
+            close (io_unit_pressure)
 
-            else
-                ! Closing met files
-                close (io_unit_precipitation)
-                close (io_unit_temperature)
-                close (io_unit_radiation)
-                close (io_unit_relative_humidity)
-                close (io_unit_wind)
-                close (io_unit_pressure)
+        end if
 
-            end if
-        end associate
-    end subroutine manage_meteorological_input_files
+    end subroutine
 
     subroutine read_meteorological_forcing( &
-        & basin, &
-        & weather_options, &
-        & weather, &
         & month_number, &
         & record_index)
-
-        use geometry_types, only: &
-            & catchment_geometry
-        use meteorology_types, only: &
-            & meteorological_options, &
-            & atmospheric_forcing
-        use file_units, only: &
+        use config, only: &
+            & catchment_count, &
             & io_unit_precipitation, &
             & io_unit_pressure, &
             & io_unit_radiation, &
             & io_unit_relative_humidity, &
             & io_unit_temperature, &
+            & use_humidity_timeseries, &
+            & use_pressure_timeseries, &
+            & use_radiation_timeseries, &
+            & use_temperature_timeseries, &
+            & use_wind_timeseries, &
             & io_unit_wind
+        use forcing, only: &
+            & air_pressure, &
+            & air_temperature, &
+            & monthly_air_pressure, &
+            & monthly_air_temperature, &
+            & monthly_relative_humidity, &
+            & monthly_solar_input, &
+            & monthly_wind_speed, &
+            & precipitation, &
+            & relative_humidity, &
+            & solar_input, &
+            & wind_speed
 
         implicit none
-
-        type(catchment_geometry), intent(in) :: basin
-        type(meteorological_options), intent(in) :: weather_options
-        type(atmospheric_forcing), intent(inout) :: weather
 
         ! Calendar month
         integer(int32), intent(in) :: month_number
@@ -249,58 +182,39 @@ contains
         integer(int32) :: i_catch
 
         ! Using vectorized read for monthly climatological data
-        associate ( &
-            & use_t_series => weather_options%use_temperature_timeseries, &
-            & use_rad_series => weather_options%use_radiation_timeseries, &
-            & use_rh_series => weather_options%use_humidity_timeseries, &
-            & use_u_series => weather_options%use_wind_timeseries, &
-            & use_p_series => weather_options%use_pressure_timeseries, &
-            & t_air => weather%air_temperature, &                 ! air temperature [deg C]
-            & t_month => weather%monthly_air_temperature, &       ! monthly air temperature [deg C]
-            & solar => weather%solar_input, &                     ! solar forcing [h, %, or MJ/m2/day]
-            & solar_month => weather%monthly_solar_input, &       ! solar forcing [h, %, or MJ/m2/day]
-            & rh_air => weather%relative_humidity, &              ! relative humidity [%]
-            & rh_month => weather%monthly_relative_humidity, &    ! monthly relative humidity [%]
-            & u_air => weather%wind_speed, &                      ! wind speed [m/s]
-            & u_month => weather%monthly_wind_speed, &            ! monthly wind speed [m/s]
-            & p_air => weather%air_pressure, &                    ! air pressure [kPa]
-            & p_month => weather%monthly_air_pressure, &          ! monthly air pressure [kPa]
-            & p_rain => weather%precipitation, &                  ! precipitation [mm/step]
-            & n_catch => basin%catchment_count)    ! catchment count [1]
+        if (use_temperature_timeseries == 0) air_temperature(:) = monthly_air_temperature(:, &
+            & month_number)
+        if (use_radiation_timeseries == 0) solar_input(:) = monthly_solar_input(:, month_number)
+        if (use_humidity_timeseries == 0) relative_humidity(:) = monthly_relative_humidity(:, &
+            & month_number)
+        if (use_wind_timeseries == 0) wind_speed(:) = monthly_wind_speed(:, month_number)
+        if (use_pressure_timeseries == 0) air_pressure(:) = monthly_air_pressure(:, month_number)
 
-            if (use_t_series == 0) t_air(:) = t_month(:, &
-                & month_number)
-            if (use_rad_series == 0) solar(:) = solar_month(:, month_number)
-            if (use_rh_series == 0) rh_air(:) = rh_month(:, &
-                & month_number)
-            if (use_u_series == 0) u_air(:) = u_month(:, month_number)
-            if (use_p_series == 0) p_air(:) = p_month(:, month_number)
+        ! Reads precipitation data
+        read (io_unit_precipitation, rec=record_index) (precipitation(i_catch), i_catch=1, &
+            & catchment_count)
 
-            ! Reads precipitation data
-            read (io_unit_precipitation, rec=record_index) (p_rain(i_catch), i_catch=1, &
-                & n_catch)
+        ! Reads meteorological data at the same time interval of precipitation
+        if (use_temperature_timeseries == 1) read (io_unit_temperature, rec= &
+            & record_index) (air_temperature(i_catch), i_catch=1, &
+            & catchment_count)
 
-            ! Reads meteorological data at the same time interval of precipitation
-            if (use_t_series == 1) read (io_unit_temperature, rec= &
-                & record_index) (t_air(i_catch), i_catch=1, &
-                & n_catch)
+        if (use_radiation_timeseries == 1) read (io_unit_radiation, rec= &
+            & record_index) (solar_input(i_catch), i_catch=1, &
+            & catchment_count)
 
-            if (use_rad_series == 1) read (io_unit_radiation, rec= &
-                & record_index) (solar(i_catch), i_catch=1, &
-                & n_catch)
+        if (use_humidity_timeseries == 1) read (io_unit_relative_humidity, rec= &
+            & record_index) (relative_humidity(i_catch), i_catch=1, &
+            & catchment_count)
 
-            if (use_rh_series == 1) read (io_unit_relative_humidity, rec= &
-                & record_index) (rh_air(i_catch), i_catch=1, &
-                & n_catch)
+        if (use_wind_timeseries == 1) read (io_unit_wind, rec= &
+            & record_index) (wind_speed(i_catch), i_catch=1, &
+            & catchment_count)
 
-            if (use_u_series == 1) read (io_unit_wind, rec= &
-                & record_index) (u_air(i_catch), i_catch=1, &
-                & n_catch)
+        if (use_pressure_timeseries == 1) read (io_unit_pressure, rec= &
+            & record_index) (air_pressure(i_catch), i_catch=1, &
+            & catchment_count)
 
-            if (use_p_series == 1) read (io_unit_pressure, rec= &
-                & record_index) (p_air(i_catch), i_catch=1, &
-                & n_catch)
-        end associate
     end subroutine read_meteorological_forcing
 
 end module meteorological_io

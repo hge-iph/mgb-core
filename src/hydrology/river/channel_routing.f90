@@ -1,306 +1,64 @@
-module river_channel_routing
+module channel_routing
 
-    use, intrinsic :: iso_fortran_env, only: int32, real64
-    use river_muskingum_cunge, only: &
-        & calculate_muskingum_cunge_parameters, &
-        & initialize_muskingum_cunge_routing, &
-        & route_muskingum_cunge_network
-    use river_local_inertial, only: &
-        & prepare_inertial_routing, &
-        & initialize_inertial_routing, &
-        & calculate_inertial_timestep, &
-        & calculate_inertial_discharge, &
-        & update_inertial_continuity
+    use, intrinsic :: iso_fortran_env, only: int32
     implicit none
     private
-    public :: prepare_routing
-    public :: initialize_routing
-    public :: uses_hydraulic_substeps
-    public :: advance_network_routing
-    public :: compute_hydraulic_timestep
-    public :: advance_hydraulic_discharge
-    public :: advance_hydraulic_continuity
+    public :: prepare_routing, initialize_routing, advance_routing
 
 contains
 
-    subroutine prepare_routing( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & river_coefficients, &
-        & routing_settings)
-        use configuration_types, only: &
-            & run_settings
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & routing_options, &
-            & river_parameters
-        type(routing_options), intent(in) :: routing_settings
-        type(run_settings), intent(in) :: settings
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(river_parameters), intent(inout) :: river_coefficients
+    subroutine advance_routing( &
+        & i_step)
+        use river_muskingum, only: route_muskingum_cunge_network
+        use river_inertial, only: route_inertial_flow
+        use config, only: &
+            & routing_method, &
+            & inertial_catchment_count, &
+            & catchment_count
+        use state, only: &
+            & catchment_q_current, &
+            & groundwater_q, &
+            & subsurface_q, &
+            & surface_q
+        integer(int32), intent(in) :: i_step
+        integer(int32) :: i_catch
 
-        ! Reference discharge from Muskingum preparation also initializes the inertial method.
-        associate ( &
-            & river_method => river_coefficients%routing_method)
+        ! Muskingum shifts the previous lateral boundary before the common sum.
+        if (routing_method(1) == 0) then
+            call route_muskingum_cunge_network( &
+                & i_step)
+        end if
 
-            call calculate_muskingum_cunge_parameters( &
-                & settings, &
-                & basin, &
-                & channels, &
-                & river_coefficients, &
-                & routing_settings)
-            if (river_method(1) == 1) then
-                call prepare_inertial_routing( &
-                    & basin, &
-                    & channels, &
-                    & river_coefficients)
-            end if
-        end associate
+        ! Calculates lateral inflow
+        do i_catch = 1, catchment_count
+            catchment_q_current(i_catch) = groundwater_q(i_catch) + subsurface_q(i_catch) + surface_q(i_catch)
+            !sums surface, subsurface and
+        end do
+
+        if (inertial_catchment_count > 0) then
+            call route_inertial_flow( &
+                & i_step)
+        end if
+    end subroutine advance_routing
+
+
+    subroutine prepare_routing
+        use config, only: inertial_catchment_count
+        use river_muskingum, only: calculate_muskingum_cunge_parameters
+        use river_inertial, only: prepare_inertial_routing
+
+        ! Both methods use the Muskingum reference discharge at startup.
+        call calculate_muskingum_cunge_parameters
+        if (inertial_catchment_count > 0) call prepare_inertial_routing
     end subroutine prepare_routing
 
-    subroutine initialize_routing( &
-        & basin, &
-        & channels, &
-        & river_coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & diagnostics)
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & river_parameters, &
-            & river_boundaries, &
-            & land_river_exchange, &
-            & river_state
-        use diagnostics_types, only: &
-            & water_diagnostics
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(river_parameters), intent(in) :: river_coefficients
-        type(river_boundaries), intent(in) :: boundaries
-        type(land_river_exchange), intent(inout) :: exchange
-        type(river_state), intent(inout) :: hydraulics
-        type(water_diagnostics), intent(inout) :: diagnostics
+    subroutine initialize_routing
+        use config, only: inertial_catchment_count
+        use river_muskingum, only: initialize_muskingum_cunge_routing
+        use river_inertial, only: initialize_inertial_routing
 
-        associate ( &
-            & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
-
-            call initialize_muskingum_cunge_routing( &
-                & basin, &
-                & river_coefficients, &
-                & boundaries, &
-                & exchange, &
-                & hydraulics)
-            if (n_inertial > 0) then
-                call initialize_inertial_routing( &
-                    & basin, &
-                    & channels, &
-                    & river_coefficients, &
-                    & hydraulics, &
-                    & diagnostics)
-            end if
-        end associate
+        call initialize_muskingum_cunge_routing
+        if (inertial_catchment_count > 0) call initialize_inertial_routing
     end subroutine initialize_routing
 
-    pure logical function uses_hydraulic_substeps( &
-        & river_coefficients)
-        use river_types, only: &
-            & river_parameters
-        type(river_parameters), intent(in) :: river_coefficients
-
-        associate ( &
-            & n_inertial => river_coefficients%inertial_catchment_count)    ! inertial catchment count [1]
-
-            uses_hydraulic_substeps = n_inertial > 0
-        end associate
-    end function uses_hydraulic_substeps
-
-    subroutine advance_network_routing( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & river_coefficients, &
-        & boundaries, &
-        & exchange, &
-        & hydraulics, &
-        & flow_diagnostics, &
-        & i_model_step, &
-        & routing_settings)
-        use configuration_types, only: &
-            & run_settings
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & routing_options, &
-            & river_parameters, &
-            & river_boundaries, &
-            & land_river_exchange, &
-            & river_state
-        use diagnostics_types, only: &
-            & river_diagnostics
-
-        type(routing_options), intent(in) :: routing_settings
-        type(run_settings), intent(in) :: settings
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(river_parameters), intent(in) :: river_coefficients
-        type(river_boundaries), intent(in) :: boundaries
-        type(land_river_exchange), intent(inout) :: exchange
-        type(river_state), intent(inout) :: hydraulics
-        type(river_diagnostics), intent(inout) :: flow_diagnostics
-        integer(int32), intent(in) :: i_model_step
-
-        ! The network schedule runs before the coordinator refreshes lateral history.
-        associate ( &
-            & river_method => river_coefficients%routing_method)
-
-            if (river_method(1) /= 0) return
-            call route_muskingum_cunge_network( &
-                & settings, &
-                & basin, &
-                & channels, &
-                & river_coefficients, &
-                & boundaries, &
-                & exchange, &
-                & hydraulics, &
-                & flow_diagnostics, &
-                & i_model_step, &
-                & routing_settings)
-        end associate
-    end subroutine advance_network_routing
-
-    subroutine compute_hydraulic_timestep( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & routing_settings, &
-        & hydraulics, &
-        & dt_route)
-        use configuration_types, only: &
-            & run_settings
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & routing_options, &
-            & river_state
-
-        type(run_settings), intent(in) :: settings
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(routing_options), intent(in) :: routing_settings
-        type(river_state), intent(in) :: hydraulics
-        real(real64), intent(out) :: dt_route
-
-        call calculate_inertial_timestep( &
-            & settings, &
-            & basin, &
-            & channels, &
-            & routing_settings, &
-            & hydraulics, &
-            & dt_route)
-    end subroutine compute_hydraulic_timestep
-
-    subroutine advance_hydraulic_discharge( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & routing_settings, &
-        & river_coefficients, &
-        & hydraulics, &
-        & reservoirs, &
-        & dt_route)
-        use configuration_types, only: &
-            & run_settings
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & routing_options, &
-            & river_parameters, &
-            & river_state, &
-            & reservoir_boundary
-
-        type(run_settings), intent(in) :: settings
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(routing_options), intent(in) :: routing_settings
-        type(river_parameters), intent(in) :: river_coefficients
-        type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
-        real(real64), intent(in) :: dt_route
-
-        call calculate_inertial_discharge( &
-            & settings, &
-            & basin, &
-            & channels, &
-            & routing_settings, &
-            & river_coefficients, &
-            & hydraulics, &
-            & reservoirs, &
-            & dt_route)
-    end subroutine advance_hydraulic_discharge
-
-    subroutine advance_hydraulic_continuity( &
-        & settings, &
-        & basin, &
-        & channels, &
-        & routing_settings, &
-        & river_coefficients, &
-        & exchange, &
-        & hydraulics, &
-        & reservoirs, &
-        & diagnostics, &
-        & dt_route, &
-        & dt_elapsed, &
-        & dt_remaining)
-        use configuration_types, only: &
-            & run_settings
-        use geometry_types, only: &
-            & catchment_geometry, &
-            & river_geometry
-        use river_types, only: &
-            & routing_options, &
-            & river_parameters, &
-            & land_river_exchange, &
-            & river_state, &
-            & reservoir_boundary
-        use diagnostics_types, only: &
-            & water_diagnostics
-
-        type(run_settings), intent(in) :: settings
-        type(catchment_geometry), intent(in) :: basin
-        type(river_geometry), intent(in) :: channels
-        type(routing_options), intent(in) :: routing_settings
-        type(river_parameters), intent(in) :: river_coefficients
-        type(land_river_exchange), intent(in) :: exchange
-        type(river_state), intent(inout) :: hydraulics
-        type(reservoir_boundary), intent(in) :: reservoirs
-        type(water_diagnostics), intent(inout) :: diagnostics
-        real(real64), intent(in) :: dt_route
-        real(real64), intent(in) :: dt_elapsed
-        real(real64), intent(in) :: dt_remaining
-
-        call update_inertial_continuity( &
-            & settings, &
-            & basin, &
-            & channels, &
-            & routing_settings, &
-            & river_coefficients, &
-            & exchange, &
-            & hydraulics, &
-            & reservoirs, &
-            & diagnostics, &
-            & dt_route, &
-            & dt_elapsed, &
-            & dt_remaining)
-    end subroutine advance_hydraulic_continuity
-
-end module river_channel_routing
+end module channel_routing

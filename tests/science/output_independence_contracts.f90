@@ -1,314 +1,254 @@
 program output_independence_contracts
     use, intrinsic :: iso_fortran_env, only: real64
+    use config, only: &
+        & allocate_config, &
+        & catchment_count, &
+        & courant_alpha, &
+        & downstream_water_surface_slope, &
+        & face_count, &
+        & first_subbasin, &
+        & hru_count, &
+        & inertial_catchment_count, &
+        & last_subbasin, &
+        & max_hru_count, &
+        & max_muskingum_reach_count, &
+        & max_subbasin_count, &
+        & model_timestep, &
+        & monthly_radiation_option, &
+        & muskingum_substep_count, &
+        & overland_flow_width, &
+        & overland_manning_n, &
+        & pseudo_2d_enabled, &
+        & routing_method, &
+        & substitution_enabled, &
+        & thread_count, &
+        & use_radiation_timeseries
+    use attributes, only: &
+        & allocate_attributes, &
+        & bankfull_depth, &
+        & catchment_area, &
+        & catchment_lat, &
+        & catchment_subbasin, &
+        & climate_region, &
+        & floodplain_point_count, &
+        & hru_percentage, &
+        & n_manning, &
+        & river_length, &
+        & river_width
+    use forcing, only: &
+        & air_pressure, &
+        & air_temperature, &
+        & allocate_forcing, &
+        & precipitation, &
+        & previous_air_temperature, &
+        & relative_humidity, &
+        & solar_input, &
+        & wind_speed
+    use parameters, only: &
+        & albedo, &
+        & allocate_parameters, &
+        & area_table, &
+        & b_arno, &
+        & capillary_threshold_fraction, &
+        & floodplain_infiltration_rate, &
+        & groundwater_conductivity, &
+        & groundwater_routing_coefficient, &
+        & lambda_brooks_corey, &
+        & leaf_area_index, &
+        & max_capillary_flux, &
+        & max_soil_water_storage, &
+        & routing_downstream_catchment, &
+        & specific_baseflow, &
+        & stage_table, &
+        & subsurface_conductivity, &
+        & subsurface_routing_coefficient, &
+        & surface_resistance, &
+        & surface_routing_coefficient, &
+        & time_of_concentration, &
+        & upstream_topology, &
+        & vegetation_height, &
+        & volume_table
+    use state, only: &
+        & allocate_state, &
+        & capillary_flux, &
+        & catchment_q_current, &
+        & current_flooded_area, &
+        & current_water_volume, &
+        & day, &
+        & day_of_year, &
+        & et_output, &
+        & et_resistance_factor, &
+        & floodplain_infiltration, &
+        & groundwater_storage, &
+        & inertial_q, &
+        & interception_et_output, &
+        & interception_storage, &
+        & month, &
+        & neighbor_q, &
+        & open_water_et_output, &
+        & previous_outer_discharge, &
+        & previous_water_volume, &
+        & soil_vegetation_et_output, &
+        & soil_water_output, &
+        & soil_water_storage, &
+        & stage_table_index, &
+        & subsurface_storage, &
+        & surface_storage, &
+        & throughfall, &
+        & total_water_storage, &
+        & water_depth, &
+        & water_surface_elevation, &
+        & year
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use configuration_types, only: &
-        & run_settings, &
-        & simulation_clock, &
-        & io_settings
-    use geometry_types, only: &
-        & catchment_geometry, &
-        & river_geometry
-    use meteorology_types, only: &
-        & meteorological_options, &
-        & atmospheric_forcing
-    use land_types, only: &
-        & soil_parameters, &
-        & vegetation_parameters, &
-        & catchment_parameters, &
-        & soil_state, &
-        & canopy_state, &
-        & catchment_state, &
-        & evapotranspiration_memory
-    use river_types, only: &
-        & routing_options, &
-        & river_parameters, &
-        & river_boundaries, &
-        & land_river_exchange, &
-        & river_state
-    use reservoir_types, only: &
-        & reservoir_data
-    use diagnostics_types, only: &
-        & water_diagnostics
-    use initialization, only: &
-        & allocate_domains
-    use land_step, only: &
-        & initialize_catchment
-    use reservoir_operation, only: &
-        & initialize_reservoir_mapping, &
-        & prepare_reservoir_coupling
-    use advance, only: &
-        & advance_one_step
-    use output_io, only: &
-        & output_buffers, &
-        & allocate_output_buffers, &
-        & pack_model_outputs
+    use catchment, only: initialize_catchment
+    use coupling, only: advance_hydrology
+    use output_io, only: pack_model_outputs
+    use reservoirs, only: initialize_reservoir_state
     implicit none
-    type :: simulation_case
-        type(run_settings) :: settings
-        type(simulation_clock) :: clock
-        type(io_settings) :: io
-        type(catchment_geometry) :: basin
-        type(river_geometry) :: channels
-        type(meteorological_options) :: weather_options
-        type(atmospheric_forcing) :: weather
-        type(soil_parameters) :: soil
-        type(vegetation_parameters) :: vegetation
-        type(catchment_parameters) :: catchment
-        type(soil_state) :: water
-        type(canopy_state) :: canopy
-        type(catchment_state) :: stores
-        type(routing_options) :: options
-        type(river_parameters) :: coefficients
-        type(river_boundaries) :: boundaries
-        type(land_river_exchange) :: exchange
-        type(river_state) :: hydraulics
-        type(reservoir_data) :: reservoirs
-        type(water_diagnostics) :: diagnostics
-        type(evapotranspiration_memory) :: memory
-    end type simulation_case
-    type(simulation_case) :: recorded
-    type(simulation_case) :: unrecorded
-    type(output_buffers) :: records
+    integer :: run
     integer :: i_step
+    real(real64) :: expected(24, 3)
+    real(real64) :: trajectory(24)
 
-    call prepare_case( &
-        & recorded)
-    unrecorded = recorded
-    call allocate_output_buffers( &
-        & records, &
-        & 1)
-    do i_step = 1, 3
-        call advance_case( &
-            & recorded, &
-            & i_step)
-        call advance_case( &
-            & unrecorded, &
-            & i_step)
-        ! Repeated serialization has no state or diagnostic side effects.
-        call pack_model_outputs( &
-            & recorded%basin, &
-            & recorded%channels, &
-            & recorded%coefficients, &
-            & recorded%exchange, &
-            & recorded%hydraulics, &
-            & recorded%diagnostics, &
-            & records)
-        call pack_model_outputs( &
-            & recorded%basin, &
-            & recorded%channels, &
-            & recorded%coefficients, &
-            & recorded%exchange, &
-            & recorded%hydraulics, &
-            & recorded%diagnostics, &
-            & records)
-        if (.not. all(ieee_is_finite(recorded%water%soil_water_storage))) error stop 'Nonfinite trajectory'
-        if (any(recorded%water%soil_water_storage /= unrecorded%water%soil_water_storage)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%water%capillary_flux))) error stop 'Nonfinite trajectory'
-        if (any(recorded%water%capillary_flux /= unrecorded%water%capillary_flux)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%canopy%interception_storage))) error stop 'Nonfinite trajectory'
-        if (any(recorded%canopy%interception_storage /= unrecorded%canopy%interception_storage)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%stores%groundwater_storage))) error stop 'Nonfinite trajectory'
-        if (any(recorded%stores%groundwater_storage /= unrecorded%stores%groundwater_storage)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%stores%subsurface_storage))) error stop 'Nonfinite trajectory'
-        if (any(recorded%stores%subsurface_storage /= unrecorded%stores%subsurface_storage)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%stores%surface_storage))) error stop 'Nonfinite trajectory'
-        if (any(recorded%stores%surface_storage /= unrecorded%stores%surface_storage)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%hydraulics%inertial_q))) error stop 'Nonfinite trajectory'
-        if (any(recorded%hydraulics%inertial_q /= unrecorded%hydraulics%inertial_q)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%hydraulics%current_water_volume))) error stop 'Nonfinite trajectory'
-        if (any(recorded%hydraulics%current_water_volume /= unrecorded%hydraulics%current_water_volume)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%hydraulics%water_depth))) error stop 'Nonfinite trajectory'
-        if (any(recorded%hydraulics%water_depth /= unrecorded%hydraulics%water_depth)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%hydraulics%water_surface_elevation))) error stop 'Nonfinite trajectory'
-        if (any(recorded%hydraulics%water_surface_elevation /= unrecorded%hydraulics%water_surface_elevation)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%hydraulics%previous_outer_discharge))) error stop 'Nonfinite trajectory'
-        if (any(recorded%hydraulics%previous_outer_discharge /= unrecorded%hydraulics%previous_outer_discharge)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%exchange%catchment_q_current))) error stop 'Nonfinite trajectory'
-        if (any(recorded%exchange%catchment_q_current /= unrecorded%exchange%catchment_q_current)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%exchange%throughfall))) error stop 'Nonfinite trajectory'
-        if (any(recorded%exchange%throughfall /= unrecorded%exchange%throughfall)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%exchange%floodplain_infiltration))) error stop 'Nonfinite trajectory'
-        if (any(recorded%exchange%floodplain_infiltration /= unrecorded%exchange%floodplain_infiltration)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%diagnostics%et%total))) error stop 'Nonfinite trajectory'
-        if (any(recorded%diagnostics%et%total /= unrecorded%diagnostics%et%total)) error stop 'Serialization changed state'
-        if (.not. all(ieee_is_finite(recorded%diagnostics%et%interception))) error stop 'Nonfinite trajectory'
-        if (any(recorded%diagnostics%et%interception /= unrecorded%diagnostics%et%interception)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%diagnostics%et%soil_vegetation))) error stop 'Nonfinite trajectory'
-        if (any(recorded%diagnostics%et%soil_vegetation /= unrecorded%diagnostics%et%soil_vegetation)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%diagnostics%et%open_water))) error stop 'Nonfinite trajectory'
-        if (any(recorded%diagnostics%et%open_water /= unrecorded%diagnostics%et%open_water)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%diagnostics%land%soil_water))) error stop 'Nonfinite trajectory'
-        if (any(recorded%diagnostics%land%soil_water /= unrecorded%diagnostics%land%soil_water)) then
-            error stop 'Serialization changed state'
-        end if
-        if (.not. all(ieee_is_finite(recorded%diagnostics%total_water_storage))) error stop 'Nonfinite trajectory'
-        if (any(recorded%diagnostics%total_water_storage /= unrecorded%diagnostics%total_water_storage)) then
-            error stop 'Serialization changed state'
-        end if
-        if (recorded%memory%resistance_factor /= unrecorded%memory%resistance_factor) error stop 'ET memory changed'
-        if (any(recorded%diagnostics%et%total <= 0)) error stop 'Total ET was not accumulated'
-        if (any(recorded%diagnostics%et%interception <= 0)) error stop 'Canopy ET was not accumulated'
-        if (any(recorded%diagnostics%et%soil_vegetation <= 0)) error stop 'Soil ET was not accumulated'
-        if (any(recorded%diagnostics%et%open_water <= 0)) error stop 'Floodplain ET was not accumulated'
+    catchment_count = 1
+    hru_count = 2
+    model_timestep = 60
+    first_subbasin = 1
+    last_subbasin = 1
+    call allocate_config( &
+        & 1, &
+        & 3)
+    call allocate_attributes( &
+        & 1, &
+        & hru_count)
+    call allocate_state( &
+        & 1, &
+        & hru_count, &
+        & max_muskingum_reach_count, &
+        & muskingum_substep_count)
+    call allocate_parameters( &
+        & 1, &
+        & 1, &
+        & hru_count, &
+        & 1, &
+        & max_hru_count, &
+        & max_subbasin_count, &
+        & max_muskingum_reach_count)
+    call allocate_forcing( &
+        & 1, &
+        & 0, &
+        & 3)
+    face_count = 0
+    pseudo_2d_enabled = 0
+    downstream_water_surface_slope = 0.001
+    overland_flow_width = 1
+    overland_manning_n = 0.03
+    year = 2001
+    month = 1
+    day = 1
+    do run = 1, 2
+        catchment_subbasin = 1
+        catchment_area = 10
+        catchment_lat = -10
+        climate_region = 1
+        hru_percentage(1, :) = [35., 65.]
+        max_soil_water_storage = 200
+        b_arno = 0.2
+        subsurface_conductivity = 4
+        groundwater_conductivity = 1
+        lambda_brooks_corey = 0.5
+        max_capillary_flux = 0
+        capillary_threshold_fraction = 0.1
+        floodplain_infiltration_rate = 0
+        albedo = 0.2
+        leaf_area_index = 2
+        vegetation_height = 2
+        surface_resistance = 100
+        specific_baseflow = 0.01
+        groundwater_routing_coefficient = 24
+        subsurface_routing_coefficient = 1
+        surface_routing_coefficient = 1
+        time_of_concentration = 86400
+        call initialize_catchment
+        soil_water_storage(1, :) = [100._real64, 150._real64]
+        interception_storage(1, :) = [0.001_real64, 0.003_real64]
+        month = 1
+        day_of_year = 100
+        use_radiation_timeseries = 1
+        monthly_radiation_option = 2
+        precipitation = 0.1
+        air_temperature = 25
+        previous_air_temperature = 24
+        air_pressure = 100
+        relative_humidity = 70
+        wind_speed = 2
+        solar_input = 15
+        river_width = 10
+        river_length = 1
+        n_manning = 0.03
+        bankfull_depth = 1
+        floodplain_point_count = 1
+        thread_count = 1
+        courant_alpha = 0.01
+        downstream_water_surface_slope = 0.001
+        routing_method = 1
+        inertial_catchment_count = 1
+        routing_downstream_catchment = -1
+        upstream_topology = 0
+        stage_table(1:3, 1) = [0._real64, 1._real64, 2._real64]
+        volume_table(1:3, 1) = [0._real64, 10000._real64, 20000._real64]
+        area_table(1:3, 1) = 0.01_real64
+        water_depth = 1
+        inertial_q = 0.1
+        previous_outer_discharge = 0.1
+        neighbor_q = 0
+        current_water_volume = 10000
+        previous_water_volume = 10000
+        current_flooded_area = 0.01_real64
+        stage_table_index = 1
+        substitution_enabled = 0
+        call initialize_reservoir_state
+        do i_step = 1, 3
+            call advance_hydrology( &
+                & i_step)
+            if (run == 2) then
+                call pack_model_outputs
+                call pack_model_outputs
+            end if
+            trajectory = [ &
+                & real(soil_water_storage(1, 1), real64), &
+                & real(soil_water_storage(1, 2), real64), &
+                & real(capillary_flux(1, 1), real64), &
+                & real(capillary_flux(1, 2), real64), &
+                & real(interception_storage(1, 1), real64), &
+                & real(interception_storage(1, 2), real64), &
+                & real(groundwater_storage(1), real64), &
+                & real(subsurface_storage(1), real64), &
+                & real(surface_storage(1), real64), &
+                & real(inertial_q(1), real64), &
+                & real(current_water_volume(1), real64), &
+                & real(water_depth(1), real64), &
+                & real(water_surface_elevation(1), real64), &
+                & real(previous_outer_discharge(1), real64), &
+                & real(catchment_q_current(1), real64), &
+                & real(throughfall(1), real64), &
+                & real(floodplain_infiltration(1), real64), &
+                & real(et_output(1), real64), &
+                & real(interception_et_output(1), real64), &
+                & real(soil_vegetation_et_output(1), real64), &
+                & real(open_water_et_output(1), real64), &
+                & real(soil_water_output(1), real64), &
+                & real(total_water_storage(1), real64), &
+                & real(et_resistance_factor, real64)]
+            if (.not. all(ieee_is_finite(trajectory))) error stop 'Nonfinite trajectory'
+            if (min(et_output(1), interception_et_output(1), soil_vegetation_et_output(1), open_water_et_output(1)) <= 0) then
+                error stop 'Missing ET accumulation'
+            end if
+            if (run == 1) then
+                expected(:, i_step) = trajectory
+            else if (any(expected(:, i_step) /= trajectory)) then
+                error stop 'Repeated output packing changed the trajectory'
+            end if
+        end do
     end do
-contains
-    subroutine prepare_case( &
-        & model)
-        type(simulation_case), intent(inout) :: model
-        model%settings%model_timestep = 60
-        model%settings%timestep_count = 3
-        model%settings%first_subbasin = 1
-        model%settings%last_subbasin = 1
-        model%basin%catchment_count = 1
-        model%basin%hru_count = 2
-        model%basin%subbasin_count = 1
-        model%basin%climate_region_count = 1
-        call allocate_domains( &
-            & model%settings, &
-            & model%io, &
-            & model%basin, &
-            & model%channels, &
-            & model%weather, &
-            & model%soil, &
-            & model%vegetation, &
-            & model%catchment, &
-            & model%water, &
-            & model%canopy, &
-            & model%stores, &
-            & model%coefficients, &
-            & model%boundaries, &
-            & model%exchange, &
-            & model%hydraulics, &
-            & model%reservoirs, &
-            & model%diagnostics, &
-            & model%options)
-        model%basin%catchment_subbasin = 1
-        model%basin%catchment_area = 10
-        model%basin%catchment_lat = -10
-        model%basin%climate_region = 1
-        model%basin%hru_percentage(1, :) = [35., 65.]
-        model%soil%max_soil_water_storage = 200
-        model%soil%b_arno = 0.2
-        model%soil%subsurface_conductivity = 4
-        model%soil%groundwater_conductivity = 1
-        model%soil%lambda_brooks_corey = 0.5
-        model%soil%max_capillary_flux = 0
-        model%soil%capillary_threshold_fraction = 0.1
-        model%soil%floodplain_infiltration_rate = 0
-        model%vegetation%albedo = 0.2
-        model%vegetation%leaf_area_index = 2
-        model%vegetation%vegetation_height = 2
-        model%vegetation%surface_resistance = 100
-        model%catchment%specific_baseflow = 0.01
-        model%catchment%groundwater_routing_coefficient = 24
-        model%catchment%subsurface_routing_coefficient = 1
-        model%catchment%surface_routing_coefficient = 1
-        model%catchment%time_of_concentration = 86400
-        call initialize_catchment( &
-            & model%basin, &
-            & model%weather, &
-            & model%soil, &
-            & model%catchment, &
-            & model%water, &
-            & model%canopy, &
-            & model%stores, &
-            & model%exchange, &
-            & model%settings%initial_soil_water_fraction)
-        model%water%soil_water_storage(1, :) = [100._real64, 150._real64]
-        model%canopy%interception_storage(1, :) = [0.001_real64, 0.003_real64]
-        model%clock%month = 1
-        model%clock%day_of_year = 100
-        model%weather_options%use_radiation_timeseries = 1
-        model%weather_options%monthly_radiation_option = 2
-        model%weather%precipitation = 0.1
-        model%weather%air_temperature = 25
-        model%weather%previous_air_temperature = 24
-        model%weather%air_pressure = 100
-        model%weather%relative_humidity = 70
-        model%weather%wind_speed = 2
-        model%weather%solar_input = 15
-        model%channels%river_width = 10
-        model%channels%river_length = 1
-        model%channels%n_manning = 0.03
-        model%channels%bankfull_depth = 1
-        model%channels%floodplain_point_count = 1
-        model%options%thread_count = 1
-        model%options%courant_alpha = 0.01
-        model%options%downstream_water_surface_slope = 0.001
-        model%coefficients%routing_method = 1
-        model%coefficients%inertial_catchment_count = 1
-        model%coefficients%routing_downstream_catchment = -1
-        model%coefficients%upstream_topology = 0
-        model%coefficients%stage_table(1:3, 1) = [0._real64, 1._real64, 2._real64]
-        model%coefficients%volume_table(1:3, 1) = [0._real64, 10000._real64, 20000._real64]
-        model%coefficients%area_table(1:3, 1) = 0.01_real64
-        model%hydraulics%water_depth = 1
-        model%hydraulics%inertial_q = 0.1
-        model%hydraulics%previous_outer_discharge = 0.1
-        model%hydraulics%neighbor_q = 0
-        model%hydraulics%current_water_volume = 10000
-        model%hydraulics%previous_water_volume = 10000
-        model%hydraulics%current_flooded_area = 0.01_real64
-        model%hydraulics%stage_table_index = 1
-        model%boundaries%substitution_enabled = 0
-        call initialize_reservoir_mapping( &
-            & model%reservoirs)
-        call prepare_reservoir_coupling( &
-            & model%reservoirs, &
-            & model%basin%catchment_subbasin, &
-            & 1, &
-            & 1, &
-            & model%boundaries%reservoirs)
-    end subroutine prepare_case
-
-    subroutine advance_case( &
-        & model, &
-        & i_step)
-        type(simulation_case), intent(inout) :: model
-        integer, intent(in) :: i_step
-        call advance_one_step( &
-            & model%settings, &
-            & model%clock, &
-            & model%basin, &
-            & model%channels, &
-            & model%weather_options, &
-            & model%weather, &
-            & model%soil, &
-            & model%vegetation, &
-            & model%catchment, &
-            & model%water, &
-            & model%canopy, &
-            & model%stores, &
-            & model%options, &
-            & model%coefficients, &
-            & model%boundaries, &
-            & model%exchange, &
-            & model%hydraulics, &
-            & model%reservoirs, &
-            & model%diagnostics, &
-            & model%memory, &
-            & i_step)
-    end subroutine advance_case
 end program output_independence_contracts

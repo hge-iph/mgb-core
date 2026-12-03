@@ -3,11 +3,53 @@ module date_time
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
-    public :: calculate_integer_julian_day, &
+    public :: format_date_string, parse_date_string, calculate_integer_julian_day, &
         & calculate_julian_day, convert_julian_day_to_calendar, calculate_timestep_count
 contains
 
+    function format_date_string( &
+        & year, &
+        & month, &
+        & day, &
+        & hour) result(date_text)
+        implicit none
+
+        integer(int32), intent(in) :: year
+        integer(int32), intent(in) :: month
+        integer(int32), intent(in) :: day
+        integer(int32), intent(in) :: hour
+        character(10) :: date_text
+
+        write (date_text, "(I4,I2.2,I2.2,I2.2)") year, month, day, hour
+
+    end function format_date_string
+
     ! Subroutine to parse date string in the format "YYYY-MM-DD HH:mm" and return integers
+    subroutine parse_date_string( &
+        & date_str, &
+        & year, &
+        & month, &
+        & day, &
+        & hour, &
+        & minute)
+
+        implicit none
+        character(len=40), intent(in) :: date_str
+        integer(int32), intent(out) :: year
+        integer(int32), intent(out) :: month
+        integer(int32), intent(out) :: day
+        integer(int32), intent(out) :: hour
+        integer(int32), intent(out) :: minute
+
+        ! Read date in format "YYYY-MM-DD HH:mm"
+        read (date_str, '(I4,1X,I2,1X,I2,1X,I2,1X,I2)') year, month, day, hour, minute
+
+        if (hour > 23) error stop 'Hour cannot be larger than 23.'
+        if (hour < 0) error stop 'Hour cannot be negative.'
+        if (month < 1 .or. day < 1 .or. year < 1) error stop 'Calendar date cannot be negative.'
+        if (month > 12 .or. day > 31) error stop 'Calendar date is not allowed.'
+
+    end subroutine
 
     integer(int32) function calculate_integer_julian_day( &
         & year, &

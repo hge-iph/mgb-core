@@ -2,7 +2,7 @@
 
 English is the working language for new source identifiers, comments,
 documentation, build messages, and developer tooling. Source formatting is
-checked in `src` and `tests/science` with fprettify 0.3.7 using the committed `.fprettify.rc` settings and
+checked with fprettify 0.3.7 using the committed `.fprettify.rc` settings and
 the pinned dependency in `requirements-dev.txt`.
 
 ## Language and naming
@@ -10,9 +10,10 @@ the pinned dependency in `requirements-dev.txt`.
 - Modules, routines, variables, and source files use descriptive
   `lower_snake_case` names.
 - State and data names are nouns; routine names use leading verbs.
-- Domain types under `src/common/types` own parameters, state, forcing, and exchanges.
-  The application creates instances and passes explicit arguments to consumers.
-- Public collection sizes carry `_count`, and general lookup indices carry `_index`.
+- Shared model variables remain in the role-based `attributes`, `config`, `forcing`,
+  `parameters`, and `state` modules. These variables do not use `*_state`
+  modules or derived-type subdivisions.
+- Collection sizes carry `_count`, and general lookup indices carry `_index`.
   Equation kernels use role-qualified local indices such as `i_catch`,
   `i_hru`, `i_sub`, `i_step`, `i_reach`, and `i_face`.
 - Fortran file-unit constants carry `_unit`.
@@ -22,19 +23,12 @@ the pinned dependency in `requirements-dev.txt`.
   `_unit` remains reserved for Fortran file-unit constants.
 
 Scientific equation kernels may use compact lowercase notation when it makes
-an established equation recognizable. Aligned trailing comments on declarations
-and associations record the meaning and units of each compact symbol. Compact names
-remain local variables, dummy arguments, or routine-local component associations.
-For example, a soil-water kernel may use `p`, `w`,
+an established equation recognizable. A symbol block at the start of the
+routine records the meaning and units of every compact symbol. Compact names
+remain local variables or dummy arguments rather than public state or
+assignment-only aliases. For example, a soil-water kernel may use `p`, `w`,
 `wm`, `b`, `lambda`, `k_int`, `d_sup`, and `dt`, while persistent arrays retain
 descriptive names such as `precipitation` and `soil_water_storage`.
-
-Local associations use short domain names such as `n_catch`, `a_catch`,
-`q_in`, `q_out`, and `v_bas`. The selector retains the full component name,
-and the adjacent comment describes the quantity and units. Qualifiers such
-as `_prev`, `_in`, and `_all` distinguish time levels, scalar inputs, and
-whole-array associations when working variables use the same scientific
-symbol. I/O aliases use short role names such as `in_dir` and `save_q`.
 
 Semantic qualifiers such as `_prev`, `_curr`, `_in`, `_out`, `_up`, and
 `_down` identify state relationships; numbered state names are not used. Each
@@ -72,59 +66,26 @@ stable.
 - Declarations use explicit double-colon syntax, with one variable per line.
 - Each `allocate` or `deallocate` statement has one target.
 - Behavioral, common, I/O, and runner modules have default `private`
-  visibility and list their public API. Type modules expose definitions and
-  allocation procedures; instances belong to the application.
+  visibility and list their public API. The five modules under `src/common/vars` are
+  intentionally default-public.
 - Every project-module import has an `only` list with one imported name per
   line.
 - Project procedure definitions have one dummy argument per line. Project
   subroutine calls have one actual argument per line; intrinsic calls and
   project mathematical function references remain inline.
 - Nested blocks use four-space indentation.
-- Routine-entry `associate` blocks expose the derived-type components used by
-  the executable body. Each association occupies one continuation line, and
-  consecutive associations are grouped by owning object. Equation kernels use
-  documented scientific symbols; coordination and I/O use short domain and
-  role names. Meanings and units remain beside the corresponding declaration
-  or association.
 - Every continuation line begins with `&` and is indented four spaces beyond
   the statement it continues.
 - Non-procedure lists break at commas; continuation indentation follows the
   statement structure.
-- Mathematical equations that fit within 132 columns occupy one physical line.
-  Longer expressions break at complete additive terms, factors, or argument
-  groups. Powers stay with their base expressions. Continuations preserve
-  operation order, parentheses, and kinds.
+- Mathematical equations that fit within 132 columns occupy one physical
+  line. Longer equations can continue before a complete factor or term.
+  A power remains with its base expression. Meaningful same-kind scalar terms
+  can clarify an equation while preserving its evaluation order.
 - Long format-control literals may retain their continuation marker at the
   statement indentation when required by the line-length limit.
 - Kinds, interfaces, relational syntax, calculations, and declaration
   semantics remain unchanged when formatting is the only change.
-
-Component associations begin after the routine's declarations. Array
-associations select whole arrays; their subscripts remain inside loops.
-Allocation and deallocation targets retain their component names. Components
-that are unallocated on entry or whose storage changes during the routine
-retain direct access within the branch where their storage is valid.
-Scalar-only routines, allocation-only routines, and wrappers that forward
-whole objects retain their existing executable structure.
-
-Working variables retain explicit assignments when they carry a numeric
-conversion, a snapshot, or a value that evolves during the calculation.
-Associations preserve the selected component's kind and refer to its current
-value. Their scopes preserve the existing OpenMP sharing and private-variable
-behavior.
-
-The land-step and linear-store calculations retain qualified timestep
-references. Paired Intel `ifx` checks establish byte-identical outputs with
-these references; component associations for these timesteps alter output
-rounding.
-
-Named intermediate quantities expose physical terms and numerical factors in
-complex equations. Their declarations retain the kind of the original
-subexpression, and their assignments retain its operations and parentheses.
-Readability changes preserve same-compiler binary outputs byte for byte;
-paired runs use identical inputs, output flags, compiler options, and thread
-counts. Intermediate extractions that alter those outputs are revised or
-removed.
 
 Numeric `format` labels retain their required source syntax. Generated
 documentation, namelist values, and runtime strings use their own formatting.
@@ -143,27 +104,10 @@ git diff --check
 ```
 
 The format checker runs fprettify on a temporary copy, then validates
-indentation, continuation markers, line lengths, equations, associations, declarations,
+indentation, continuation markers, line lengths, equations, declarations,
 allocation targets, imports, procedure definitions, and project subroutine
 calls. CI runs the same policy checks.
 
-The architecture checker recognizes intrinsic, derived-type, polymorphic and
-procedure-pointer declarations. Procedure-local value or pointer initialization,
-`SAVE`, and `DATA` require explicit run-owned storage. Derived-type component
-defaults and named constants retain their normal declaration semantics.
-Separate legacy `PARAMETER(...)` statements are unsupported by this policy;
-constants use a declaration with the `parameter` attribute.
-
 ## Scientific modules
 
-Hydrology directories name physical domains. Public files name processes and
-method files name formulations. Module names join the domain and file stem:
-`soil/water_balance.f90` declares `soil_water_balance`.
-A public process with one fixed implementation can re-export its method.
-Coordinators import public processes. Methods receive explicit physical inputs.
-
-Functions return one coherent result, including an accepted storage and its
-compatible fluxes. Prefer pure functions for calculations. Subroutines prepare
-reusable data, update owned state or large arrays, perform I/O, or advance an
-interval. Use `compute` and `solve` for calculations, `initialize` for initial
-values, `prepare` for coefficients and tables, and `advance` for coordination.
+Process routines select formulations and supply their state and coefficients. Equation procedures receive numerical arguments with explicit intents. The [extension guide](extending-processes.md) documents their exchanges.

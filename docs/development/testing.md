@@ -311,17 +311,13 @@ ordinary tests consume the pinned data.
 ## Scientific process contracts
 
 `process_contracts` checks soil balance and bounds for wet, dry, saturated, and
-subdaily inputs; interception balance and energy sharing; and independent ET
-resistance memory. `reservoir_contracts` checks disabled and inactive mapped
-reservoirs, missing and zero targets, interpolation over the current interval,
+subdaily inputs; interception balance and energy sharing; and ET resistance carry. `reservoir_contracts` checks unmapped reaches, missing and zero targets, interpolation over the current interval,
 and activation of the existing storage cap. `river_coupling_contracts` exercises the actual river coordinator over multiple
 CFL intervals with defined discharge history, current lateral flow, a prescribed
 release, and the existing storage cap. These executables link the same
 scientific objects as `mgb_model`.
 
-`output_independence_contracts` advances two identical cases with two active
-HRUs over three outer steps and multiple hydraulic substeps. One case packs
-records twice per step. Finite physical trajectories, ET memory and diagnostic
+`output_independence_contracts` runs a two-HRU case twice over three outer steps and multiple hydraulic substeps. The second run packs records twice per step. Finite physical trajectories, ET memory and diagnostic
 accumulation remain identical to the case that performs no output packing.
 
 ```bash
