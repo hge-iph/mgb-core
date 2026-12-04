@@ -51,7 +51,7 @@ The [terminology glossary](overview.md#terminology) defines historical terms.
 | `NREG` | `climate_region_count` | Number of climate regions |
 | `NB` | `subbasin_count` | Number of subbasins |
 | `NUMSUBST` | `substitution_count` | Number of substituted catchment flow series |
-| `nSIN` | Retired | Retired interface; general boundaries replace reservoir releases. |
+| `nSIN` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `DTP` | `model_timestep` | Meteorological timestep, seconds |
 | `SUBini` | `first_subbasin` | Inclusive simulated subbasin limits |
 | `SUBfim` | `last_subbasin` | Inclusive simulated subbasin limits |
@@ -65,7 +65,7 @@ The [terminology glossary](overview.md#terminology) defines historical terms.
 | `bflow_overland` | Retired | Retired pseudo-2D geometry. |
 | `xMan_overland` | Retired | Retired pseudo-2D geometry. |
 | `WSslope` | `downstream_water_surface_slope` | Downstream boundary slope; input is m/km and current code stores the converted m/m value |
-| `flag_RES_SUB` | Retired | Retired interface; general boundaries replace reservoir releases. |
+| `flag_RES_SUB` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `CLI_INDEX` | `monthly_radiation_option` | Monthly radiation representation selector |
 | `flag_ReadHot` | `hotstart_read_mode` | Hotstart read mode |
 | `flag_WriteHot` | `hotstart_write_mode` | Hotstart write mode |
@@ -230,9 +230,9 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `ZTAB(:,:)` | `stage_table(:,:)` | Stage lookup values, m; `(point, catchment)` |
 | `VTAB(:,:)` | `volume_table(:,:)` | Volume lookup values, m³; `(point, catchment)` |
 | `ATAB(:,:)` | `area_table(:,:)` | Area lookup values, km²; `(point, catchment)` |
-| `Ind_Reserv(:)` | Retired | Retired interface; general boundaries replace reservoir releases. |
+| `Ind_Reserv(:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `CELJUS2(:)` | `routing_downstream_catchment(:)` | Prepared downstream routing index |
-| `iTini_Reserv(:)` | Retired | Retired interface; general boundaries replace reservoir releases. |
+| `iTini_Reserv(:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `ISUBST(:)` | `substitution_catchment(:)` | Catchment indices associated with substitution records |
 | `IEXUT(:)` | `subbasin_outlet_catchment(:)` | Outlet catchment index for each subbasin |
 
@@ -254,7 +254,7 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `XYC(:,:)` | `climate_station_coordinates(:,:)` | Climate coordinates; `(catchment, coordinate)` |
 | `TONTEM(:)` | `previous_air_temperature(:)` | Retained prior air temperature, °C |
 | `QLIDO(:,:)` | `substituted_q(:,:)` | Substituted discharge; `(substitution series, timestep)`, m³/s |
-| `Qdefl(:,:)` | Retired | Retired interface; general boundaries replace reservoir releases. |
+| `Qdefl(:,:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 
 ## State
 
@@ -361,7 +361,4 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 
 ## River forcing additions
 
-New forcing values have descriptive English names. Boundary definitions and
-packed boundary and wind-direction series live in `forcing`. Sparse wind
-parameters live in `parameters`; evaluated boundary values and interval volume
-diagnostics live in `state`. These additions have no legacy variable mapping.
+The `forcing` namespace contains independent outlet and assimilation definitions, catchment maps, and packed boundary, observation and wind time series. Sparse wind parameters live in `parameters`. The `state` namespace holds local controller memory and the physical and artificial water-volume diagnostics.

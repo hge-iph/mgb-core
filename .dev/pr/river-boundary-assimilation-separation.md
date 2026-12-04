@@ -51,6 +51,8 @@ Linux x64, GNU Fortran 13.3, Release `build/gfortran`:
   retains the known junction-width/reference mismatch: 230805 discharge, 1886
   level, 157799 total-storage and 53684 flooded-area samples outside tolerance.
   Expected results and tolerances were not changed. Magdalena Muskingum passes.
+  All seven disabled-feature output streams match the frozen pre-separation
+  executable byte for byte in fresh full Magdalena runs.
 - The standalone RS verifier passes, including outlet stage/discharge/fallback,
   import/export, independent ledgers, incomplete observation windows and restart.
 - Frozen pre-separation executable ecab550 and the separated implementation use

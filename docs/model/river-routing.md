@@ -33,12 +33,12 @@ details are documented separately:
   solver, stability condition, floodplain continuity, stage-area-volume
   tables, initialization, and downstream boundaries.
 
-## River observations and wind
+## River observations and external forcing
 
 Both routing methods assimilate outgoing discharge observations through local
 lateral flow. Inertial routing also assimilates stage through local storage.
-The [assimilation formulation](river-boundaries.md) defines the controller
-and its water budget. Optional [wind stress](wind-stress.md) acts through
+The [assimilation formulation](river-assimilation.md) defines the controller
+and its water budget. At an inertial outlet, a [downstream hydraulic boundary](river-boundaries.md) supplies external stage or discharge. Optional [wind stress](wind-stress.md) acts through
 the inertial momentum equation.
 
 ## Common reference discharge

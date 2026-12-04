@@ -91,6 +91,6 @@ initializer and replaces the routing state.
 
 ## Discharge observations
 
-A [discharge observation](river-boundaries.md#discharge) updates a signed
-lateral inflow at the observed catchment on each substep. The corrected
+A [discharge observation](river-assimilation.md#discharge-feedback) supplies a signed
+lateral inflow at the observed catchment on each substep. Missing observations retain the preceding estimate. The corrected
 hydrograph enters the existing downstream recurrence.

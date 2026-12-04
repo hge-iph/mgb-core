@@ -31,8 +31,7 @@ comparison uses that revision's readers, writers, namelists, and regression
 fixtures.
 
 The river extensions retire reservoir-specific initialization and substitution.
-Their mappings are marked retired; general prescribed boundaries replace that
-runtime contract. See the [current I/O reference](../architecture/io-reference.md).
+Local discharge assimilation represents observed releases under the current runtime contract. See the [current I/O reference](../architecture/io-reference.md).
 
 ## How to use the tables
 

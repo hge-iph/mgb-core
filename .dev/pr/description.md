@@ -1,0 +1,41 @@
+Ports the RS river capabilities into the modular core and replaces hard-coded substitutions with explicit hydraulic forcing and local assimilation with explicit water accounting. Downstream stage/discharge conditions control the external boundary; interior observations infer signed artificial lateral flow through continuity while the river momentum equation keeps its physical role.
+
+This is a substantial extension of the RS functionality: reusable time series replace case-specific switches, hydraulic boundaries and assimilation have independent ownership, artificial water is accounted explicitly, and observation gaps and restarts preserve controller state. These improvements concern model behavior, numerical accounting and usability; observational skill still depends on geometry, datum, forcing and gain selection.
+
+Closes #19. Closes #20. Review against `refactor/modularity`.
+
+## Implemented behavior
+
+- **Downstream hydraulics:** inertial outlets accept stage or signed discharge time series, including constant targets and varying external stages. Missing instantaneous forcing uses the configured bankfull-offset or surface-slope fallback. A constant external stage supplies a hydraulic head; the simulated outlet-cell stage responds to the resulting gradient.
+- **Local observation assimilation:** both routing methods use incremental PI discharge feedback; inertial routing also maps observed level to storage and applies implicit storage relaxation. Both enter continuity as signed lateral water, with available-water withdrawal handling, accepted-flow feedback during updates, and separate requested/accepted/unmet water accounting. No upstream state replacement or graph traversal is introduced.
+- **Missing observations:** instantaneous mode uses only samples at the current outer timestep. A configurable consecutive-sample gate qualifies new updates; incomplete windows hold the previous correction and PI residual. Interpolated mode bridges missing samples and integrates discharge targets over hydraulic substeps. Forecast cutoffs require causal instantaneous inputs. The window is an availability check, not a moving average.
+- **Wind and floodplain connections:** directional wind stress uses existing meteorological speed and sparse/shared direction series. Explicit open/overbank connections support signed transfers, sill geometry, accepted momentum and connection timestep constraints. Wind and lateral exchange are independently enabled. Competing channel/connection withdrawals share donor-water acceptance.
+- **Restarts and architecture:** binary state layouts are preserved. Versioned companions retain assimilation flow, PI history, observation count/timestamp and lateral connection state. Earlier assimilation companions remain readable. Shared numerical series kernels serve separate boundary and assimilation modules; mutable storage stays in the existing flat variable modules.
+
+[Assimilation equations, rationale and limitations](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/docs/model/river-assimilation.md) · [Hydraulic boundary equations and fallback](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/docs/model/river-boundaries.md) · [Wind](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/docs/model/wind-stress.md) · [Lateral connections](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/docs/model/lateral-connections.md)
+
+## Inputs and accounting
+
+`boundaries_enabled` controls `boundaries.txt` and `boundary_series/`. `assimilation_enabled` independently controls `assimilation.txt` and `assimilation_series/`. Each defaults to zero. A downstream outlet can also host an assimilation site; identifiers are unique within each role.
+
+The assimilation response is configured globally as `tau = assimilation_timescale_fraction * model_timestep` (default fraction 0.2). The global consecutive-observation count defaults to 3. Per-site discharge `kp` is optional, labelled in the header and defaults to 4; zero selects integral feedback. There is no per-site timescale override.
+
+`boundary_fluxes.txt` reports physical boundary exchange, positive for export. `assimilation_fluxes.txt` reports artificial water, positive for addition. Both record interval requested, accepted and signed unmet volumes, together with gross volumes in each direction.
+
+The mixed boundary format is retired. The [migration tool](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/scripts/migrate_river_inputs.py) previews the split and writes only with `--apply`, preserving backups. Uniform effective site timescales become one global fraction; heterogeneous timescales require an explicit global choice and list affected sites. [I/O reference](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/docs/architecture/io-reference.md).
+
+## Validation
+
+Current checks use Linux x64, GNU Fortran 13.3, CMake Release:
+
+- Build, architecture, Fortran layout and strict MkDocs checks pass. The eight inherited CTest registrations are unchanged; seven pass, including Magdalena Muskingum. The known Magdalena inertial reference mismatch after the junction-width correction remains, with unchanged mismatch counts, references and tolerances. All seven disabled-feature Magdalena output streams are byte-identical to the pre-separation executable.
+- Model-settings checks cover controller response, missing values, observation windows, independent inputs, withdrawals and restart compatibility. Migration checks cover preview, backups, shared series, timescale conflicts and failed preflight without partial writes.
+- The standalone regional RS verifier passes for stage/discharge/fallback, signed exchange, wind, lateral transfers and restarted assimilation gaps. Paired pre/post-separation configurations give byte-identical discharge/level outputs and identical numerical water ledgers across twelve regional scenarios.
+
+Current-patch Intel/Windows validation remains pending. [Implementation validation notes](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/pr/river-boundary-assimilation-separation.md).
+
+## Remaining PR work and limitations
+
+The distributable RS regression bundle will be added later in this PR. Upstream conflicts will be resolved in the agreed later step. Comparison reports are awaiting curation.
+
+Held corrections can add or withdraw substantial water during long gaps; decay is deferred. Finite level relaxation can retain a flow-dependent bias, and level assimilation requires a compatible station datum. Existing dry-cell, Courant and Froude assumptions remain relevant. Scientific documentation distinguishes published support for feedback/nudging from the specific implementation and its chosen defaults. Rating curves remain deferred.

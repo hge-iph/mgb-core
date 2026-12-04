@@ -28,7 +28,7 @@ define derived types or additional storage aggregates.
 | --- | --- |
 | `attributes` | Fixed catchment geometry, classifications, connectivity, HRU composition, channel roughness, and raw floodplain geometry |
 | `config` | Dimensions, fixed capacities, simulation and routing options, output and hotstart options, paths, file units, and schedules |
-| `forcing` | Current and historical meteorology, climatology, prescribed-boundary definitions and timestamped boundary and wind-direction series |
+| `forcing` | Current and historical meteorology, climatology, outlet and observation definitions, and packed boundary, observation and wind series |
 | `parameters` | Scientific coefficients, derived river parameters, prepared routing tables and topology, and sparse wind mappings |
 | `state` | Calendar state, evolving terrestrial and river values, routing work arrays, diagnostics, and output serialization buffers |
 
@@ -50,14 +50,16 @@ procedures can load or restore values in these namespaces.
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
 | `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps and boundary conditions. |
-| `river_prescribed_boundary`, `river_series` | Evaluate observation series, update the discharge controller and accumulate lateral volumes. |
+| `river_assimilation` | Gates observations, calculates discharge and stage corrections, and accounts for artificial lateral water. |
+| `river_boundary_conditions` | Evaluates downstream forcing and accounts for physical exchange at inertial outlets. |
+| `river_series` | Samples or integrates timestamped data using pure functions. |
 | `river_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
 
 ## Module dependencies
 
 The runner calls hydrology and I/O. Scientific coordinators call process
 routines, which can read the five variable modules and pass explicit
-arguments to equation kernels. I/O reads and writes the shared arrays. Boundary and wind readers use the
+arguments to equation kernels. I/O reads and writes the shared arrays. Boundary, assimilation and wind readers use the
 shared `series_io` parser. I/O uses
 configuration for paths, units, dimensions and record interpretation. The
 runner selects inputs and applies scientific preparation.
@@ -68,14 +70,6 @@ allocation dimensions as arguments.
 cycles, shared storage, and allowed scientific calls. Its `SCIENCE_CALLS`
 table records caller-to-callee relationships.
 
-Boundary definitions use parallel arrays in `forcing`. Each independent series
-occupies a contiguous range in packed timestamp and value arrays, identified by
-its offset and count. Boundary and wind series retain independent time grids.
-Wind coefficients and catchment-to-direction mappings live in `parameters`.
-Current boundary masks, values and interval volume diagnostics live in `state`.
-The runner resets diagnostics before either river method advances an interval.
+Outlet and assimilation definitions have independent catchment maps and packed timestamp and value arrays in `forcing`. Each series occupies a contiguous range identified by its offset and count. Wind coefficients and catchment-to-direction mappings live in `parameters`. Controller memory and the two interval volume ledgers live in `state`. The runner resets the ledgers before routing advances an outer interval.
 
-The river methods call the shared boundary evaluator. Boundary and wind helpers
-call `river_series`; wind calculations are used by inertial routing. The
-architecture checker permits `boundary_io` and `wind_io` to call `series_io`.
-Other I/O-to-I/O and cross-process dependencies retain their explicit restrictions.
+Both river methods call `river_assimilation`. Inertial routing also calls `river_boundary_conditions` and the inertial wind helper in `hydrology/river/inertial/wind_stress.f90`. The evaluators share pure sampling operations in `river_series`. The readers share text parsing in `series_io`.

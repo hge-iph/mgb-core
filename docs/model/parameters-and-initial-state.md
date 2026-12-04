@@ -130,10 +130,7 @@ radiation according to `monthly_radiation_option`. A direct solar-radiation
 series bypasses that climatological conversion. Exact filenames and units are
 listed in the [I/O reference](../architecture/io-reference.md).
 
-The local-inertial downstream boundary is controlled by
-`downstream_boundary_slope`, except for its fixed-level and reservoir-dam
-special cases. Those conditions are detailed in
-[Local-inertial routing](local-inertial-routing.md).
+The local-inertial outlet uses `downstream_boundary_slope` by default. Zero selects bankfull elevation. With `boundaries_enabled=1`, an outlet can use its own external stage, discharge or fallback. Local gauge assimilation has an independent switch. [Downstream hydraulic boundaries](river-boundaries.md) · [Local observation assimilation](river-assimilation.md)
 
 ## Default initial state
 

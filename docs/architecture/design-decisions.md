@@ -44,7 +44,7 @@ migration.
 
 Modules under `src/io` own all model input, output, hotstart, and log files.
 The runner decides when each input is required. Readers parse the records and
-check raw values. The runner applies catchment preparation and loads enabled boundary and wind
+check raw values. The runner applies catchment preparation and loads enabled boundary, assimilation and wind
 forcing after routing geometry and method selection are prepared. Hydrology reads and
 updates model variables.
 
@@ -93,5 +93,5 @@ geometry. Each site's diagnostic record accounts for artificial water.
 
 Optional wind stress adds momentum to inertial routing using the current raw
 meteorological speed and a direction selected at outer-interval start. The
-[boundary](../model/river-boundaries.md) and [wind](../model/wind-stress.md)
+[assimilation](../model/river-assimilation.md), [downstream boundary](../model/river-boundaries.md) and [wind](../model/wind-stress.md)
 references specify these runtime contracts and their diagnostics.

@@ -42,7 +42,7 @@ scientific calls in `SCIENCE_CALLS` in the architecture checker.
 The runner owns scientific setup and catchment–river sequencing. A routing
 method enters its preparation, initialization and timestep selection there.
 Readers supply the input data. Catchment redistribution and active-soil
-validation run after loading. Enabled boundary and wind inputs are loaded
+validation run after loading. Enabled boundary, assimilation and wind inputs are loaded
 after routing topology and geometry are prepared.
 
 An additional physical process has an explicit call at the scale and interval

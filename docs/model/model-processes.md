@@ -116,11 +116,9 @@ formulation is in [Local-inertial routing](local-inertial-routing.md).
 For an inertial catchment, water volume is advanced from the previous volume by
 the internal timestep. The balance includes upstream discharge, local
 catchment lateral inflow, outgoing channel discharge, precipitation,
-floodplain infiltration, and open-water evaporation. It also contains a term
-for the retained legacy neighbor-flow contribution. Additional lateral
-connection solvers remain outside this branch.
+floodplain infiltration, and open-water evaporation. With `lateral_connections_enabled=1`, signed [lateral transfers](lateral-connections.md) enter the balances of the two connected catchments with opposite signs. At an outlet, a [downstream hydraulic condition](river-boundaries.md) determines external exchange.
 
-Continuity applies any [local observation correction](river-boundaries.md)
+Continuity applies any [local observation correction](river-assimilation.md)
 before updating stage, depth and flooded area. Optional
 [wind stress](wind-stress.md) enters momentum on each inertial substep.
 

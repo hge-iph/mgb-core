@@ -12,12 +12,12 @@ calculations. Each river method owns its integration schedule.
    open-water HRUs before active-soil validation. Static I/O also loads
    substitution-flow series. The runner selects the routing method, loads
    floodplain input when required, and prepares catchment and river parameters.
-2. Enabled boundary and wind readers load their definitions and independent
+2. Enabled boundary, assimilation and wind readers load their definitions and independent
    series after routing topology is prepared. MC validation rejects
    stage and negative discharge. Meteorological inputs are then opened.
 3. `run_simulation` opens outputs and initializes catchment and river state.
    A configured hotstart overrides initialized state. The outer loop refreshes
-   meteorology, advances hydrology, writes boundary flux diagnostics, then packs
+   meteorology, advances hydrology, writes boundary and assimilation flux diagnostics, then packs
    and writes model output. Rounded inertial discharge history is updated by
    the runner after routing.
 4. The runner writes configured final hotstarts and closes model and forcing
@@ -34,13 +34,13 @@ step and after the loop. The loaded mode-2 schedule is currently unused.
 | --- | --- |
 | Configuration reader | Options in `config` and starting calendar in `state` |
 | Static readers and runner preparation | Geometry in `attributes`, coefficients and prepared tables in `parameters` |
-| Boundary and wind readers | Packed series and boundary definitions in `forcing`, wind mappings in `parameters` |
+| Boundary, assimilation and wind readers | Packed series, boundary and assimilation definitions in `forcing`, wind mappings in `parameters` |
 | Meteorological reader | Climatology and current forcing in `forcing` |
 | Catchment and river methods | Physical state and diagnostics in `state` |
 | Output packing | Completed single-precision serialization records in `state` |
 
 Each independent series has offsets and counts into packed time/value arrays.
-Pure series calculations receive numerical arrays. The shared boundary helper
+Pure series calculations receive numerical arrays. The shared assimilation module
 evaluates observations and records the signed and gross artificial lateral
 volumes. The inertial solver separately integrates physical channel transfers.
 
