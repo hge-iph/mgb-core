@@ -1,6 +1,7 @@
 module configuration_io
     use config, only: &
         & boundaries_enabled, &
+        & assimilation_enabled, &
         & assimilation_timescale_fraction, &
         & configured_assimilation_min_consecutive => assimilation_min_consecutive_observations, &
         & lateral_connections_enabled, &
@@ -142,6 +143,7 @@ contains
             & reference_discharge_exponent, &
             & muskingum_substep_count, &
             & boundaries_enabled, &
+            & assimilation_enabled, &
             & assimilation_timescale_fraction, &
             & assimilation_min_consecutive_observations, &
             & lateral_connections_enabled, &
@@ -186,7 +188,7 @@ contains
             end do
             if (index(config_line, 'reservoir_method') > 0 .or. index(config_line, 'reservoir_count') > 0 .or. &
                 & index(config_line, 'reservoir_substitution_enabled') > 0) &
-                & error stop 'Retired reservoir keys: remove them and use boundaries_enabled with boundaries.txt'
+                & error stop 'Retired reservoir keys: remove them and use assimilation_enabled with assimilation.txt'
         end do
         rewind (io_unit_config)
         read (io_unit_config, nml=model)
@@ -234,6 +236,8 @@ contains
 
         if (.not. ieee_is_finite(assimilation_timescale_fraction) .or. assimilation_timescale_fraction <= 0) &
             & error stop 'assimilation_timescale_fraction must be finite and positive'
+        if (.not. ieee_is_finite(assimilation_timescale_fraction*real(model_timestep, real64))) &
+            & error stop 'assimilation_timescale_fraction produces a nonfinite response time'
         if (.not. ieee_is_finite(assimilation_min_consecutive_observations)) &
             & error stop 'assimilation_min_consecutive_observations must be a positive integer'
         if (assimilation_min_consecutive_observations < 1 .or. &
@@ -257,6 +261,7 @@ contains
             & error stop 'muskingum_substep_count must be an integer'
 
         if (boundaries_enabled < 0 .or. boundaries_enabled > 1 .or. &
+            & assimilation_enabled < 0 .or. assimilation_enabled > 1 .or. &
             & wind_stress_enabled < 0 .or. wind_stress_enabled > 1) error stop 'River extension flags must be zero or one'
         if (lateral_connections_enabled < 0 .or. lateral_connections_enabled > 1) error stop 'Invalid lateral connection flag'
         if (lateral_connections_enabled == 1 .and. routing_mode /= 1) error stop 'Connections require inertial routing'

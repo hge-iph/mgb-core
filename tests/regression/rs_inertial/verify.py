@@ -7,8 +7,42 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
+from migrate_river_inputs import migrate
+
+
+def write_records(inputs, records):
+    """Write native independent banks for these regional contract scenarios."""
+    hydraulic, observations = [], []
+    for line in records:
+        fields = line.split()
+        if not fields or fields[0].startswith('#'):
+            continue
+        if fields[2] == 'downstream':
+            hydraulic.append(line)
+        else:
+            observations.append(' '.join(fields))
+            source = inputs / 'boundary_series' / (fields[4] + '.txt')
+            target = inputs / 'assimilation_series' / source.name
+            if source.exists() and not target.exists():
+                shutil.copyfile(source, target)
+    (inputs / 'boundaries.txt').write_text('\n'.join(hydraulic) + '\n')
+    (inputs / 'assimilation.txt').write_text('# site_id catchment condition mode series_id kp\n' +
+                                             '\n'.join(observations) + '\n')
+
+
+def set_controls(inputs, fraction, consecutive):
+    path = inputs / 'config.nml'
+    config = path.read_text()
+    for key, value in [('assimilation_timescale_fraction',fraction),
+                       ('assimilation_min_consecutive_observations',consecutive)]:
+        config = re.sub(rf'\b{key}\s*=\s*[^,\s/]+\s*,?', '', config)
+        config = config.replace('&routing', f'&routing\n {key}={value},', 1)
+    path.write_text(config)
 
 
 def simulate(executable, sample, directory, start, end, checkpoint):
@@ -52,13 +86,15 @@ def outlet_checks(executable, sample, directory):
     boundary = inputs / 'boundaries.txt'
     series = inputs / 'boundary_series/test.txt'
     original = [line for line in boundary.read_text().splitlines() if '8529' not in line]
+    original += (inputs / 'assimilation.txt').read_text().splitlines()
 
     def scenario(name, records, samples):
-        boundary.write_text('\n'.join(original + records) + '\n')
+        write_records(inputs, original + records)
         series.write_text(samples)
+        (inputs / 'assimilation_series/test.txt').write_text(samples)
         result = directory / name
         simulate(executable, local, result, 0, 5, local / 'hotstart')
-        flux = [line.split()[2:] for line in (result / 'output/outlet_fluxes.txt').read_text().splitlines()
+        flux = [line.split()[2:] for line in (result / 'output/boundary_fluxes.txt').read_text().splitlines()
                 if line.split()[1] == 'sea']
         return np.array(flux, dtype=float), output(result, 'level')
 
@@ -76,25 +112,24 @@ def outlet_checks(executable, sample, directory):
     if not (np.any(tide[:, 3] > 0) and np.any(tide[:, 4] > 0)):
         raise ValueError('Tidal stage must drive both import and export')
     flow, _ = scenario('flux', ['sea 8529 downstream discharge instantaneous test',
-                                'gauge 8529 prescription stage interpolated stage20'],
+                                'gauge 8529 stage interpolated stage20'],
                        '2026 2 20 0 -100\n2026 2 20 1 100000000\n')
     np.testing.assert_allclose(flow[0, 1], -360000)
     if flow[1, 2] <= 0 or flow[1, 1] < 0:
         raise ValueError('Oversized export must have an unmet volume')
-    assimilated = (directory / 'flux/output/boundary_fluxes.txt').read_text()
+    assimilated = (directory / 'flux/output/assimilation_fluxes.txt').read_text()
     if ' gauge ' not in assimilated or ' sea ' in assimilated:
         raise ValueError('Hydraulic and local observations require separate ledgers')
 
     # Restart during simultaneous gaps, then resume PI at two connected discharge sites with distinct gains.
     entries = [line for line in original if ' downstream ' in line]
     entries += ['sea 8529 downstream stage interpolated stage20',
-                'gauge 8529 prescription stage instantaneous test',
-                'gauge_up 7929 prescription discharge instantaneous gap 3600 0.25',
-                'gauge_down 7966 prescription discharge instantaneous gap 3600 4']
-    header = '# boundary_id catchment role condition mode series_id timescale_seconds kp\n'
-    boundary.write_text(header + '\n'.join(entries) + '\n')
-    series.write_text('2026 2 20 0 20\n2026 2 20 1 20\n2026 2 20 2 20\n')
-    (inputs / 'boundary_series/gap.txt').write_text('2026 2 20 0 45\n2026 2 20 1 47\n2026 2 20 2 50\n2026 2 20 5 60\n')
+                'gauge 8529 stage instantaneous test',
+                'gauge_up 7929 discharge instantaneous gap 0.25',
+                'gauge_down 7966 discharge instantaneous gap 4']
+    write_records(inputs, entries)
+    (inputs / 'assimilation_series/test.txt').write_text('2026 2 20 0 20\n2026 2 20 1 20\n2026 2 20 2 20\n')
+    (inputs / 'assimilation_series/gap.txt').write_text('2026 2 20 0 45\n2026 2 20 1 47\n2026 2 20 2 50\n2026 2 20 5 60\n')
     full, first, second = [directory / n for n in ('gap-full', 'gap-first', 'gap-second')]
     simulate(executable, local, full, 0, 5, local / 'hotstart')
     simulate(executable, local, first, 0, 2, local / 'hotstart')
@@ -110,7 +145,7 @@ def outlet_checks(executable, sample, directory):
             raise ValueError(f'Missing correction at restart for {site}')
         if site != 'gauge' and (len(state) != 6 or abs(float(state[3])) < 1e-8):
             raise ValueError(f'Missing proportional history at restart for {site}')
-        records = [line.split() for line in (second / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]
+        records = [line.split() for line in (second / 'output/assimilation_fluxes.txt').read_text().splitlines()[1:]
                    if line.split()[1] == site]
         gap_records = records if site == 'gauge' else records[:2]
         np.testing.assert_allclose([float(row[2]) for row in gap_records], held*3600, atol=1e-6)
@@ -125,20 +160,16 @@ def observation_window_checks(executable, sample, directory):
     shutil.copytree(sample / 'input', local / 'input')
     shutil.copytree(sample / 'hotstart', local / 'hotstart')
     inputs = local / 'input'
-    config = (inputs / 'config.nml').read_text()
-    config = config.replace('&routing', '&routing\n assimilation_timescale_fraction=0.2,\n'
-                            ' assimilation_min_consecutive_observations=3,', 1)
-    (inputs / 'config.nml').write_text(config)
+    set_controls(inputs, .2, 3)
     records = [line for line in (inputs / 'boundaries.txt').read_text().splitlines()
                if ' downstream ' in line and '8529' not in line]
     records += ['sea 8529 downstream discharge instantaneous window_outlet bankfull 0.25',
-                'window_stage 8529 prescription stage instantaneous window_stage',
-                'window_up 7929 prescription discharge instantaneous window_q 3600 0.25',
-                'window_down 7966 prescription discharge instantaneous window_q 3600 4']
-    (inputs / 'boundaries.txt').write_text(
-        '# boundary_id catchment role condition mode series_id timescale_seconds kp\n'+'\n'.join(records)+'\n')
-    series = inputs / 'boundary_series'
-    (series / 'window_outlet.txt').write_text('2026 2 20 0 -100\n2026 2 20 1 100000000\n'
+                'window_stage 8529 stage instantaneous window_stage',
+                'window_up 7929 discharge instantaneous window_q 0.25',
+                'window_down 7966 discharge instantaneous window_q 4']
+    write_records(inputs, records)
+    series = inputs / 'assimilation_series'
+    (inputs / 'boundary_series/window_outlet.txt').write_text('2026 2 20 0 -100\n2026 2 20 1 100000000\n'
                                              '2026 2 20 3 100\n2026 2 20 4 -100\n2026 2 20 5 -50\n')
     (series / 'window_stage.txt').write_text(''.join(f'2026 2 20 {hour} 20\n' for hour in [1,2,3,5]))
     (series / 'window_q.txt').write_text(''.join(f'2026 2 20 {hour} {value}\n'
@@ -154,14 +185,14 @@ def observation_window_checks(executable, sample, directory):
                 raise ValueError('Two valid observations must preserve a zero cold correction')
     # Restart files need only the new observations; saved streak metadata supplies the previous two.
     for name in ['window_q','window_stage','window_outlet']:
-        file = series / (name+'.txt')
+        file = (inputs / 'boundary_series' if name == 'window_outlet' else series) / (name+'.txt')
         file.write_text(''.join(line+'\n' for line in file.read_text().splitlines() if int(line.split()[3]) >= 3))
     simulate(executable, local, second, 3, 5, first / 'hotstart')
     for field in ['level','discharge']:
         np.testing.assert_allclose(output(second,field),output(full,field)[3:],rtol=2e-5,atol=.03)
     final = (second / 'hotstart/assimilation_state_2026022006.txt').read_text().splitlines()
-    ledger = [line.split() for line in (second / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]]
-    full_ledger = [line.split() for line in (full / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]]
+    ledger = [line.split() for line in (second / 'output/assimilation_fluxes.txt').read_text().splitlines()[1:]]
+    full_ledger = [line.split() for line in (full / 'output/assimilation_fluxes.txt').read_text().splitlines()[1:]]
     for site in ['window_stage','window_up','window_down']:
         state = next(line.split() for line in final[1:] if line.split()[0]==site)
         held = float(state[2])
@@ -171,7 +202,7 @@ def observation_window_checks(executable, sample, directory):
         expected = np.array([row[2:] for row in full_ledger if row[1]==site],dtype=float)[3:]
         np.testing.assert_allclose(rows,expected,rtol=3e-5,atol=1)
         np.testing.assert_allclose(rows[1:,0],held*3600,rtol=1e-12,atol=1e-5)
-    outlet = [line.split() for line in (full / 'output/outlet_fluxes.txt').read_text().splitlines()[1:]
+    outlet = [line.split() for line in (full / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]
               if line.split()[1]=='sea']
     np.testing.assert_allclose(float(outlet[0][3]),-360000,rtol=1e-12)
 
@@ -179,24 +210,25 @@ def observation_window_checks(executable, sample, directory):
 def verify(executable, sample, directory):
     # The pinned field reference predates the new default controller settings.
     # State their original values explicitly while testing current defaults separately below.
-    original_sample = sample
+    native = directory / 'native-sample'
+    shutil.copytree(sample / 'input', native / 'input')
+    shutil.copytree(sample / 'hotstart', native / 'hotstart')
+    if not (native / 'input/assimilation.txt').exists():
+        migrate(native / 'input', apply=True)
+    original_sample = native
     reference_sample = directory / 'reference-sample'
-    shutil.copytree(sample / 'input', reference_sample / 'input')
-    shutil.copytree(sample / 'hotstart', reference_sample / 'hotstart')
-    config = reference_sample / 'input/config.nml'
-    config.write_text(config.read_text().replace('&routing', '&routing\n assimilation_timescale_fraction=1,\n'
-                                                ' assimilation_min_consecutive_observations=1,', 1))
-    boundary = reference_sample / 'input/boundaries.txt'
+    shutil.copytree(native / 'input', reference_sample / 'input')
+    shutil.copytree(native / 'hotstart', reference_sample / 'hotstart')
+    set_controls(reference_sample / 'input', 1, 1)
+    observations = reference_sample / 'input/assimilation.txt'
     rows = []
-    for line in boundary.read_text().splitlines():
+    for line in observations.read_text().splitlines():
         fields = line.split()
-        if fields and fields[0][0] != '#' and fields[2:4]==['prescription','discharge']:
-            if len(fields)==6:
-                line += ' 3600 0'
-            elif len(fields)==7:
-                line += ' 0'
+        if fields and not fields[0].startswith('#') and fields[2] == 'discharge':
+            fields = fields[:5] + ['0']
+            line = ' '.join(fields)
         rows.append(line)
-    boundary.write_text('# boundary_id catchment role condition mode series_id timescale_seconds kp\n'+'\n'.join(rows)+'\n')
+    observations.write_text('\n'.join(rows) + '\n')
     sample = reference_sample
     full, first, second = [directory / n for n in ('full', 'first', 'second')]
     simulate(executable, sample, full, 0, 5, sample / 'hotstart')
@@ -208,7 +240,7 @@ def verify(executable, sample, directory):
         np.testing.assert_allclose(output(second, field), actual[3:], rtol=2e-5, atol=tolerance)
         sites = np.array(baseline['catchments']) - 1
         np.testing.assert_allclose(actual[:, sites], baseline[field], rtol=2e-5, atol=tolerance)
-    for filename in ('boundary_fluxes.txt', 'outlet_fluxes.txt'):
+    for filename in ('assimilation_fluxes.txt', 'boundary_fluxes.txt'):
         fluxes = np.loadtxt(full / 'output' / filename, usecols=[3])
         if not np.any(fluxes):
             raise ValueError(f'No accepted water in {filename}')

@@ -27,10 +27,10 @@ CLASSIFICATION = {
     "parameters": "vars", "state": "vars",
     "catchment": "hydrology", "river_muskingum": "hydrology",
     "river_inertial": "hydrology",
-    "river_series": "hydrology", "river_prescribed_boundary": "hydrology",
+    "river_series": "hydrology", "river_assimilation": "hydrology", "river_boundary_conditions": "hydrology",
     "river_wind_stress": "hydrology",
     "connection_io": "io", "configuration_io": "io", "log_io": "io", "static_input_io": "io",
-    "meteorological_io": "io", "series_io": "io", "boundary_io": "io", "wind_io": "io", "boundary_output_io": "io", "hotstart_io": "io", "output_io": "io",
+    "meteorological_io": "io", "series_io": "io", "boundary_io": "io", "assimilation_io": "io", "assimilation_output_io": "io", "wind_io": "io", "boundary_output_io": "io", "hotstart_io": "io", "output_io": "io",
     "runner": "runner",
 }
 
@@ -248,9 +248,10 @@ SCIENCE_CALLS = {
     "interception": {"canopy_storage_capacity"},
     "soil_water_balance": {"soil_single_layer"},
     "runoff_routing": {"linear_stores"},
-    "river_inertial": {"river_prescribed_boundary", "river_wind_stress", "river_lateral_connections"},
-    "river_muskingum": {"river_prescribed_boundary"},
-    "river_prescribed_boundary": {"river_series"},
+    "river_inertial": {"river_assimilation", "river_boundary_conditions", "river_wind_stress", "river_lateral_connections"},
+    "river_muskingum": {"river_assimilation"},
+    "river_boundary_conditions": {"river_series"},
+    "river_assimilation": {"river_series"},
     "river_wind_stress": {"river_series"},
 }
 
@@ -272,7 +273,7 @@ def edge_allowed(consumer: str, dependency: str) -> bool:
     if category == "hydrology" and dependency_category == "hydrology":
         return dependency in SCIENCE_CALLS.get(consumer, ())
     if category == "io" and dependency_category == "io":
-        return (consumer in {"connection_io", "boundary_io", "wind_io"} and dependency == "series_io"
+        return (consumer in {"connection_io", "boundary_io", "assimilation_io", "wind_io"} and dependency == "series_io"
                 or consumer == "hotstart_io" and dependency == "connection_io")
     if category in {"hydrology", "io"}:
         return dependency_category in {"vars", "common"}

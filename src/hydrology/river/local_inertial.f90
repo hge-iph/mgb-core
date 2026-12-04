@@ -7,9 +7,7 @@ module river_inertial
         & connection_count, &
         & connection_from_catchment, &
         & connection_to_catchment
-    use state, only: &
-        & connection_q, &
-        & assimilation_flow
+    use state, only: connection_q
     use forcing, only: &
         & outlet_index, &
         & outlet_slope, &
@@ -32,6 +30,7 @@ module river_inertial
         & river_width
     use config, only: &
         & boundaries_enabled, &
+        & assimilation_enabled, &
         & boundary_stage, &
         & catchment_count, &
         & courant_alpha, &
@@ -42,8 +41,8 @@ module river_inertial
         & model_timestep, &
         & wind_stress_enabled
     use forcing, only: &
-        & boundary_index_by_catchment, &
-        & boundary_timescale, &
+        & assimilation_index_by_catchment, &
+        & assimilation_condition, &
         & boundary_condition, &
         & wind_series_count, &
         & wind_series_offset, &
@@ -84,13 +83,16 @@ module river_inertial
         & water_surface_elevation
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
-    use river_prescribed_boundary, only: &
+    use river_boundary_conditions, only: &
         & boundary_value, &
         & boundary_integral, &
         & boundary_is_active, &
+        & record_boundary_exchange
+    use river_assimilation, only: &
+        & assimilation_value, &
         & assimilation_is_active, &
         & discharge_correction_volume, &
-        & record_correction
+        & stage_correction_volume
     use river_wind_stress, only: compute_wind_source
     implicit none
     private
@@ -251,7 +253,7 @@ contains
                     requested = volume
                     if (boundary_condition(site) == boundary_discharge .and. boundary_is_active(site, start_time)) &
                         & requested = boundary_integral(site, start_time, start_time + duration)
-                    call record_correction( &
+                    call record_boundary_exchange( &
                         & site, &
                         & requested, &
                         & volume)
@@ -660,7 +662,7 @@ contains
             q_net = q_up + r - q + q_neighbor
             v = v_prev + dt_route*q_net - d_vertical*dt_route*a_flood*1000000.0/(model_timestep*1000.)
             v = max(v, 0.0_real64)
-            if (boundaries_enabled == 1) then
+            if (assimilation_enabled == 1) then
                 call assimilate_storage( &
                     & i_catch, &
                     & start_time, &
@@ -728,24 +730,23 @@ contains
         real(real64) :: target
         real(real64) :: correction
 
-        index = boundary_index_by_catchment(i_catch)
+        index = assimilation_index_by_catchment(i_catch)
         if (index == 0) return
-        if (boundary_condition(index) == boundary_stage .and. assimilation_is_active(index, start_time)) then
-            level = boundary_value(index, start_time)
-            last = floodplain_point_count(i_catch) + 2
-            if (level <= stage_table(1, i_catch)) then
-                target = 0
-            elseif (level > stage_table(last, i_catch)) then
-                target = volume_table(last, i_catch) + (level - stage_table(last, i_catch))*area_table(last, i_catch)*1.e6_real64
-            else
-                target = linear_interpolate(stage_table(:, i_catch), volume_table(:, i_catch), last, level)
+        if (assimilation_condition(index) == boundary_stage) then
+            target = volume
+            if (assimilation_is_active(index, start_time)) then
+                level = assimilation_value(index, start_time)
+                last = floodplain_point_count(i_catch) + 2
+                if (level <= stage_table(1, i_catch)) then
+                    target = 0
+                elseif (level > stage_table(last, i_catch)) then
+                    target = volume_table(last, i_catch) &
+                        & + (level - stage_table(last, i_catch))*area_table(last, i_catch)*1.e6_real64
+                else
+                    target = linear_interpolate(stage_table(:, i_catch), volume_table(:, i_catch), last, level)
+                end if
             end if
-            correction = (duration/(boundary_timescale(index) + duration))*(target - volume)
-            call record_correction( &
-                & index, &
-                & correction, &
-                & correction)
-            assimilation_flow(i_catch) = correction/duration
+            correction = stage_correction_volume(index, start_time, duration, target, volume)
         else
             correction = discharge_correction_volume(index, start_time, duration, q, volume)
         end if

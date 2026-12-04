@@ -129,6 +129,7 @@ module config
     integer(int32), parameter :: series_interpolated = 2
     integer(int32), parameter :: series_interval_mean = 3
     integer(int32), parameter :: series_instantaneous = 4
+    integer(int32) :: assimilation_enabled = 0
     integer(int32) :: boundaries_enabled = 0
     real(real64) :: assimilation_timescale_fraction = 0.2_real64
     integer(int32) :: assimilation_min_consecutive_observations = 3

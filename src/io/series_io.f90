@@ -18,6 +18,7 @@ module series_io
     implicit none
     private
     public :: read_data_line
+    public :: numeric_setting, valid_identifier, split_record
     public :: count_tokens
     public :: read_time_series
     public :: validate_series_coverage, read_series_into_bank
@@ -239,5 +240,50 @@ contains
         bank_time = [bank_time, sample_time]
         bank_value = [bank_value, sample_value]
     end subroutine read_series_into_bank
+
+    function numeric_setting( &
+        & field) result(value)
+        character(*), intent(in) :: field
+        real(real64) :: value
+        integer :: status
+        if (verify(trim(field), '0123456789+-.eEdD') /= 0) error stop 'Invalid numeric river setting'
+        read (field, *, iostat=status) value
+        if (status /= 0) error stop 'Invalid numeric river setting'
+        if (.not. ieee_is_finite(value)) error stop 'Nonfinite river setting'
+    end function numeric_setting
+
+    pure logical function valid_identifier( &
+        & identifier) result(valid)
+        character(*), intent(in) :: identifier
+        character(*), parameter :: characters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-'
+
+        valid = len(identifier) > 0 .and. len(identifier) <= 64
+        valid = valid .and. verify(identifier, characters) == 0
+        valid = valid .and. identifier /= '.' .and. identifier /= '..'
+    end function valid_identifier
+    subroutine split_record( &
+        & line, &
+        & fields)
+        character(*), intent(in) :: line
+        character(*), intent(out) :: fields(:)
+        integer :: field_index
+        integer :: first
+        integer :: cursor
+
+        fields = ''
+        cursor = 1
+        do field_index = 1, size(fields)
+            do while (cursor <= len_trim(line))
+                if (line(cursor:cursor) /= ' ' .and. iachar(line(cursor:cursor)) /= 9) exit
+                cursor = cursor + 1
+            end do
+            first = cursor
+            do while (cursor <= len_trim(line))
+                if (line(cursor:cursor) == ' ' .or. iachar(line(cursor:cursor)) == 9) exit
+                cursor = cursor + 1
+            end do
+            fields(field_index) = line(first:cursor - 1)
+        end do
+    end subroutine split_record
 
 end module series_io

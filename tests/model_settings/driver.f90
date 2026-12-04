@@ -13,10 +13,18 @@ program model_settings_driver
     use river_muskingum, only: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, route_muskingum_cunge_network
     use hotstart_io, only: read_hotstart, write_hotstart
     use boundary_io, only: read_boundary_data
-    use river_prescribed_boundary, only: &
+    use assimilation_io, only: read_assimilation_data
+    use river_boundary_conditions, only: record_boundary_exchange
+    use boundary_output_io, only: write_boundary_fluxes
+    use assimilation_output_io, only: write_assimilation_fluxes
+    use river_boundary_conditions, only: &
         & boundary_value, &
         & boundary_integral, &
-        & boundary_is_active, &
+        & boundary_is_active
+    use river_assimilation, only: &
+        & observation_is_available, &
+        & assimilation_value, &
+        & assimilation_integral, &
         & assimilation_is_active, &
         & discharge_correction_volume
     implicit none
@@ -26,7 +34,7 @@ program model_settings_driver
     real(real64) :: start_time, discharge, level, applied
     real(real64) :: initial_water
     integer, allocatable :: input_catchment_ids(:)
-    integer :: boundary_step
+    integer :: boundary_step, n_boundary, n_assimilation
     call get_command_argument(1, mode)
     input_directory = './input/'
     hotstart_input_directory = './hotstart/'
@@ -47,18 +55,54 @@ program model_settings_driver
         stop
     end if
     call prepare_catchment_inputs
+    if (mode == 'river_inputs') then
+        routing_method = routing_mode
+        routing_downstream_catchment = downstream_catchment
+        n_boundary = 0
+        n_assimilation = 0
+        if (boundaries_enabled == 1) then
+            call read_boundary_data
+            n_boundary = size(boundary_id)
+        end if
+        if (assimilation_enabled == 1) then
+            call read_assimilation_data
+            n_assimilation = size(assimilation_id)
+        end if
+        call reset_river_interval_diagnostics(catchment_count, n_boundary, n_assimilation)
+        assimilation_flow = 7
+        if (n_boundary > 0) call record_boundary_exchange(1, 20.0_real64, 15.0_real64)
+        if (n_assimilation > 0) applied = discharge_correction_volume(1, 0.0_real64, &
+            & real(model_timestep,real64), 0.0_real64, 1.e10_real64)
+        output_directory = './'
+        call write_boundary_fluxes(1)
+        call write_assimilation_fluxes(1)
+        write (*, '(*(g0,1x))') 'RESULT', n_boundary, n_assimilation, sum(boundary_accepted_volume), &
+            & sum(assimilation_accepted_volume)
+        stop
+    end if
     if (mode == 'assimilation_settings') then
         routing_downstream_catchment = downstream_catchment
+        call read_assimilation_data
+        write (*, '(*(g0,1x))') 'RESULT', assimilation_timescale_fraction*model_timestep, assimilation_timescale_fraction, &
+            & assimilation_min_consecutive_observations, assimilation_proportional_gain(1)
+        stop
+    end if
+    if (mode == 'outlet_trace') then
+        routing_method = routing_mode
+        routing_downstream_catchment = downstream_catchment
         call read_boundary_data
-        write (*, '(*(g0,1x))') 'RESULT', boundary_timescale(1), assimilation_timescale_fraction, &
-            & assimilation_min_consecutive_observations, boundary_proportional_gain(1)
+        do boundary_step = 0, 7
+            start_time = real(boundary_step, real64)*model_timestep
+            active = boundary_is_active(1, start_time)
+            write (*, '(*(g0,1x))') 'RESULT', merge(1,0,active), merge(1,0,active), merge(1,0,active), 0
+        end do
         stop
     end if
     if (mode == 'gate_trace' .or. mode == 'gate_pi') then
         routing_method = routing_mode
         routing_downstream_catchment = downstream_catchment
-        call read_boundary_data
-        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        call read_assimilation_data
+        call reset_river_interval_diagnostics(catchment_count, 0, size(assimilation_id))
         assimilation_flow = 7
         assimilation_previous_error = 3
         do boundary_step = 0, 7
@@ -66,7 +110,7 @@ program model_settings_driver
             if (mode == 'gate_trace') then
                 active = assimilation_is_active(1, start_time)
                 substep_active = assimilation_is_active(1, start_time + 0.5_real64*model_timestep)
-                write (*, '(*(g0,1x))') 'RESULT', merge(1,0,boundary_is_active(1,start_time)), &
+                write (*, '(*(g0,1x))') 'RESULT', merge(1,0,observation_is_available(1,start_time)), &
                     & merge(1,0,active), merge(1,0,substep_active), assimilation_observation_count(1)
             else
                 applied = discharge_correction_volume(1, start_time, real(model_timestep,real64), &
@@ -79,39 +123,40 @@ program model_settings_driver
     end if
     if (mode == 'boundary_gain') then
         routing_downstream_catchment = downstream_catchment
-        call read_boundary_data
-        write (*, '(*(g0,1x))') 'RESULT', boundary_proportional_gain(1)
+        call read_assimilation_data
+        write (*, '(*(g0,1x))') 'RESULT', assimilation_proportional_gain(1)
         stop
     end if
     if (mode == 'boundary') then
         routing_downstream_catchment = downstream_catchment
-        call read_boundary_data
+        call read_assimilation_data
         call reset_river_interval_diagnostics( &
             & catchment_count, &
-            & size(boundary_id))
+            & 0, &
+            & size(assimilation_id))
         do boundary_step = 0, 2
             start_time = real(boundary_step, real64)*model_timestep
-            active = boundary_is_active(1, start_time)
+            active = observation_is_available(1, start_time)
             level = 0
             discharge = 0
             applied = 0
-            if (boundary_condition(1) == boundary_discharge) then
-                discharge = boundary_integral(1, start_time, start_time + model_timestep)/model_timestep
+            if (assimilation_condition(1) == boundary_discharge) then
+                discharge = assimilation_integral(1, start_time, start_time + model_timestep)/model_timestep
                 applied = discharge_correction_volume(1, start_time, real(model_timestep, real64), &
                     & 0.0_real64, 100.0_real64*model_timestep)/model_timestep
             else
-                level = boundary_value(1, start_time)
+                level = assimilation_value(1, start_time)
             end if
-            write (*, '(*(g0,1x))') 'RESULT', merge(1, 0, active .and. boundary_condition(1) == boundary_discharge), &
-                & discharge, merge(1, 0, active .and. boundary_condition(1) == boundary_stage), level, &
-                & applied, requested_volume(1), accepted_volume(1), unmet_volume(1)
+            write (*, '(*(g0,1x))') 'RESULT', merge(1, 0, active .and. assimilation_condition(1) == boundary_discharge), &
+                & discharge, merge(1, 0, active .and. assimilation_condition(1) == boundary_stage), level, &
+                & applied, assimilation_requested_volume(1), assimilation_accepted_volume(1), assimilation_unmet_volume(1)
 
         end do
         stop
     end if
     if (mode == 'gap_shortage') then
-        call read_boundary_data
-        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        call read_assimilation_data
+        call reset_river_interval_diagnostics(catchment_count, 0, size(assimilation_id))
         initial_water = discharge_correction_volume(1, 0.0_real64, 3600.0_real64, 0.0_real64, 36000.0_real64)
         applied = discharge_correction_volume(1, 3600.0_real64, 3600.0_real64, 0.0_real64, 0.0_real64)
         level = assimilation_flow(1)
@@ -120,7 +165,7 @@ program model_settings_driver
         stop
     end if
     if (mode == 'mc_reach' .or. mode == 'mc_headwater' .or. index(mode, 'mc_gap_') == 1) then
-        call read_boundary_data
+        call read_assimilation_data
         ! With X=0.5 and K=dt the one-reach recurrence propagates its left input.
         muskingum_reach_count = 0
         if (index(mode, 'reach') > 0) muskingum_reach_count = 1
@@ -135,17 +180,17 @@ program model_settings_driver
         subsurface_routing_volume = 0
         surface_routing_volume = 0
         call initialize_muskingum_cunge_routing
-        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        call reset_river_interval_diagnostics(catchment_count, 0, size(assimilation_id))
         call route_muskingum_cunge_network(1)
         if (index(mode, 'mc_gap_') == 1) then
             applied = assimilation_flow(1)
-            call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+            call reset_river_interval_diagnostics(catchment_count, 0, size(assimilation_id))
             call route_muskingum_cunge_network(2)
-            write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), accepted_volume(1), unmet_volume(1), &
+            write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), assimilation_accepted_volume(1), assimilation_unmet_volume(1), &
                 & applied, assimilation_flow(1)
             stop
         end if
-        write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), accepted_volume(1), unmet_volume(1), &
+        write (*, '(*(g0,1x))') 'RESULT', outgoing_q_current(1), assimilation_accepted_volume(1), assimilation_unmet_volume(1), &
             & groundwater_routing_volume(1), incremental_q_output(1)
         stop
     end if
@@ -169,7 +214,7 @@ program model_settings_driver
     surface_routing_volume = 0.0
     if (mode == 'gate_restart' .or. mode == 'window_state') then
         routing_downstream_catchment = downstream_catchment
-        call read_boundary_data
+        call read_assimilation_data
         call read_hotstart
         if (mode == 'window_state') then
             write (*, '(*(g0,1x))') 'RESULT', assimilation_flow(1), assimilation_previous_error(1), &
@@ -190,9 +235,9 @@ program model_settings_driver
         call read_hotstart
         initial_water = assimilation_observation_count(1)
         simulation_origin_time = simulation_origin_time + 2*model_timestep
-        boundary_series_count = 1
-        boundary_series_time = 0
-        boundary_series_value = 10
+        assimilation_series_count = 1
+        assimilation_series_time = 0
+        assimilation_series_value = 10
         active = assimilation_is_active(1, 0.0_real64)
         substep_active = assimilation_is_active(1, 0.5_real64*model_timestep)
         write (*, '(*(g0,1x))') 'RESULT', initial_water, merge(1,0,active), merge(1,0,substep_active), &
@@ -201,8 +246,8 @@ program model_settings_driver
         stop
     end if
     if (mode == 'controller_restart') then
-        call read_boundary_data
-        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        call read_assimilation_data
+        call reset_river_interval_diagnostics(catchment_count, 0, size(assimilation_id))
         call read_hotstart
         initial_water = assimilation_flow(1)
         applied = discharge_correction_volume(1, 0.0_real64, 1800.0_real64, 5.0_real64, 18000.0_real64)/1800.0_real64

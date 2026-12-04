@@ -42,7 +42,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_all_hydrology_modules_are_accepted(self) -> None:
-        for name in ("catchment", "river_muskingum", "river_inertial", "river_prescribed_boundary", "river_series", "river_wind_stress"):
+        for name in ("catchment", "river_muskingum", "river_inertial", "river_boundary_conditions", "river_assimilation", "river_series", "river_wind_stress"):
             self.write(f"hydrology/{name}.f90", self.behavior_module(name))
         self.assertEqual([], check_tree(self.src))
 
@@ -65,10 +65,12 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_river_helpers_have_explicit_dependencies(self) -> None:
         for consumer, dependency in (
-            ("river_inertial", "river_prescribed_boundary"),
+            ("river_inertial", "river_boundary_conditions"),
             ("river_inertial", "river_wind_stress"),
-            ("river_muskingum", "river_prescribed_boundary"),
-            ("river_prescribed_boundary", "river_series"),
+            ("river_muskingum", "river_assimilation"),
+            ("river_boundary_conditions", "river_series"),
+            ("river_assimilation", "river_series"),
+            ("river_inertial", "river_assimilation"),
             ("river_wind_stress", "river_series"),
         ):
             with self.subTest(consumer=consumer, dependency=dependency):
@@ -85,7 +87,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
 
     def test_only_forcing_readers_may_import_series_io(self) -> None:
         self.write("io/series_io.f90", self.behavior_module("series_io"))
-        for name in ("boundary_io", "wind_io"):
+        for name in ("boundary_io", "assimilation_io", "wind_io"):
             self.write(f"io/{name}.f90", self.behavior_module(name, "use series_io, only: value\n"))
         self.assertEqual([], check_tree(self.src))
         self.write("io/output_io.f90", self.behavior_module("output_io", "use series_io, only: value\n"))

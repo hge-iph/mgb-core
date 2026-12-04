@@ -1,24 +1,24 @@
 program river_coupling_contracts
     use forcing, only: &
-        & allocate_boundary_forcing, &
-        & boundary_index_by_catchment, &
-        & boundary_timescale
+        & allocate_assimilation_forcing, &
+        & assimilation_index_by_catchment
+    use config, only: assimilation_timescale_fraction
     use forcing, only: &
-        & boundary_series_index, &
-        & boundary_series_offset, &
-        & boundary_series_count
+        & assimilation_series_index, &
+        & assimilation_series_offset, &
+        & assimilation_series_count
     use config, only: &
         & series_instantaneous, &
         & assimilation_min_consecutive_observations
     use state, only: assimilation_flow
     use state, only: &
-        & accepted_volume, &
+        & assimilation_accepted_volume, &
         & channel_forward_volume, &
         & channel_reverse_volume, &
-        & withdrawn_volume, &
-        & added_volume
+        & assimilation_withdrawn_volume, &
+        & assimilation_added_volume
     use config, only: &
-        & boundaries_enabled, &
+        & assimilation_enabled, &
         & boundary_discharge, &
         & boundary_stage, &
         & catchment_count, &
@@ -38,11 +38,11 @@ program river_coupling_contracts
         & substitution_enabled, &
         & thread_count
     use forcing, only: &
-        & boundary_catchment, &
-        & boundary_condition, &
-        & boundary_constant_value, &
-        & boundary_id, &
-        & boundary_mode, &
+        & assimilation_catchment, &
+        & assimilation_condition, &
+        & assimilation_constant_value, &
+        & assimilation_id, &
+        & assimilation_mode, &
         & precipitation
     use iso_fortran_env, only: real64
     use config, only: &
@@ -192,28 +192,29 @@ program river_coupling_contracts
     total_water_storage = 0
     et_output = 0
     open_water_et_output = 0
-    call allocate_boundary_forcing( &
+    call allocate_assimilation_forcing( &
         & 1)
-    boundaries_enabled = 1
-    boundary_id = 'release'
-    boundary_catchment = 1
-    boundary_condition = boundary_discharge
-    boundary_mode = series_constant
-    boundary_index_by_catchment = 1
-    boundary_timescale = model_timestep
-    boundary_constant_value = 4
+    assimilation_enabled = 1
+    assimilation_id = 'release'
+    assimilation_catchment = 1
+    assimilation_condition = boundary_discharge
+    assimilation_mode = series_constant
+    assimilation_index_by_catchment = 1
+    assimilation_timescale_fraction = 1
+    assimilation_constant_value = 4
     substitution_enabled = 1
     precipitation = 0
     call reset_river_interval_diagnostics( &
         & catchment_count, &
+        & 0, &
         & 1)
     catchment_q_current = groundwater_q + subsurface_q + surface_q
     call route_inertial_flow( &
         & 1)
     if (inertial_q(1) == 4._real64) error stop 'Assimilation overwrote momentum'
-    if (withdrawn_volume(1) <= 0 .or. added_volume(1) /= 0) error stop 'Expected a lateral withdrawal'
+    if (assimilation_withdrawn_volume(1) <= 0 .or. assimilation_added_volume(1) /= 0) error stop 'Expected a lateral withdrawal'
     if (abs(current_water_volume(1) - (100 + 40 - channel_forward_volume(1) + channel_reverse_volume(1) &
-        & + accepted_volume(1))) > 1.e-10_real64) error stop 'Local water balance'
+        & + assimilation_accepted_volume(1))) > 1.e-10_real64) error stop 'Local water balance'
     if (catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 
     ! A saturated withdrawal at a dry cell cannot create water or leave controller debt.
@@ -221,18 +222,19 @@ program river_coupling_contracts
     water_depth = 0
     inertial_q = 0
     catchment_q_current = 0
-    boundary_constant_value = -10
+    assimilation_constant_value = -10
     call reset_river_interval_diagnostics( &
         & catchment_count, &
+        & 0, &
         & 1)
     call route_inertial_flow( &
         & 1)
-    if (current_water_volume(1) /= 0 .or. accepted_volume(1) /= 0) error stop 'Dry-cell withdrawal'
+    if (current_water_volume(1) /= 0 .or. assimilation_accepted_volume(1) /= 0) error stop 'Dry-cell withdrawal'
     ! A level reach at rest has zero channel flux in the first (single) substep.
     downstream_water_surface_slope = 0
     courant_alpha = 0.9
     catchment_q_current = 0
-    boundary_condition = boundary_stage
+    assimilation_condition = boundary_stage
     do trial = 1, 3
         water_depth = 1
         previous_water_volume = 100
@@ -240,41 +242,44 @@ program river_coupling_contracts
         inertial_q = 0
         select case (trial)
         case (1)
-            boundary_constant_value = 1.6_real64
-            boundary_timescale = 8
+            assimilation_constant_value = 1.6_real64
+            assimilation_timescale_fraction = 2
             expected = 120
         case (2)
-            boundary_constant_value = -3
-            boundary_timescale = 1
+            assimilation_constant_value = -3
+            assimilation_timescale_fraction = 0.25_real64
             expected = 20
         case (3)
-            boundary_constant_value = 2.1_real64
-            boundary_timescale = 4
+            assimilation_constant_value = 2.1_real64
+            assimilation_timescale_fraction = 1
             expected = 650
         end select
         call reset_river_interval_diagnostics( &
             & catchment_count, &
+            & 0, &
             & 1)
         call route_inertial_flow( &
             & 1)
         if (inertial_q(1) /= 0) error stop 'Observed level changed the momentum boundary'
         if (abs(current_water_volume(1) - expected) > 1.e-10_real64) error stop 'Storage relaxation'
-        if (abs(added_volume(1) - withdrawn_volume(1) - (expected - 100)) > 1.e-10_real64) error stop 'Stage water budget'
+        if (abs(assimilation_added_volume(1) - assimilation_withdrawn_volume(1) - (expected - 100)) > 1.e-10_real64) &
+            & error stop 'Stage water budget'
     end do
 
     ! A missing level observation retains the last inferred lateral flow.
     expected = assimilation_flow(1)
-    boundary_mode = series_instantaneous
-    boundary_series_index = 1
-    boundary_series_offset = 1
-    boundary_series_count = 0
+    assimilation_mode = series_instantaneous
+    assimilation_series_index = 1
+    assimilation_series_offset = 1
+    assimilation_series_count = 0
     call reset_river_interval_diagnostics( &
         & catchment_count, &
+        & 0, &
         & 1)
     call route_inertial_flow( &
         & 2)
     if (assimilation_flow(1) /= expected) error stop 'Stage gap reset the correction'
-    if (abs(accepted_volume(1) - expected*model_timestep) > 1.e-10_real64) error stop 'Stage gap lost its lateral flow'
+    if (abs(assimilation_accepted_volume(1) - expected*model_timestep) > 1.e-10_real64) error stop 'Stage gap lost its lateral flow'
 
     connection_count = 1
     connection_from_catchment = [1]

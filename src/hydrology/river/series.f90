@@ -8,10 +8,39 @@ module river_series
         & series_interval_mean
     implicit none
     private
+    public :: instantaneous_sample
     public :: series_value
     public :: series_integral
 
 contains
+
+    pure integer function instantaneous_sample( &
+        & sample_time, &
+        & time, &
+        & timestep) result(sample)
+        real(real64), intent(in) :: sample_time(:)
+        real(real64), intent(in) :: time
+        real(real64), intent(in) :: timestep
+        integer :: first
+        integer :: last
+        integer :: middle
+        real(real64) :: outer_start
+        first = 1
+        last = size(sample_time)
+        outer_start = floor((time + 1.e-7_real64)/timestep)*timestep
+        sample = 0
+        do while (first <= last)
+            middle = first + (last - first)/2
+            if (abs(sample_time(middle) - outer_start) < 1.e-6_real64) then
+                sample = middle
+                return
+            elseif (sample_time(middle) < outer_start) then
+                first = middle + 1
+            else
+                last = middle - 1
+            end if
+        end do
+    end function instantaneous_sample
 
     pure integer function find_interval( &
         & sample_time, &

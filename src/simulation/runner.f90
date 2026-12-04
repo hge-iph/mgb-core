@@ -1,8 +1,11 @@
 module runner
     use config, only: &
         & boundaries_enabled, &
+        & assimilation_enabled, &
         & wind_stress_enabled
-    use forcing, only: boundary_id
+    use forcing, only: &
+        & boundary_id, &
+        & assimilation_id
     use parameters, only: routing_downstream_catchment
     use attributes, only: downstream_catchment
     use state, only: reset_river_interval_diagnostics
@@ -12,9 +15,11 @@ module runner
     use config, only: lateral_connections_enabled
     use state, only: connection_q
     use boundary_io, only: read_boundary_data
+    use assimilation_io, only: read_assimilation_data
     use wind_io, only: read_wind_data
     use boundary_output_io, only: write_boundary_fluxes
-    use river_muskingum, only: validate_muskingum_boundaries
+    use assimilation_output_io, only: write_assimilation_fluxes
+    use river_muskingum, only: validate_muskingum_assimilation
     implicit none
     private
     public :: prepare_simulation, run_simulation
@@ -78,7 +83,10 @@ contains
 
         if (boundaries_enabled == 1) then
             call read_boundary_data
-            call validate_muskingum_boundaries
+        end if
+        if (assimilation_enabled == 1) then
+            call read_assimilation_data
+            call validate_muskingum_assimilation
         end if
         if (lateral_connections_enabled == 1) call read_connection_table(connection_q)
         if (wind_stress_enabled == 1) call read_wind_data
@@ -231,6 +239,8 @@ contains
                 & i_step)
 
             call write_boundary_fluxes( &
+                & i_step)
+            call write_assimilation_fluxes( &
                 & i_step)
             call pack_model_outputs
             call write_model_outputs( &
@@ -412,12 +422,16 @@ contains
         integer(int32), intent(in) :: i_step
         integer(int32) :: i_catch
         integer :: boundary_count
+        integer :: assimilation_count
 
         boundary_count = 0
+        assimilation_count = 0
         if (boundaries_enabled == 1) boundary_count = size(boundary_id)
+        if (assimilation_enabled == 1) assimilation_count = size(assimilation_id)
         call reset_river_interval_diagnostics( &
             & catchment_count, &
-            & boundary_count)
+            & boundary_count, &
+            & assimilation_count)
         call update_catchment
 
         ! Muskingum shifts the previous lateral boundary before the common sum.

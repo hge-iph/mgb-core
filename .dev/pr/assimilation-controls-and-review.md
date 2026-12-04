@@ -1,5 +1,8 @@
 # Assimilation controls and PR review
 
+Historical review before the input separation. The current implementation and
+validation are recorded in [river-boundary-assimilation-separation.md](river-boundary-assimilation-separation.md).
+
 ## Implemented behavior
 
 Local assimilation defaults to `tau = assimilation_timescale_fraction * model_timestep`.

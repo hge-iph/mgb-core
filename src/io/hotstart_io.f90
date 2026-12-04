@@ -101,8 +101,8 @@ contains
         write (*, *)
         write (*, *) 'Reading Water Balance State Variables for: ', hotstart_filename
 
-        open (io_unit_water_balance_hotstart, file= hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-            & status= 'old', recl=record_length, form='UNFORMATTED', access='DIRECT')
+        open (io_unit_water_balance_hotstart, file=hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
+            & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
         read (io_unit_water_balance_hotstart, rec=1) (hotstart_water_balance_vector(state_index), &
             & state_index=1, state_variable_count)
@@ -177,7 +177,7 @@ contains
         write (*, *) 'Reading Hydraulic State Variables for: ', hotstart_filename
         write (*, *)
 
-        open (io_unit_inertial_hotstart, file= hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
+        open (io_unit_inertial_hotstart, file=hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
             & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
         read (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
         ! Reading state variables:
@@ -332,8 +332,8 @@ contains
         allocate (hotstart_water_balance_vector(state_variable_count))
         inquire (iolength=record_length) hotstart_water_balance_vector
 
-        open (io_unit_water_balance_hotstart, file= hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-            & status= 'unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
+        open (io_unit_water_balance_hotstart, file=hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
+            & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
         write (*, *) 'Writing Water Balance State Variables for: ', hotstart_filename
 
@@ -410,7 +410,7 @@ contains
         allocate (inertial_state_vector(state_variable_count))
         inquire (iolength=record_length) inertial_state_vector
 
-        open (io_unit_inertial_hotstart, file= hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
+        open (io_unit_inertial_hotstart, file=hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
             & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
         state_index = 0
@@ -484,12 +484,12 @@ contains
         & timestamp, &
         & writing)
         use config, only: &
-            & boundaries_enabled, &
+            & assimilation_enabled, &
             & hotstart_input_directory
         use forcing, only: &
-            & boundary_id, &
-            & boundary_catchment, &
-            & boundary_index_by_catchment
+            & assimilation_id, &
+            & assimilation_catchment, &
+            & assimilation_index_by_catchment
         use state, only: &
             & assimilation_flow, &
             & assimilation_previous_error, &
@@ -520,16 +520,16 @@ contains
         path = hotstart_input_directory//'assimilation_state_'//timestamp//'.txt'
         inquire (file=path, exist=exists)
         has_sites = .false.
-        if (boundaries_enabled == 1) has_sites = any(boundary_index_by_catchment > 0)
+        if (assimilation_enabled == 1) has_sites = any(assimilation_index_by_catchment > 0)
         if (writing) then
             if (.not. has_sites .and. .not. exists) return
             open (newunit=unit, file=path, status='replace', action='write')
             write (unit, '(a)') 'MGB_ASSIMILATION_STATE_V1'
             if (has_sites) then
-                do site = 1, size(boundary_id)
-                    cell = boundary_catchment(site)
-                    if (boundary_index_by_catchment(cell) /= site) cycle
-                    write (unit, '(a,1x,i0,2(1x,es25.17e3),1x,i0,1x,es25.17e3)') trim(boundary_id(site)), cell, &
+                do site = 1, size(assimilation_id)
+                    cell = assimilation_catchment(site)
+                    if (assimilation_index_by_catchment(cell) /= site) cycle
+                    write (unit, '(a,1x,i0,2(1x,es25.17e3),1x,i0,1x,es25.17e3)') trim(assimilation_id(site)), cell, &
                         & assimilation_flow(cell), assimilation_previous_error(cell), &
                         & assimilation_observation_count(cell), assimilation_sample_time(cell)
                 end do
@@ -540,7 +540,7 @@ contains
             assimilation_observation_count = 0
             assimilation_sample_time = -1
             if (.not. exists .or. .not. has_sites) return
-            allocate (restored(size(boundary_id)))
+            allocate (restored(size(assimilation_id)))
             restored = .false.
             versioned = .false.
             has_records = .false.
@@ -584,9 +584,9 @@ contains
                     & error stop 'Invalid assimilation hot-start sample time'
                 if (saved_count > 0 .and. sample_time < 0) error stop 'Missing assimilation hot-start sample time'
                 if (cell < 1 .or. cell > size(assimilation_flow)) cycle
-                site = boundary_index_by_catchment(cell)
+                site = assimilation_index_by_catchment(cell)
                 if (site == 0) cycle
-                if (boundary_id(site) /= id) cycle
+                if (assimilation_id(site) /= id) cycle
                 if (restored(site)) error stop 'Duplicate assimilation hot-start record'
                 assimilation_flow(cell) = flow
                 assimilation_previous_error(cell) = previous_error

@@ -8,7 +8,7 @@ module river_muskingum
         & river_slope, &
         & river_width
     use config, only: &
-        & boundaries_enabled, &
+        & assimilation_enabled, &
         & boundary_discharge, &
         & catchment_count, &
         & first_subbasin, &
@@ -19,16 +19,16 @@ module river_muskingum
         & routing_method, &
         & series_constant
     use forcing, only: &
-        & boundary_index_by_catchment, &
-        & boundary_catchment, &
-        & boundary_condition, &
-        & boundary_constant_value, &
-        & boundary_id, &
-        & boundary_mode, &
-        & boundary_series_count, &
-        & boundary_series_index, &
-        & boundary_series_offset, &
-        & boundary_series_value
+        & assimilation_index_by_catchment, &
+        & assimilation_catchment, &
+        & assimilation_condition, &
+        & assimilation_constant_value, &
+        & assimilation_id, &
+        & assimilation_mode, &
+        & assimilation_series_count, &
+        & assimilation_series_index, &
+        & assimilation_series_offset, &
+        & assimilation_series_value
     use parameters, only: &
         & muskingum_reach_count, &
         & muskingum_timestep, &
@@ -69,41 +69,41 @@ module river_muskingum
         & surface_routing_volume
 
     use, intrinsic :: iso_fortran_env, only: int32, real64
-    use river_prescribed_boundary, only: discharge_correction_volume
+    use river_assimilation, only: discharge_correction_volume
     implicit none
     private
     public :: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, &
         & route_muskingum_cunge_network
 
-    public :: validate_muskingum_boundaries
+    public :: validate_muskingum_assimilation
 
 contains
-    subroutine validate_muskingum_boundaries
+    subroutine validate_muskingum_assimilation
         integer :: index
-        if (boundaries_enabled /= 1) return
-        do index = 1, size(boundary_id)
-            if (routing_method(boundary_catchment(index)) /= 0) cycle
-            call validate_mc_boundary( &
+        if (assimilation_enabled /= 1) return
+        do index = 1, size(assimilation_id)
+            if (routing_method(assimilation_catchment(index)) /= 0) cycle
+            call validate_mc_observation( &
                 & index)
         end do
-    end subroutine validate_muskingum_boundaries
-    subroutine validate_mc_boundary( &
+    end subroutine validate_muskingum_assimilation
+    subroutine validate_mc_observation( &
         & index)
         integer, intent(in) :: index
         integer :: first
         integer :: last
         integer :: series_index
-        if (boundary_condition(index) /= boundary_discharge) error stop 'Muskingum-Cunge supports discharge boundaries only'
-        if (boundary_mode(index) == series_constant) then
-            if (boundary_constant_value(index) < 0) error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
+        if (assimilation_condition(index) /= boundary_discharge) error stop 'Muskingum-Cunge supports discharge observations only'
+        if (assimilation_mode(index) == series_constant) then
+            if (assimilation_constant_value(index) < 0) error stop 'Muskingum-Cunge observed discharge must be nonnegative'
         else
-            series_index = boundary_series_index(index)
-            first = boundary_series_offset(series_index)
-            last = first + boundary_series_count(series_index) - 1
-            if (any(boundary_series_value(first:last) < 0)) &
-                & error stop 'Muskingum-Cunge boundary discharge must be nonnegative'
+            series_index = assimilation_series_index(index)
+            first = assimilation_series_offset(series_index)
+            last = first + assimilation_series_count(series_index) - 1
+            if (any(assimilation_series_value(first:last) < 0)) &
+                & error stop 'Muskingum-Cunge observed discharge must be nonnegative'
         end if
-    end subroutine validate_mc_boundary
+    end subroutine validate_mc_observation
     subroutine initialize_muskingum_cunge_routing
 
         implicit none
@@ -325,7 +325,7 @@ contains
             if (routing_method(i_catch) == 1) cycle
 
             site = 0
-            if (boundaries_enabled == 1) site = boundary_index_by_catchment(i_catch)
+            if (assimilation_enabled == 1) site = assimilation_index_by_catchment(i_catch)
 
             !Catchment with river
             if (muskingum_reach_count(i_catch) .gt. 0) then
