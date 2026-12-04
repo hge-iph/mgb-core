@@ -100,14 +100,15 @@ def outlet_checks(executable, sample, directory):
     simulate(executable, local, first, 0, 2, local / 'hotstart')
     checkpoint = first / 'hotstart/assimilation_state_2026022003.txt'
     restored = checkpoint.read_text()
-    checkpoint.write_text('\n'.join(reversed(restored.splitlines())) + '\n')
+    header, *records = restored.splitlines()
+    checkpoint.write_text('\n'.join([header, *reversed(records)]) + '\n')
     simulate(executable, local, second, 3, 5, first / 'hotstart')
     for site in ('gauge', 'gauge_up', 'gauge_down'):
         state = next(line.split() for line in restored.splitlines() if line.split()[0] == site)
         held = float(state[2])
         if abs(held) < 1e-8:
             raise ValueError(f'Missing correction at restart for {site}')
-        if site != 'gauge' and (len(state) != 4 or abs(float(state[3])) < 1e-8):
+        if site != 'gauge' and (len(state) != 6 or abs(float(state[3])) < 1e-8):
             raise ValueError(f'Missing proportional history at restart for {site}')
         records = [line.split() for line in (second / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]
                    if line.split()[1] == site]
@@ -119,7 +120,84 @@ def outlet_checks(executable, sample, directory):
         np.testing.assert_allclose(output(second, field), output(full, field)[3:], rtol=2e-5, atol=.03)
 
 
+def observation_window_checks(executable, sample, directory):
+    local = directory / 'window-sample'
+    shutil.copytree(sample / 'input', local / 'input')
+    shutil.copytree(sample / 'hotstart', local / 'hotstart')
+    inputs = local / 'input'
+    config = (inputs / 'config.nml').read_text()
+    config = config.replace('&routing', '&routing\n assimilation_timescale_fraction=0.2,\n'
+                            ' assimilation_min_consecutive_observations=3,', 1)
+    (inputs / 'config.nml').write_text(config)
+    records = [line for line in (inputs / 'boundaries.txt').read_text().splitlines()
+               if ' downstream ' in line and '8529' not in line]
+    records += ['sea 8529 downstream discharge instantaneous window_outlet bankfull 0.25',
+                'window_stage 8529 prescription stage instantaneous window_stage',
+                'window_up 7929 prescription discharge instantaneous window_q 3600 0.25',
+                'window_down 7966 prescription discharge instantaneous window_q 3600 4']
+    (inputs / 'boundaries.txt').write_text(
+        '# boundary_id catchment role condition mode series_id timescale_seconds kp\n'+'\n'.join(records)+'\n')
+    series = inputs / 'boundary_series'
+    (series / 'window_outlet.txt').write_text('2026 2 20 0 -100\n2026 2 20 1 100000000\n'
+                                             '2026 2 20 3 100\n2026 2 20 4 -100\n2026 2 20 5 -50\n')
+    (series / 'window_stage.txt').write_text(''.join(f'2026 2 20 {hour} 20\n' for hour in [1,2,3,5]))
+    (series / 'window_q.txt').write_text(''.join(f'2026 2 20 {hour} {value}\n'
+                                               for hour,value in [(1,45),(2,47),(3,50),(5,60)]))
+    full, first, second = [directory / name for name in ('window-full','window-first','window-second')]
+    simulate(executable, local, full, 0, 5, local / 'hotstart')
+    simulate(executable, local, first, 0, 2, local / 'hotstart')
+    saved = (first / 'hotstart/assimilation_state_2026022003.txt').read_text().splitlines()
+    for line in saved[1:]:
+        fields = line.split()
+        if fields[0].startswith('window_'):
+            if int(fields[4]) != 2 or float(fields[2]) != 0:
+                raise ValueError('Two valid observations must preserve a zero cold correction')
+    # Restart files need only the new observations; saved streak metadata supplies the previous two.
+    for name in ['window_q','window_stage','window_outlet']:
+        file = series / (name+'.txt')
+        file.write_text(''.join(line+'\n' for line in file.read_text().splitlines() if int(line.split()[3]) >= 3))
+    simulate(executable, local, second, 3, 5, first / 'hotstart')
+    for field in ['level','discharge']:
+        np.testing.assert_allclose(output(second,field),output(full,field)[3:],rtol=2e-5,atol=.03)
+    final = (second / 'hotstart/assimilation_state_2026022006.txt').read_text().splitlines()
+    ledger = [line.split() for line in (second / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]]
+    full_ledger = [line.split() for line in (full / 'output/boundary_fluxes.txt').read_text().splitlines()[1:]]
+    for site in ['window_stage','window_up','window_down']:
+        state = next(line.split() for line in final[1:] if line.split()[0]==site)
+        held = float(state[2])
+        if int(state[4]) != 1 or abs(held) < 1e-8:
+            raise ValueError('Restart must activate on the third observation and preserve flow through the later gap')
+        rows = np.array([row[2:] for row in ledger if row[1]==site],dtype=float)
+        expected = np.array([row[2:] for row in full_ledger if row[1]==site],dtype=float)[3:]
+        np.testing.assert_allclose(rows,expected,rtol=3e-5,atol=1)
+        np.testing.assert_allclose(rows[1:,0],held*3600,rtol=1e-12,atol=1e-5)
+    outlet = [line.split() for line in (full / 'output/outlet_fluxes.txt').read_text().splitlines()[1:]
+              if line.split()[1]=='sea']
+    np.testing.assert_allclose(float(outlet[0][3]),-360000,rtol=1e-12)
+
+
 def verify(executable, sample, directory):
+    # The pinned field reference predates the new default controller settings.
+    # State their original values explicitly while testing current defaults separately below.
+    original_sample = sample
+    reference_sample = directory / 'reference-sample'
+    shutil.copytree(sample / 'input', reference_sample / 'input')
+    shutil.copytree(sample / 'hotstart', reference_sample / 'hotstart')
+    config = reference_sample / 'input/config.nml'
+    config.write_text(config.read_text().replace('&routing', '&routing\n assimilation_timescale_fraction=1,\n'
+                                                ' assimilation_min_consecutive_observations=1,', 1))
+    boundary = reference_sample / 'input/boundaries.txt'
+    rows = []
+    for line in boundary.read_text().splitlines():
+        fields = line.split()
+        if fields and fields[0][0] != '#' and fields[2:4]==['prescription','discharge']:
+            if len(fields)==6:
+                line += ' 3600 0'
+            elif len(fields)==7:
+                line += ' 0'
+        rows.append(line)
+    boundary.write_text('# boundary_id catchment role condition mode series_id timescale_seconds kp\n'+'\n'.join(rows)+'\n')
+    sample = reference_sample
     full, first, second = [directory / n for n in ('full', 'first', 'second')]
     simulate(executable, sample, full, 0, 5, sample / 'hotstart')
     simulate(executable, sample, first, 0, 2, sample / 'hotstart')
@@ -138,6 +216,7 @@ def verify(executable, sample, directory):
     if not (np.any(state > 0) and np.any(state < 0)):
         raise ValueError('Expected flow in both face directions at restart')
     outlet_checks(executable, sample, directory)
+    observation_window_checks(executable, original_sample, directory)
 
 
 if __name__ == '__main__':

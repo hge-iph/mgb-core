@@ -17,7 +17,7 @@ DRIVER = ARGS.driver.resolve()
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
                   wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100,
-                  boundary=None, boundary_header='', controller_checkpoint=None):
+                  boundary=None, boundary_header='', controller_checkpoint=None, boundary_gain=0, consecutive=1):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
@@ -31,6 +31,7 @@ class ModelSettings(unittest.TestCase):
 /
 &forcing use_radiation_timeseries=1, monthly_radiation_option=2 /
 &routing routing_mode=0, downstream_boundary_slope=0, thread_count=1, courant_alpha=0.3,
+ {f'assimilation_min_consecutive_observations={consecutive},' if consecutive is not None else ''}
  {routing}
 /
 &output /
@@ -56,6 +57,13 @@ class ModelSettings(unittest.TestCase):
                 f'1 1 0 0 1 1 100 {river_length} 1 1 1 -1 2 0 10 1 0.03 {fractions}\n')
             if boundary is not None:
                 condition, interpretation, samples, *settings = boundary
+                # Integral-controller contracts explicitly select zero gain; separate checks exercise the default.
+                if (condition.endswith('discharge') and not condition.startswith('downstream ') and
+                        not boundary_header and len(settings) < 2 and boundary_gain is not None):
+                    boundary_header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+                    if condition.startswith('prescription '):
+                        boundary_header = boundary_header.replace('catchment condition', 'catchment role condition')
+                    settings = [settings[0] if settings else str(dt), str(boundary_gain)]
                 (inputs / 'boundaries.txt').write_text(boundary_header +
                     f'control 1 {condition} {interpretation} series {" ".join(settings)}\n')
                 (inputs / 'boundary_series').mkdir()
@@ -76,7 +84,7 @@ class ModelSettings(unittest.TestCase):
                 return result.stdout
             self.assertEqual(result.returncode, 0, result.stdout)
             lines = [line.split('RESULT', 1)[1] for line in result.stdout.splitlines() if 'RESULT' in line]
-            if mode == 'boundary':
+            if mode in ('boundary', 'gate_trace', 'gate_pi'):
                 return [[float(value) for value in line.split()] for line in lines]
             return [float(value) for value in lines[-1].split()] if lines else []
 
@@ -159,7 +167,7 @@ class ModelSettings(unittest.TestCase):
         self.assertEqual(run('0'), integral)
         # A labelled header can omit the optional gain in existing rows.
         self.assertEqual(self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
-                                        boundary=('discharge', 'instantaneous', samples, '7200')), integral)
+                                        boundary=('discharge', 'instantaneous', samples, '7200')), run('4'))
         for invalid in ['-1', 'NaN', 'Inf', 'kp=2']:
             run(invalid, success=False)
         for fields in [header.replace('timescale_seconds kp', 'kp timescale_seconds'),
@@ -175,6 +183,81 @@ class ModelSettings(unittest.TestCase):
         large = run('120')
         self.assertEqual(large[0][4], 1205)
         self.assertIn('Nonfinite PI correction', run('1e308', success=False))
+
+    def test_discharge_default_gain_is_four_and_stage_gain_is_zero(self):
+        for condition, gain in [('discharge', 4), ('prescription discharge', 4), ('stage', 0)]:
+            self.assertEqual(self.run_model('boundary_gain', dt=3600, routing='boundaries_enabled=1',
+                boundary=(condition, 'instantaneous', ''), boundary_gain=None), [gain])
+        header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+        for gain in (0, 2):
+            self.assertEqual(self.run_model('boundary_gain', dt=3600, routing='boundaries_enabled=1',
+                boundary_header=header, boundary=('discharge', 'instantaneous', '', '3600', str(gain))), [gain])
+
+    def test_assimilation_timescale_fraction_and_global_observation_default(self):
+        for dt in (3600, 86400):
+            result = self.run_model('assimilation_settings', dt=dt, routing='boundaries_enabled=1',
+                boundary=('stage', 'instantaneous', ''), consecutive=None)
+            self.assertEqual(result, [.2*dt, .2, 3, 0])
+        self.assertEqual(self.run_model('assimilation_settings', dt=3600,
+            routing='boundaries_enabled=1,assimilation_timescale_fraction=0.25',
+            boundary=('discharge', 'instantaneous', ''), boundary_gain=None, consecutive=None), [900,.25,3,4])
+        self.assertEqual(self.run_model('assimilation_settings', dt=3600,
+            routing='boundaries_enabled=1,assimilation_timescale_fraction=2',
+            boundary=('stage', 'instantaneous', '', '1800')), [1800,2,1,0])
+
+    def test_consecutive_observation_gate_counts_outer_steps_and_preserves_zero(self):
+        samples = '2001 1 1 0 10\n2001 1 1 1 11\n2001 1 1 2 0\n2001 1 1 3 NA\n'+''.join(
+            f'2001 1 1 {hour} {-hour}\n' for hour in range(4,8))
+        for condition in ('discharge','stage'):
+            rows = self.run_model('gate_trace', dt=3600, routing='boundaries_enabled=1',
+                boundary=(condition,'instantaneous',samples), consecutive=None)
+            self.assertEqual([row[0] for row in rows], [1,1,1,0,1,1,1,1])
+            self.assertEqual([row[1] for row in rows], [0,0,1,0,0,0,1,1])
+            self.assertEqual([row[2] for row in rows], [0,0,1,0,0,0,1,1])
+            self.assertEqual([row[3] for row in rows], [1,2,3,0,1,2,3,4])
+        rows = self.run_model('gate_trace', dt=3600, routing='boundaries_enabled=1',
+            boundary=('stage','instantaneous',samples), consecutive=2)
+        self.assertEqual([row[1] for row in rows], [0,1,1,0,0,1,1,1])
+
+    def test_gate_preserves_flow_and_pi_residual_through_incomplete_windows(self):
+        samples=''.join(f'2001 1 1 {hour} '+('NA' if hour==3 else '10')+'\n' for hour in range(8))
+        header='# boundary_id catchment condition mode series_id timescale_seconds kp\n'
+        rows=self.run_model('gate_pi',dt=3600,routing='boundaries_enabled=1',boundary_header=header,
+            boundary=('discharge','instantaneous',samples,'3600','4'),consecutive=None)
+        self.assertEqual([row[0] for row in rows], [7,7,20,20,20,20,25,30])
+        self.assertEqual([row[1] for row in rows], [7,7,20,20,20,20,25,30])
+        self.assertEqual([row[2] for row in rows], [3,3,5,5,5,5,5,5])
+
+    def test_gate_uses_prestart_observations_and_leaves_interpolation_and_outlets_active(self):
+        rows=self.run_model('gate_trace',dt=3600,routing='boundaries_enabled=1',consecutive=None,
+            boundary=('stage','instantaneous','2000 12 31 22 10\n2000 12 31 23 10\n2001 1 1 0 10\n'))
+        self.assertEqual(rows[0], [1,1,1,3])
+        rows=self.run_model('gate_trace',dt=3600,routing='boundaries_enabled=1',consecutive=None,
+            boundary=('stage','interpolated','2001 1 1 0 10\n2001 1 1 8 10\n'))
+        self.assertTrue(all(row==[1,1,1,0] for row in rows))
+        rows=self.run_model('gate_trace',dt=3600,routing='routing_mode=1,boundaries_enabled=1',consecutive=None,
+            boundary=('downstream discharge','instantaneous','2001 1 1 0 10\n'))
+        self.assertEqual(rows[0], [1,1,1,0])
+
+    def test_valid_observation_streak_survives_restart_without_prestart_input(self):
+        result=self.run_model('gate_restart',dt=3600,restart=True,routing='boundaries_enabled=1',consecutive=None,
+            boundary=('stage','instantaneous','2001 1 1 0 10\n2001 1 1 1 10\n2001 1 1 2 10\n'))
+        self.assertEqual(result, [2,1,1,3,0,7,3])
+
+    def test_versioned_observation_window_and_legacy_companions(self):
+        records=[('MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 2 1234\n',[7,3,2,1234]),
+                 ('control 1 7 3\n',[7,3,0,-1]),('control 1 7\n',[7,0,0,-1])]
+        for record,expected in records:
+            self.assertEqual(self.run_model('window_state',dt=3600,restart=True,routing='boundaries_enabled=1',
+                boundary=('stage','instantaneous',''),controller_checkpoint=record,consecutive=None),expected)
+        for malformed in ['MGB_ASSIMILATION_STATE_V2\n','MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3\n',
+                          'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 -1 0\n',
+                          'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1.5 0\n',
+                          'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1 -1\n',
+                          'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1 NaN\n',
+                          'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1 0 extra\n']:
+            self.run_model('window_state',dt=3600,restart=True,routing='boundaries_enabled=1',
+                boundary=('stage','instantaneous',''),controller_checkpoint=malformed,consecutive=None,success=False)
 
     def test_pi_history_and_withdrawal_survive_a_water_shortage(self):
         header = '# boundary_id catchment condition mode series_id timescale_seconds kp\n'
@@ -342,6 +425,8 @@ class ModelSettings(unittest.TestCase):
             ('routing', 'reference_discharge_coefficient', ['0', '-1', 'NaN']),
             ('routing', 'reference_discharge_exponent', ['0', '-1', 'NaN']),
             ('routing', 'muskingum_substep_count', ['0', '-1', '1.5', 'NaN', 'Inf', '2147483647']),
+            ('routing', 'assimilation_timescale_fraction', ['0','-0.2','NaN','Inf']),
+            ('routing', 'assimilation_min_consecutive_observations', ['0','-1','1.5','NaN','Inf','2147483648']),
         ]
         for group, key, values in cases:
             for value in values:

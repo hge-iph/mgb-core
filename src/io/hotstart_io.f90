@@ -489,26 +489,32 @@ contains
         use forcing, only: &
             & boundary_id, &
             & boundary_catchment, &
-            & boundary_proportional_gain, &
             & boundary_index_by_catchment
         use state, only: &
             & assimilation_flow, &
-            & assimilation_previous_error
+            & assimilation_previous_error, &
+            & assimilation_observation_count, &
+            & assimilation_sample_time
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use, intrinsic :: iso_fortran_env, only: iostat_end
         character(*), intent(in) :: timestamp
         logical, intent(in) :: writing
         character(:), allocatable :: path
         character(64) :: id
-        character(256) :: line
+        character(512) :: line
+        character(64) :: extra
         real(real64) :: flow
         real(real64) :: previous_error
+        real(real64) :: saved_count
+        real(real64) :: sample_time
         integer :: unit
         integer :: status
-        integer :: index
+        integer :: site
         integer :: cell
         logical :: exists
         logical :: has_sites
+        logical :: versioned
+        logical :: has_records
         logical, allocatable :: restored(:)
 
         path = hotstart_input_directory//'assimilation_state_'//timestamp//'.txt'
@@ -518,44 +524,75 @@ contains
         if (writing) then
             if (.not. has_sites .and. .not. exists) return
             open (newunit=unit, file=path, status='replace', action='write')
+            write (unit, '(a)') 'MGB_ASSIMILATION_STATE_V1'
             if (has_sites) then
-                do index = 1, size(boundary_id)
-                    cell = boundary_catchment(index)
-                    if (boundary_index_by_catchment(cell) /= index) cycle
-                    if (boundary_proportional_gain(index) > 0) then
-                        write (unit, '(a,1x,i0,2(1x,es25.17e3))') trim(boundary_id(index)), cell, &
-                            & assimilation_flow(cell), assimilation_previous_error(cell)
-                    else
-                        write (unit, '(a,1x,i0,1x,es25.17e3)') trim(boundary_id(index)), cell, assimilation_flow(cell)
-                    end if
+                do site = 1, size(boundary_id)
+                    cell = boundary_catchment(site)
+                    if (boundary_index_by_catchment(cell) /= site) cycle
+                    write (unit, '(a,1x,i0,2(1x,es25.17e3),1x,i0,1x,es25.17e3)') trim(boundary_id(site)), cell, &
+                        & assimilation_flow(cell), assimilation_previous_error(cell), &
+                        & assimilation_observation_count(cell), assimilation_sample_time(cell)
                 end do
             end if
         else
             assimilation_flow = 0
             assimilation_previous_error = 0
+            assimilation_observation_count = 0
+            assimilation_sample_time = -1
             if (.not. exists .or. .not. has_sites) return
             allocate (restored(size(boundary_id)))
             restored = .false.
+            versioned = .false.
+            has_records = .false.
             open (newunit=unit, file=path, status='old', action='read')
             do
                 read (unit, '(a)', iostat=status) line
                 if (status == iostat_end) exit
                 if (status /= 0) error stop 'Cannot read assimilation hot start'
+                line = adjustl(line)
+                if (len_trim(line) == 0) cycle
+                if (trim(line) == 'MGB_ASSIMILATION_STATE_V1') then
+                    if (versioned .or. has_records) error stop 'Misplaced assimilation hot-start header'
+                    versioned = .true.
+                    cycle
+                end if
+                if (index(line, 'MGB_ASSIMILATION_STATE_') == 1) error stop 'Unknown assimilation hot-start version'
+                has_records = .true.
                 previous_error = 0
-                read (line, *, iostat=status) id, cell, flow, previous_error
-                ! Earlier companions contain only the retained flow; their proportional history starts at zero.
-                if (status == iostat_end) read (line, *, iostat=status) id, cell, flow
-                if (status /= 0) error stop 'Invalid assimilation hot-start record'
+                saved_count = 0
+                sample_time = -1
+                if (versioned) then
+                    read (line, *, iostat=status) id, cell, flow, previous_error, saved_count, sample_time
+                    if (status /= 0) error stop 'Invalid assimilation hot-start record'
+                    read (line, *, iostat=status) id, cell, flow, previous_error, saved_count, sample_time, extra
+                else
+                    read (line, *, iostat=status) id, cell, flow, previous_error
+                    ! Earlier companions retain flow and optional PI residual without an observation window.
+                    if (status == iostat_end) read (line, *, iostat=status) id, cell, flow
+                    if (status /= 0) error stop 'Invalid assimilation hot-start record'
+                    read (line, *, iostat=status) id, cell, flow, previous_error, extra
+                end if
+                if (status /= iostat_end) error stop 'Extra assimilation hot-start fields'
                 if (.not. ieee_is_finite(flow)) error stop 'Nonfinite assimilation hot-start flow'
                 if (.not. ieee_is_finite(previous_error)) error stop 'Nonfinite assimilation hot-start error'
+                if (.not. ieee_is_finite(saved_count) .or. .not. ieee_is_finite(sample_time)) &
+                    & error stop 'Nonfinite assimilation hot-start observation window'
+                if (saved_count < 0 .or. saved_count > real(huge(0_int32), real64)) &
+                    & error stop 'Invalid assimilation hot-start observation count'
+                if (saved_count /= real(int(saved_count), real64)) error stop 'Noninteger assimilation observation count'
+                if (sample_time < -1 .or. (sample_time < 0 .and. sample_time /= -1)) &
+                    & error stop 'Invalid assimilation hot-start sample time'
+                if (saved_count > 0 .and. sample_time < 0) error stop 'Missing assimilation hot-start sample time'
                 if (cell < 1 .or. cell > size(assimilation_flow)) cycle
-                index = boundary_index_by_catchment(cell)
-                if (index == 0) cycle
-                if (boundary_id(index) /= id) cycle
-                if (restored(index)) error stop 'Duplicate assimilation hot-start record'
+                site = boundary_index_by_catchment(cell)
+                if (site == 0) cycle
+                if (boundary_id(site) /= id) cycle
+                if (restored(site)) error stop 'Duplicate assimilation hot-start record'
                 assimilation_flow(cell) = flow
                 assimilation_previous_error(cell) = previous_error
-                restored(index) = .true.
+                assimilation_observation_count(cell) = int(saved_count)
+                assimilation_sample_time(cell) = sample_time
+                restored(site) = .true.
             end do
         end if
         close (unit)

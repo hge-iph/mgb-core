@@ -1,6 +1,8 @@
 module configuration_io
     use config, only: &
         & boundaries_enabled, &
+        & assimilation_timescale_fraction, &
+        & configured_assimilation_min_consecutive => assimilation_min_consecutive_observations, &
         & lateral_connections_enabled, &
         & wind_stress_enabled
 
@@ -20,6 +22,7 @@ contains
             & parse_date_string
         use config, only: &
             & penman_monteith_method, &
+            & simulation_origin_time, &
             & single_layer_method, &
             & et_method, &
             & soil_method
@@ -103,6 +106,7 @@ contains
         ! Parse as real to detect fractional values even on compilers that coerce
         ! a real namelist token into an integer. Routing stores the validated integer.
         real(real64) :: muskingum_substep_count
+        real(real64) :: assimilation_min_consecutive_observations
         real(real32) :: downstream_boundary_slope
         namelist /model/ &
             & et_method, &
@@ -138,6 +142,8 @@ contains
             & reference_discharge_exponent, &
             & muskingum_substep_count, &
             & boundaries_enabled, &
+            & assimilation_timescale_fraction, &
+            & assimilation_min_consecutive_observations, &
             & lateral_connections_enabled, &
             & wind_stress_enabled
         namelist /output/ &
@@ -165,6 +171,7 @@ contains
             & write_flooded_area
 
         muskingum_substep_count = real(configured_muskingum_substep_count, real64)
+        assimilation_min_consecutive_observations = real(configured_assimilation_min_consecutive, real64)
 
         open (io_unit_config, file=input_directory//'config.nml', status='old', action='read')
         do
@@ -217,12 +224,24 @@ contains
 
         ! Compute number of time steps using start/end julian day and hour
         julian_day = calculate_julian_day(year, month, day, hour, minute)
+        simulation_origin_time = anint(julian_day*1440.0_real64)*60
         jday_end = calculate_julian_day(i_yr_end, i_mo_end, i_day_end, i_hr_end, i_min_end)
         timestep_count = calculate_timestep_count(jday_end, julian_day, real(model_timestep, real64)) + 1
 
         read (io_unit_config, nml=forcing)
 
         read (io_unit_config, nml=routing)
+
+        if (.not. ieee_is_finite(assimilation_timescale_fraction) .or. assimilation_timescale_fraction <= 0) &
+            & error stop 'assimilation_timescale_fraction must be finite and positive'
+        if (.not. ieee_is_finite(assimilation_min_consecutive_observations)) &
+            & error stop 'assimilation_min_consecutive_observations must be a positive integer'
+        if (assimilation_min_consecutive_observations < 1 .or. &
+            & assimilation_min_consecutive_observations > real(huge(configured_assimilation_min_consecutive), real64)) &
+            & error stop 'assimilation_min_consecutive_observations must be a positive integer'
+        configured_assimilation_min_consecutive = int(assimilation_min_consecutive_observations, int32)
+        if (real(configured_assimilation_min_consecutive, real64) /= assimilation_min_consecutive_observations) &
+            & error stop 'assimilation_min_consecutive_observations must be an integer'
 
         if (.not. ieee_is_finite(reference_discharge_coefficient) .or. reference_discharge_coefficient <= 0.0) &
             & error stop 'reference_discharge_coefficient must be finite and positive'

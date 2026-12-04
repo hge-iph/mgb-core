@@ -1,10 +1,13 @@
 module river_prescribed_boundary
     use config, only: &
         & model_timestep, &
+        & simulation_origin_time, &
+        & assimilation_min_consecutive_observations, &
         & series_instantaneous, &
         & series_constant
     use forcing, only: &
         & boundary_catchment, &
+        & boundary_index_by_catchment, &
         & boundary_timescale, &
         & boundary_proportional_gain, &
         & boundary_constant_value, &
@@ -17,6 +20,8 @@ module river_prescribed_boundary
     use state, only: &
         & assimilation_flow, &
         & assimilation_previous_error, &
+        & assimilation_observation_count, &
+        & assimilation_sample_time, &
         & requested_volume, &
         & accepted_volume, &
         & unmet_volume, &
@@ -30,6 +35,7 @@ module river_prescribed_boundary
     implicit none
     private
     public :: boundary_value, boundary_integral, boundary_is_active, discharge_correction_volume, record_correction
+    public :: assimilation_is_active
 contains
     pure integer function instantaneous_sample(index, time) result(sample)
         integer, intent(in) :: index
@@ -65,6 +71,50 @@ contains
         active = .true.
         if (boundary_mode(index) == series_instantaneous) active = instantaneous_sample(index, time) > 0
     end function boundary_is_active
+
+    logical function assimilation_is_active( &
+        & index, &
+        & time) result(active)
+        integer, intent(in) :: index
+        real(real64), intent(in) :: time
+        integer :: cell
+        integer :: sample
+        integer :: first
+        real(real64) :: sample_time
+        real(real64) :: tolerance
+        logical :: observed
+
+        observed = boundary_is_active(index, time)
+        active = observed
+        ! Interpolation deliberately supplies a continuous target. Hydraulic outlets use boundary_is_active directly.
+        if (boundary_mode(index) /= series_instantaneous) return
+        cell = boundary_catchment(index)
+        if (boundary_index_by_catchment(cell) /= index) return
+        sample_time = floor((time + 1.e-7_real64)/model_timestep)*real(model_timestep, real64) + simulation_origin_time
+        tolerance = max(1.e-6_real64, 4*spacing(sample_time))
+        if (abs(sample_time - assimilation_sample_time(cell)) > tolerance) then
+            if (.not. observed) then
+                assimilation_observation_count(cell) = 0
+            elseif (abs(sample_time - assimilation_sample_time(cell) - model_timestep) <= tolerance) then
+                assimilation_observation_count(cell) = min(assimilation_observation_count(cell), &
+                    & huge(assimilation_observation_count(cell)) - 1) + 1
+            else
+                ! Supplied pre-start samples can establish a window without requiring a warm-up run.
+                sample = instantaneous_sample(index, time)
+                first = boundary_series_offset(boundary_series_index(index))
+                assimilation_observation_count(cell) = 1
+                do while (sample > first .and. &
+                    & assimilation_observation_count(cell) < assimilation_min_consecutive_observations)
+                    if (abs(boundary_series_time(sample) - boundary_series_time(sample - 1) - model_timestep) > &
+                        & tolerance) exit
+                    assimilation_observation_count(cell) = assimilation_observation_count(cell) + 1
+                    sample = sample - 1
+                end do
+            end if
+            assimilation_sample_time(cell) = sample_time
+        end if
+        active = observed .and. assimilation_observation_count(cell) >= assimilation_min_consecutive_observations
+    end function assimilation_is_active
 
     pure function boundary_value( &
         & index, &
@@ -137,7 +187,7 @@ contains
         integer :: i_catch
 
         i_catch = boundary_catchment(index)
-        observed = boundary_is_active(index, start_time)
+        observed = assimilation_is_active(index, start_time)
         trial = assimilation_flow(i_catch)
         if (observed) then
             observed_q = boundary_integral(index, start_time, start_time + duration)/duration

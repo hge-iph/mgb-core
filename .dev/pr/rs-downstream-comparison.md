@@ -1,5 +1,10 @@
 # RS downstream conditions and lateral connections
 
+Historical experiment: the results below precede removal of correction limits
+and the configurable assimilation response fraction and consecutive-observation
+gate. They document that revision's behavior rather than validating the current
+unrestricted controller defaults.
+
 The comparison covers 720 hourly advances from 20 February 2026 00:00 on the complete RS network. The core experiment uses external stage at nine outlets and lateral discharge assimilation at the 22 ONS stations. RS-legacy uses its original substitution, rating-curve, dry-cell, bankfull and Rio Grande outlet rules from revision `cd22d70`. The staged driver adapts restart and land wind forcing. The original legacy checkout is clean.
 
 The hourly wind input contains 610 measured speeds and 110 interpolated speeds. Each model receives the same precipitation and prescribed land wind. The core cold run loads the unevolved RS-equivalent initial state, and the warm run loads a mapped seven-day RS checkpoint. Both distribute internal face transfers through continuity. RS clears face momentum every substep, while core restores accepted face momentum across timesteps and restarts.

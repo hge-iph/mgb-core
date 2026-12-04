@@ -69,7 +69,10 @@ groups.
 | reference_discharge_coefficient | Coefficient in `Qref = coefficient * upstream_area_km2 ** exponent`; default 0.333, finite and positive. Qref is in m3/s and uses total upstream drainage area from `mini.gtp`, including the current catchment. Coefficient units are (m3/s)/(km2)^exponent. |
 | reference_discharge_exponent | Exponent in the reference-discharge law; default 0.7, finite and positive. |
 | muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
-| boundaries_enabled | 0 default, 1 enables discharge and local stage assimilation |
+| boundaries_enabled | 0 default, 1 loads local observation assimilation and downstream hydraulic conditions |
+| assimilation_timescale_fraction | Positive finite factor `f`; default 0.2. Local response time defaults to `f * model_timestep` seconds. An explicit site timescale overrides it. |
+| assimilation_min_consecutive_observations | Positive integer; default 3. Consecutive instantaneous observations required for a new local correction. One permits every available observation. |
+| lateral_connections_enabled | 0 default, 1 enables inertial floodplain connections |
 | wind_stress_enabled | 0 default, 1 enables directional wind momentum |
 
 Each switch accepts 0 or 1. Wind requires `routing_mode=1`;
@@ -171,10 +174,20 @@ Discharge is observed outgoing flow in m³/s. Stage is local water level in
 metres in the geometry datum at any inertial catchment. MC accepts nonnegative
 discharge observations only.
 
-The optional positive timescale defaults to one model timestep and must be
-finite. Observation corrections have no amplitude limit. Files with the retired
+The optional positive timescale defaults to `assimilation_timescale_fraction * model_timestep`
+and must be finite. With an hourly model timestep, the default fraction 0.2 gives
+720 seconds. An explicit timescale in a site row takes precedence. Observation
+corrections have no amplitude limit. Files with the retired
 maximum-flow field require its removal. Missing observations retain the last
 estimated lateral correction while freezing the observation update.
+
+Instantaneous local observations update only after
+`assimilation_min_consecutive_observations` consecutive model-timestep samples.
+An omitted row, timestamp-only row or `NA` breaks the sequence. An incomplete
+sequence preserves the held flow and preceding PI residual. A zero observation
+counts as available. Multiple routing substeps count the same observation once.
+Interpolated targets supply continuous forcing and bypass this gate. Downstream
+hydraulic conditions use their own availability and fallback directly.
 
 A labelled `kp` column enables per-site proportional feedback for discharge
 observations. The following header identifies the final numeric column; the
@@ -187,10 +200,10 @@ tributary 87 prescription discharge instantaneous tributary 3600 1
 lake 120 prescription stage interpolated lake 86400 0
 ```
 
-The gain is finite, nonnegative and dimensionless, with zero as its default.
+The gain is finite, nonnegative and dimensionless, with four as the discharge default.
 Positive gains use proportional–integral discharge feedback. The timescale
 continues to set integral response. Supply the timescale before a supplied gain.
-Existing rows may omit the gain, and existing files retain integral-only behavior.
+Rows may omit the gain to use the default. An explicit zero selects integral-only feedback.
 Stage observations accept zero as a placeholder in this column.
 
 The header is required before rows containing a gain. Its labels are
@@ -199,20 +212,35 @@ A later `boundary_id` header without `kp` ends that section. Downstream
 hydraulic records continue to use their separate format below. An unlabelled
 extra numeric field remains an error for the retired maximum-flow setting.
 
-The `assimilation_state_<timestamp>.txt` companion stores `site_id catchment flow`
-for integral-only discharge and stage sites. PI discharge sites add a fourth
-numeric value, the preceding discharge residual in m³/s. The reader accepts the
-earlier three-field records with zero proportional history. Missing observations
-preserve both saved PI quantities.
+The `assimilation_state_<timestamp>.txt` companion begins with
+`MGB_ASSIMILATION_STATE_V1`. Its records contain:
 
-The following instantaneous series activates the controller at 00:00 and
-03:00. Both missing records pause observation updates for their timestep. The last correction continues through continuity.
+```text
+site_id catchment flow previous_error consecutive_count sample_time
+```
+
+Flow and preceding discharge residual are in m³/s. The count stores the current
+instantaneous observation sequence. Sample time is the absolute Julian time in
+seconds of the last checked outer timestep, or -1 before any check. This memory
+preserves the gate when restarted input begins at the new simulation start.
+The reader accepts earlier `site_id catchment flow [previous_error]` records.
+Their count starts at zero; supplied pre-start observations can reconstruct a
+complete window. Unknown versions, malformed counts and nonfinite state produce
+an input error.
+
+With the default three-observation gate, this instantaneous series first updates
+at 02:00, holds its correction from 03:00 through 06:00, and updates again at
+07:00. Supplied pre-start observations can qualify the first model timestep.
 
 ```text
 1979 1 1 0 120.0
-1979 1 1 1 NA
-1979 1 1 2
-1979 1 1 3 140.0
+1979 1 1 1 125.0
+1979 1 1 2 130.0
+1979 1 1 3 NA
+1979 1 1 4
+1979 1 1 5 135.0
+1979 1 1 6 138.0
+1979 1 1 7 140.0
 ```
 
 The [assimilation formulation](../model/river-boundaries.md) describes
@@ -334,10 +362,11 @@ Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
 
-A run with discharge assimilation also writes `assimilation_state_DATE.txt`.
-Each record contains the site ID, catchment index and applied lateral flow in
-m³/s. A restart restores matching discharge sites and initializes other sites
-to zero. The two binary files retain their existing layouts.
+A run with local observations also writes `assimilation_state_DATE.txt`.
+The [observation record format](#river-observations-and-downstream-conditions)
+preserves the retained lateral flow, PI residual and consecutive-observation
+window for matching site IDs and catchments. The two binary files retain their
+existing layouts.
 
 ## Output files
 
@@ -389,7 +418,8 @@ per site and outer timestep. Volumes are artificial lateral water in m³.
 
 Requested is the raw controller or relaxation request. Accepted is the volume
 applied to routing and unmet is their signed difference. Gross additions and
-withdrawals are nonnegative. Inactive intervals record zero in every column.
+withdrawals are nonnegative. Missing observations and incomplete windows retain
+the previous flow estimate and continue recording its requested and applied water.
 
 ## Precision and compatibility
 

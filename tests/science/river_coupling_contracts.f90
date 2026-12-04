@@ -7,7 +7,9 @@ program river_coupling_contracts
         & boundary_series_index, &
         & boundary_series_offset, &
         & boundary_series_count
-    use config, only: series_instantaneous
+    use config, only: &
+        & series_instantaneous, &
+        & assimilation_min_consecutive_observations
     use state, only: assimilation_flow
     use state, only: &
         & accepted_volume, &
@@ -125,6 +127,7 @@ program river_coupling_contracts
     integer :: trial
 
     hru_count = 1
+    assimilation_min_consecutive_observations = 1
     call allocate_config( &
         & 1, &
         & 3)

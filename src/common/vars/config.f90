@@ -21,6 +21,7 @@ module config
     integer(int32) :: substitution_count
     integer(int32) :: timestep_count
     real(real32) :: model_timestep
+    real(real64) :: simulation_origin_time = 0 ! Absolute seconds for observation continuity across restarts.
     integer(int32) :: first_subbasin
     integer(int32) :: last_subbasin
 
@@ -129,6 +130,8 @@ module config
     integer(int32), parameter :: series_interval_mean = 3
     integer(int32), parameter :: series_instantaneous = 4
     integer(int32) :: boundaries_enabled = 0
+    real(real64) :: assimilation_timescale_fraction = 0.2_real64
+    integer(int32) :: assimilation_min_consecutive_observations = 3
     integer(int32) :: lateral_connections_enabled = 0
     integer(int32) :: wind_stress_enabled = 0
 

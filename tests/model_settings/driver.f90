@@ -13,10 +13,16 @@ program model_settings_driver
     use river_muskingum, only: calculate_muskingum_cunge_parameters, initialize_muskingum_cunge_routing, route_muskingum_cunge_network
     use hotstart_io, only: read_hotstart, write_hotstart
     use boundary_io, only: read_boundary_data
-    use river_prescribed_boundary, only: boundary_value, boundary_integral, boundary_is_active, discharge_correction_volume
+    use river_prescribed_boundary, only: &
+        & boundary_value, &
+        & boundary_integral, &
+        & boundary_is_active, &
+        & assimilation_is_active, &
+        & discharge_correction_volume
     implicit none
     character(30) :: mode
     logical :: active
+    logical :: substep_active
     real(real64) :: start_time, discharge, level, applied
     real(real64) :: initial_water
     integer, allocatable :: input_catchment_ids(:)
@@ -41,6 +47,42 @@ program model_settings_driver
         stop
     end if
     call prepare_catchment_inputs
+    if (mode == 'assimilation_settings') then
+        routing_downstream_catchment = downstream_catchment
+        call read_boundary_data
+        write (*, '(*(g0,1x))') 'RESULT', boundary_timescale(1), assimilation_timescale_fraction, &
+            & assimilation_min_consecutive_observations, boundary_proportional_gain(1)
+        stop
+    end if
+    if (mode == 'gate_trace' .or. mode == 'gate_pi') then
+        routing_method = routing_mode
+        routing_downstream_catchment = downstream_catchment
+        call read_boundary_data
+        call reset_river_interval_diagnostics(catchment_count, size(boundary_id))
+        assimilation_flow = 7
+        assimilation_previous_error = 3
+        do boundary_step = 0, 7
+            start_time = real(boundary_step, real64)*model_timestep
+            if (mode == 'gate_trace') then
+                active = assimilation_is_active(1, start_time)
+                substep_active = assimilation_is_active(1, start_time + 0.5_real64*model_timestep)
+                write (*, '(*(g0,1x))') 'RESULT', merge(1,0,boundary_is_active(1,start_time)), &
+                    & merge(1,0,active), merge(1,0,substep_active), assimilation_observation_count(1)
+            else
+                applied = discharge_correction_volume(1, start_time, real(model_timestep,real64), &
+                    & 5.0_real64, 100.0_real64*model_timestep)/model_timestep
+                write (*, '(*(g0,1x))') 'RESULT', applied, assimilation_flow(1), &
+                    & assimilation_previous_error(1), assimilation_observation_count(1)
+            end if
+        end do
+        stop
+    end if
+    if (mode == 'boundary_gain') then
+        routing_downstream_catchment = downstream_catchment
+        call read_boundary_data
+        write (*, '(*(g0,1x))') 'RESULT', boundary_proportional_gain(1)
+        stop
+    end if
     if (mode == 'boundary') then
         routing_downstream_catchment = downstream_catchment
         call read_boundary_data
@@ -125,6 +167,39 @@ program model_settings_driver
     groundwater_routing_volume = 0.0
     subsurface_routing_volume = 0.0
     surface_routing_volume = 0.0
+    if (mode == 'gate_restart' .or. mode == 'window_state') then
+        routing_downstream_catchment = downstream_catchment
+        call read_boundary_data
+        call read_hotstart
+        if (mode == 'window_state') then
+            write (*, '(*(g0,1x))') 'RESULT', assimilation_flow(1), assimilation_previous_error(1), &
+                & assimilation_observation_count(1), assimilation_sample_time(1)
+            stop
+        end if
+        active = assimilation_is_active(1, 0.0_real64)
+        active = assimilation_is_active(1, real(model_timestep,real64))
+        assimilation_flow = 7
+        assimilation_previous_error = 3
+        hour = 2
+        hotstart_write_mode = 2
+        call write_hotstart
+        assimilation_observation_count = 0
+        assimilation_sample_time = -1
+        assimilation_flow = -1
+        assimilation_previous_error = -1
+        call read_hotstart
+        initial_water = assimilation_observation_count(1)
+        simulation_origin_time = simulation_origin_time + 2*model_timestep
+        boundary_series_count = 1
+        boundary_series_time = 0
+        boundary_series_value = 10
+        active = assimilation_is_active(1, 0.0_real64)
+        substep_active = assimilation_is_active(1, 0.5_real64*model_timestep)
+        write (*, '(*(g0,1x))') 'RESULT', initial_water, merge(1,0,active), merge(1,0,substep_active), &
+            & assimilation_observation_count(1), assimilation_sample_time(1) - simulation_origin_time, &
+            & assimilation_flow(1), assimilation_previous_error(1)
+        stop
+    end if
     if (mode == 'controller_restart') then
         call read_boundary_data
         call reset_river_interval_diagnostics(catchment_count, size(boundary_id))

@@ -11,6 +11,7 @@ module boundary_io
     use attributes, only: catchment_subbasin
     use config, only: &
         & boundaries_enabled, &
+        & assimilation_timescale_fraction, &
         & boundary_discharge, &
         & boundary_stage, &
         & catchment_count, &
@@ -155,10 +156,15 @@ contains
                 error stop 'Unknown boundary condition; expected discharge or stage'
             end select
             boundary_timescale(boundary_index) = model_timestep
+            if (.not. downstream) boundary_timescale(boundary_index) = assimilation_timescale_fraction*model_timestep
             if (field_count >= 6) then
                 boundary_timescale(boundary_index) = numeric_setting(fields(6))
                 if (boundary_timescale(boundary_index) <= 0) error stop 'Observation timescale must be positive'
             end if
+            if (.not. ieee_is_finite(boundary_timescale(boundary_index)) .or. boundary_timescale(boundary_index) <= 0) &
+                & error stop 'Observation timescale must be finite and positive'
+            if (.not. downstream .and. boundary_condition(boundary_index) == boundary_discharge) &
+                & boundary_proportional_gain(boundary_index) = 4.0_real64
             if (.not. downstream .and. field_count == 7) then
                 boundary_proportional_gain(boundary_index) = numeric_setting(fields(7))
                 if (boundary_proportional_gain(boundary_index) < 0) error stop 'Proportional gain must be nonnegative'

@@ -21,6 +21,10 @@ also runs the architecture check and regression-harness unit tests.
 configuration values, restart precedence, canopy timestep scaling, configurable
 subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
 and compiled production routines with bounds checking.
+Observation checks cover the response fraction, integer consecutive-sample
+threshold, once-per-outer-step counting, held flow and PI residual through
+incomplete windows, hydraulic/interpolated bypass, pre-start samples and
+versioned restart history with no pre-start data in the resumed file.
 The boundary checks cover numeric proportional-gain columns, retained corrections,
 PI residual history, earlier checkpoint records, water shortages and both routing methods.
 
@@ -351,6 +355,11 @@ The runner requires NumPy. It compares six hourly discharge and level fields
 at selected sites with the checked-in reference, checks finite output across
 the network, and compares a three-hour restart against continuous routing.
 It also checks flow reversal, discharge shortage, missing stage fallback and
-simultaneous hydraulic and observation records at the same outlet. The
+simultaneous hydraulic and observation records at the same outlet.
+The pinned field comparison explicitly selects its original response fraction
+1, single-observation threshold and zero proportional gain. Separate cases
+exercise the current 0.2 fraction and three-observation gate, a valid sequence
+crossing a restart without earlier input rows, held corrections after the next
+gap, and immediate instantaneous outlet forcing. The
 local six-hour bundle is `runs/rs-hydraulics/rs-inertial-fixture.tar.gz`. Its
 `manifest.json` records SHA-256 digests for the prepared inputs and checkpoint.

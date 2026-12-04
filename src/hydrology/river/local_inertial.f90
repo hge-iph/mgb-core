@@ -88,6 +88,7 @@ module river_inertial
         & boundary_value, &
         & boundary_integral, &
         & boundary_is_active, &
+        & assimilation_is_active, &
         & discharge_correction_volume, &
         & record_correction
     use river_wind_stress, only: compute_wind_source
@@ -729,7 +730,7 @@ contains
 
         index = boundary_index_by_catchment(i_catch)
         if (index == 0) return
-        if (boundary_condition(index) == boundary_stage .and. boundary_is_active(index, start_time)) then
+        if (boundary_condition(index) == boundary_stage .and. assimilation_is_active(index, start_time)) then
             level = boundary_value(index, start_time)
             last = floodplain_point_count(i_catch) + 2
             if (level <= stage_table(1, i_catch)) then

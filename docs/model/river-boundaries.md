@@ -6,6 +6,19 @@ propagates the hydraulic response through the network. Each active catchment acc
 one observation type. Enable the sites with `boundaries_enabled=1`. The
 [I/O reference](../architecture/io-reference.md) gives the record layout and units.
 
+The global `&routing` defaults are:
+
+```fortran
+assimilation_timescale_fraction = 0.2
+assimilation_min_consecutive_observations = 3
+```
+
+The response time is $\tau=f\,\Delta t_{model}$, where the configured fraction
+is $f$ and the outer model timestep is in seconds. The default hourly response
+time is 720 seconds. A site's explicit `timescale_seconds` overrides this
+default. These controls apply to local assimilation; downstream hydraulic
+conditions use their own time series and fallback rules.
+
 ## Discharge
 
 Both routing methods use an integral controller with optional proportional feedback. For substep duration $\Delta t$,
@@ -16,8 +29,8 @@ $$
 L_{req}=L+\min(1,\Delta t/\tau)(Q_o-Q_s).
 $$
 
-The optional per-site proportional gain $K_p$ defaults to zero, which retains this
-integral update. For a positive gain, the controller also responds to the change
+The optional per-site proportional gain $K_p$ defaults to four. A supplied zero
+selects the integral-only update. For a positive gain, the controller also responds to the change
 in discharge residual $e=Q_o-Q_s$ since the preceding observed substep:
 
 $$
@@ -66,6 +79,17 @@ $$
 The lateral flow is $\Delta V/\Delta t$. The site retains this estimate for gaps and restarts. Each update moves storage toward
 the observation by a bounded fraction. For example, when the response time
 equals the hydraulic substep, half of the storage residual is applied.
+For a constant target and steady net physical inflow $D$, the post-update
+equilibrium is $V=V_o+\tau D$. A continuing water imbalance therefore requires
+a storage residual to sustain its compensating lateral flow. For local
+storage derivative $A=dV/dH$, the corresponding level bias is approximately
+$\tau D/A$. The discharge gain $K_p$ applies to discharge observations;
+the existing response time $\tau$ controls this level-relaxation bias.
+
+An isolated instantaneous level can revise the lateral flow that subsequent
+missing hours retain. A later reading can change that flow again, producing
+pulses as observation availability changes. Input cadence and datum alignment
+form part of an assimilation assessment alongside the hydraulic response.
 At an outlet a 20 m observation with the role `prescription` targets the local cell
 elevation. The downstream hydraulic condition still supplies the momentum boundary.
 
@@ -73,24 +97,36 @@ elevation. The downstream hydraulic condition still supplies the momentum bounda
 
 An `instantaneous` sample applies throughout the model timestep beginning at
 its timestamp. An omitted row, a timestamp-only row or case-insensitive `NA`
-makes that observation unavailable. During a gap, the controller keeps its last
+makes that observation unavailable. An update requires the configured number
+of consecutive samples spaced by the outer model timestep. The default is
+three; one permits each available sample. Zero counts as available. Routing
+substeps share one count for the outer timestep. Supplied pre-start samples can
+qualify the initial window.
+
+During a gap or incomplete window, the controller keeps its last
 estimate and continues applying that signed lateral flow through continuity.
-The estimate and proportional residual history stay fixed until another observation updates them. Water availability
+The estimate and proportional residual history stay fixed until a complete
+window permits another update. Water availability
 can reduce an actual withdrawal during the gap. The unmet volume is recorded
 and the held estimate remains available when water returns. Zero is a valid
 observation. A site with no observation history starts with zero correction.
 
 An `interpolated` series joins consecutive valid samples linearly across missing
-records. Discharge uses the integrated mean over each routing substep and stage
+records. This deliberately continuous target bypasses the instantaneous-sample
+gate. Discharge uses the integrated mean over each routing substep and stage
 uses its starting value. At least two valid samples must span the entire run,
 including the end of the final advanced interval. Two equal endpoint values
 represent a constant target.
 
-The optional timescale is in seconds and defaults to one model timestep.
+The optional site timescale is in seconds and defaults to the global fraction
+times the outer model timestep.
 A timestamped hot-start companion restores the retained lateral estimate for
 both discharge and stage observations, keyed by site ID and catchment. Discharge
-sites with a positive proportional gain also save their preceding residual.
-Earlier three-field companions restore the flow with zero proportional history.
+sites also save their preceding residual. The versioned companion stores the
+observation count and absolute last-sample time. A restart continues a valid
+sequence even when its input file contains only new observations. Earlier
+companions restore flow and optional proportional history with an empty window;
+provided pre-start samples can reconstruct it.
 A missing companion or newly introduced site starts with zero correction and
 zero residual history.
 The former maximum-flow field is retired and produces an input error so that
