@@ -124,11 +124,13 @@ V_i'=V_i+\Delta t_rQ_{net}
 $$
 
 Continuity clips negative volume to zero. An active observation then adds or
-withdraws a measured lateral volume. The factor $10^6/1000$ converts a
+withdraws an estimated lateral volume. The factor $10^6/1000$ converts a
 millimetre over a square kilometre to cubic metres. The resulting volume
 determines stage and flooded area before the next hydraulic substep.
-The retained neighbor-flow state belongs to the legacy binary restart layout;
-this branch introduces no additional lateral-connection solver.
+The accepted [lateral connection](lateral-connections.md) flows supply the
+net neighbor exchange. The legacy face-discharge slot remains in the binary
+restart layout; active connection momentum lives in the separate connection
+state and its companion file.
 
 ## Stage-area-volume representation
 

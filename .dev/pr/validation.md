@@ -1,5 +1,7 @@
 # Regression fixture release validation
 
+> Historical upstream release record: [original revision](https://github.com/hge-iph/mgb-core/blob/23f1a395d2c2c97baab744d8af814a53dedfdffe/.dev/pr/validation.md). Current river-extension behavior and validation are recorded in [river-extensions-review.md](river-extensions-review.md).
+
 The baseline source is `51e3813a7a9dc417ecb96ead0948670abe5c7445` (PR #22).
 The published fixture set is [regression-data-v1](https://github.com/hge-iph/mgb-core/releases/tag/regression-data-v1).
 Archive SHA-256: `def82c7c798642014e12de3aec472f079525164be8409dfdb6adfa13c3d41794`.
@@ -39,7 +41,7 @@ previous bytes, as listed in the release metadata.
 source /opt/intel/oneapi/setvars.sh --force
 FC=ifx cmake -S . -B build/ifx -DCMAKE_BUILD_TYPE=Release
 cmake --build build/ifx --parallel 4
-python3 runs/upstream-alignment/prepare-regression-release.py build/ifx/mgb_model
+python3 .dev/pr/prepare-regression-release.py build/ifx/mgb_model
 python3 -m unittest discover -s tests/regression
 python3 tests/regression/resolve_fixtures.py --cache-dir build/fixture-release/public-cache
 cmake -S . -B build/ifx -DMGB_REGRESSION_FIXTURES_DIR= -DMGB_REGRESSION_CACHE_DIR="$PWD/build/fixture-release/public-cache"

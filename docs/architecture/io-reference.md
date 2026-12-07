@@ -7,9 +7,9 @@ and GNU compilers retain the established physical record layouts.
 
 Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `static_input_io` owns static parameter, catchment, and floodplain inputs,
-`boundary_io`, `assimilation_io` and `wind_io` own the optional river extensions,
+`boundary_io`, `assimilation_io`, `wind_io` and `connection_io` read optional river inputs,
 `meteorological_io` owns climatology and forcing streams,
-`hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
+`hotstart_io` owns binary hotstarts, assimilation/connection companions and schedules, `log_io` owns the log,
 and `output_io` owns model output streams. `output_io` also writes physical exchange and artificial correction volumes. Scientific modules do not open or close model files.
 
 The [legacy runtime name mapping](../migration/runtime-names.md) lists the

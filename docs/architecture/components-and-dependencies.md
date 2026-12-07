@@ -56,6 +56,40 @@ procedures can load or restore values in these namespaces.
 | `river_inertial_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
 | `river_inertial_lateral_connections` | Evaluates signed open and overbank transfers and their timestep constraints. |
 
+## River method ownership
+
+```text
+hydrology/river/
+  series.f90
+  assimilation.f90
+  local_inertial/
+    routing.f90
+    boundary_conditions.f90
+    lateral_connections.f90
+    wind_stress.f90
+  muskingum_cunge/
+    routing.f90
+```
+
+`river_inertial` and `river_muskingum` expose their existing preparation,
+initialization and routing entry points. The runner selects the method and
+schedules those calls. Each method owns its numerical integration and storage
+adapter. Stage-to-storage relaxation belongs to local-inertial routing.
+Downstream hydraulic conditions, lateral connections and wind also belong to
+that method, with explicit `river_inertial_*` module names.
+
+The common `river_assimilation` module owns observation qualification,
+discharge PI feedback and artificial-water accounting used by both methods.
+`river_series` supplies shared pure sampling and integration kernels. Shared
+modules cannot import method implementations, and the two routing methods
+cannot import one another. The architecture checker enforces these import
+rules and the exact source locations.
+
+Input readers populate the existing flat variable namespaces. `output_io`
+writes both physical and artificial volume ledgers. `hotstart_io` owns binary
+state and both river companion formats. Numerical modules retain their
+scientific responsibilities without opening model files.
+
 ## Module dependencies
 
 The runner calls hydrology and I/O. Scientific coordinators call process

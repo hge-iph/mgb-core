@@ -359,6 +359,12 @@ floodplain topology/tables in inertial mode. The inertial initializer reads
 reference discharge, geometry and those prepared tables. `run_simulation` establishes method initial state and loads configured hotstarts.
 `run_hydrology_step` performs the outer-step sequence.
 
+River methods have separate `local_inertial/` and `muskingum_cunge/`
+directories. Their allowed imports are recorded in `SCIENCE_CALLS`, and
+`RIVER_PATHS` records exact module locations. A new method defines its own
+location and dependencies while common series and discharge-assimilation
+code remains independent of method implementations.
+
 A routing extension therefore includes its input/preparation calls,
 initialization, network integration and output exchanges. The current flags
 are binary. Several consumers test `routing_method == 1` or `== 0`, soil

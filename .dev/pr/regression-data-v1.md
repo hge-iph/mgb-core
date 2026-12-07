@@ -1,5 +1,7 @@
 # Magdalena regression data v1
 
+> Historical upstream release record: [original revision](https://github.com/hge-iph/mgb-core/blob/23f1a395d2c2c97baab744d8af814a53dedfdffe/.dev/pr/regression-data-v1.md). Current river-extension behavior and validation are recorded in [river-extensions-review.md](river-extensions-review.md).
+
 Pinned inputs and expected outputs for both Magdalena routing regressions at
 source commit `51e3813a7a9dc417ecb96ead0948670abe5c7445` (PR #22: ISO Fortran kinds,
 removal of `VOLATILE`, and `real64` model state). This release contains test
@@ -22,7 +24,7 @@ previous bytes, including empty files; `fixtures.json` lists those products.
 source /opt/intel/oneapi/setvars.sh --force
 FC=ifx cmake -S . -B build/ifx -DCMAKE_BUILD_TYPE=Release
 cmake --build build/ifx --parallel 4
-python3 runs/upstream-alignment/prepare-regression-release.py build/ifx/mgb_model
+python3 .dev/pr/prepare-regression-release.py build/ifx/mgb_model
 ```
 
 The preparation script uses the source checkout's original fixtures and
