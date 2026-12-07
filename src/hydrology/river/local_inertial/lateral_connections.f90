@@ -1,4 +1,4 @@
-module river_lateral_connections
+module river_inertial_lateral_connections
 
     use, intrinsic :: iso_fortran_env, only: &
         & real64
@@ -108,4 +108,4 @@ contains
         end associate
     end subroutine compute_connection_timestep
 
-end module river_lateral_connections
+end module river_inertial_lateral_connections

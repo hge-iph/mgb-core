@@ -88,7 +88,7 @@ attributes + config + forcing + parameters + state
 Each independent series has offsets and counts into packed time/value arrays.
 Pure series calculations receive numerical arrays. `river_assimilation`
 qualifies local observations and records artificial lateral water.
-`river_boundary_conditions` evaluates hydraulic forcing and records physical
+`river_inertial_boundary_conditions` evaluates hydraulic forcing and records physical
 exchange. The inertial solver separately integrates channel and lateral
 transfers.
 

@@ -105,7 +105,7 @@ program river_coupling_contracts
         & water_depth, &
         & water_surface_elevation, &
         & year
-    use river_lateral_connections, only: compute_connection_discharge
+    use river_inertial_lateral_connections, only: compute_connection_discharge
     use parameters, only: &
         & connection_count, &
         & connection_from_catchment, &

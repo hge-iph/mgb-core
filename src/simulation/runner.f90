@@ -17,8 +17,8 @@ module runner
     use boundary_io, only: read_boundary_data
     use assimilation_io, only: read_assimilation_data
     use wind_io, only: read_wind_data
-    use boundary_output_io, only: write_boundary_fluxes
-    use assimilation_output_io, only: write_assimilation_fluxes
+    use output_io, only: write_boundary_fluxes
+    use output_io, only: write_assimilation_fluxes
     use river_muskingum, only: validate_muskingum_assimilation
     implicit none
     private

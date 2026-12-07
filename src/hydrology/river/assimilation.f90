@@ -35,7 +35,7 @@ module river_assimilation
     implicit none
     private
     public :: assimilation_integral, observation_is_available
-    public :: assimilation_value, assimilation_is_active, discharge_correction_volume, stage_correction_volume
+    public :: assimilation_value, assimilation_is_active, discharge_correction_volume, record_assimilation_correction
 contains
     pure integer function assimilation_sample(index, time) result(sample)
         integer, intent(in) :: index
@@ -209,35 +209,6 @@ contains
         assimilation_added_volume(index) = assimilation_added_volume(index) + max(applied, 0.0_real64)
         assimilation_withdrawn_volume(index) = assimilation_withdrawn_volume(index) + max(-applied, 0.0_real64)
     end subroutine record_assimilation_correction
-    function stage_correction_volume( &
-        & index, &
-        & start_time, &
-        & duration, &
-        & target, &
-        & available_volume) result(applied)
-        integer, intent(in) :: index
-        real(real64), intent(in) :: start_time
-        real(real64), intent(in) :: duration
-        real(real64), intent(in) :: target
-        real(real64), intent(in) :: available_volume
-        real(real64) :: applied
-        real(real64) :: requested
-        integer :: cell
-        logical :: observed
-        cell = assimilation_catchment(index)
-        observed = assimilation_is_active(index, start_time)
-        if (observed) then
-            requested = duration/(assimilation_timescale_fraction*real(model_timestep, real64) + duration) &
-                & *(target - available_volume)
-        else
-            requested = duration*assimilation_flow(cell)
-        end if
-        applied = max(-available_volume, requested)
-        call record_assimilation_correction( &
-            & index, &
-            & requested, &
-            & applied)
-        if (observed) assimilation_flow(cell) = applied/duration
-    end function stage_correction_volume
+
 
 end module river_assimilation

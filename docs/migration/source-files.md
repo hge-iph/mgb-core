@@ -13,16 +13,16 @@ multiple modules after the refactor.
 | `celula.f90` | `hydrology/catchment/catchment.f90` | Catchment and HRU water balance<br><br>Consolidated into catchment procedures |
 | `condinic.f90` | `hydrology/catchment/catchment.f90` | Initial water-balance conditions<br><br>Absorbed into catchment initialization |
 | `evapo.f90` | `hydrology/catchment/surface_energy/evapotranspiration.f90` | Evapotranspiration demand and partitioning<br><br>Called by the HRU sequence |
-| `fint.f90` | `hydrology/river/local_inertial.f90` | Private linear interpolation for initial flooded area |
-| `flood_continuity.f90` | `hydrology/river/local_inertial.f90` | Local-inertial continuity update<br><br>Consolidated in inertial routing |
-| `flood_discharge.f90` | `hydrology/river/local_inertial.f90` | Local-inertial discharge calculation<br><br>Consolidated in inertial routing |
-| `flood_inercial.f90` | `hydrology/river/local_inertial.f90` | Inertial-routing timestep orchestration<br><br>Renamed and consolidated |
-| `flood_ini.f90` | `hydrology/river/local_inertial.f90` | Inertial-routing initialization<br><br>Consolidated in inertial routing |
+| `fint.f90` | `hydrology/river/local_inertial/routing.f90` | Private linear interpolation for initial flooded area |
+| `flood_continuity.f90` | `hydrology/river/local_inertial/routing.f90` | Local-inertial continuity update<br><br>Consolidated in inertial routing |
+| `flood_discharge.f90` | `hydrology/river/local_inertial/routing.f90` | Local-inertial discharge calculation<br><br>Consolidated in inertial routing |
+| `flood_inercial.f90` | `hydrology/river/local_inertial/routing.f90` | Inertial-routing timestep orchestration<br><br>Renamed and consolidated |
+| `flood_ini.f90` | `hydrology/river/local_inertial/routing.f90` | Inertial-routing initialization<br><br>Consolidated in inertial routing |
 | `flood_readfp.f90` | `io/static_input_io.f90` | Floodplain binary input<br><br>Moved to static I/O |
 | `flood_readhot.f90` | `io/hotstart_io.f90` | Hotstart state reads<br><br>Consolidated in hotstart I/O |
-| `flood_tab.f90` | `hydrology/river/local_inertial.f90` | Floodplain stage, area, and volume tables<br><br>Consolidated in inertial routing |
-| `flood_timestep.f90` | `hydrology/river/local_inertial.f90` | Inertial substep selection<br><br>Consolidated in inertial routing |
-| `flood_topo.f90` | `hydrology/river/local_inertial.f90` | Upstream topology construction<br><br>Consolidated in inertial routing |
+| `flood_tab.f90` | `hydrology/river/local_inertial/routing.f90` | Floodplain stage, area, and volume tables<br><br>Consolidated in inertial routing |
+| `flood_timestep.f90` | `hydrology/river/local_inertial/routing.f90` | Inertial substep selection<br><br>Consolidated in inertial routing |
+| `flood_topo.f90` | `hydrology/river/local_inertial/routing.f90` | Upstream topology construction<br><br>Consolidated in inertial routing |
 | `flood_writehot.f90` | `io/hotstart_io.f90` | Hotstart state writes<br><br>Consolidated in hotstart I/O |
 | `le_reserv.f90` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
 | `lecell.f90` | `io/static_input_io.f90`<br>`simulation/runner.f90` | Raw catchment inputs and scientific preparation |
@@ -32,18 +32,18 @@ multiple modules after the refactor.
 | `levar.f90` | `io/static_input_io.f90` | Vegetation parameters and climate-region assignments<br><br>Moved to static I/O |
 | `met_input_files.f90` | `io/meteorological_io.f90` | Open and close meteorological streams<br><br>Consolidated in meteorological I/O |
 | `modelo.f90` | `simulation/runner.f90` | Timestep loop and per-step process order<br><br>Reorganized into runner procedures |
-| `musk.f90` | `hydrology/river/muskingum_cunge.f90` | Muskingum-Cunge reach routing kernel<br><br>Consolidated and renamed |
-| `parcel.f90` | `hydrology/catchment/catchment.f90`<br>`hydrology/river/muskingum_cunge.f90` | Catchment and river parameter preparation<br><br>Split by responsibility |
-| `parcunge.f90` | `hydrology/river/muskingum_cunge.f90` | Muskingum-Cunge routing parameters<br><br>Consolidated in routing module |
+| `musk.f90` | `hydrology/river/muskingum_cunge/routing.f90` | Muskingum-Cunge reach routing kernel<br><br>Consolidated and renamed |
+| `parcel.f90` | `hydrology/catchment/catchment.f90`<br>`hydrology/river/muskingum_cunge/routing.f90` | Catchment and river parameter preparation<br><br>Split by responsibility |
+| `parcunge.f90` | `hydrology/river/muskingum_cunge/routing.f90` | Muskingum-Cunge routing parameters<br><br>Consolidated in routing module |
 | `radiacao.f90` | `hydrology/catchment/surface_energy/radiation.f90` | Net radiation calculations<br><br>Called by the HRU sequence |
 | `read_clim_avg.f90` | `io/meteorological_io.f90` | Monthly climatology input<br><br>Moved to meteorological I/O |
 | `read_infomgb.f90` | `io/configuration_io.f90` | Runtime namelist configuration<br><br>Moved and renamed |
 | `read_met.f90` | `io/meteorological_io.f90` | Meteorological forcing records<br><br>Moved to meteorological I/O |
-| `rede.f90` | `hydrology/river/muskingum_cunge.f90` | Network routing and substitution-flow handoff<br><br>Consolidated in Muskingum-Cunge routing |
+| `rede.f90` | `hydrology/river/muskingum_cunge/routing.f90` | Network routing and substitution-flow handoff<br><br>Consolidated in Muskingum-Cunge routing |
 | `semente.f90` | Removed | Unused random-seed initializer |
 | `simula.f90` | `simulation/runner.f90` | Run preparation, initialization, and execution<br><br>Reorganized into lifecycle procedures |
 | `solo.f90` | `hydrology/catchment/soil/water_balance.f90` | Soil-water balance<br><br>Called by the HRU sequence |
-| `stagearea.f90` | `hydrology/river/local_inertial.f90` | Stage-area interpolation<br><br>Moved into inertial routing |
+| `stagearea.f90` | `hydrology/river/local_inertial/routing.f90` | Stage-area interpolation<br><br>Moved into inertial routing |
 | `tempo.f90` | `simulation/main.f90` | Elapsed-time reporting through `system_clock` |
 | `utils_date.f90` | `common/date_time.f90` | Date parsing and formatting<br><br>Consolidated and renamed |
 | `utils_time.f90` | `common/date_time.f90` | Julian-day and timestep calculations<br><br>Consolidated and renamed |

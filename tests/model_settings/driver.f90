@@ -14,10 +14,10 @@ program model_settings_driver
     use hotstart_io, only: read_hotstart, write_hotstart
     use boundary_io, only: read_boundary_data
     use assimilation_io, only: read_assimilation_data
-    use river_boundary_conditions, only: record_boundary_exchange
-    use boundary_output_io, only: write_boundary_fluxes
-    use assimilation_output_io, only: write_assimilation_fluxes
-    use river_boundary_conditions, only: &
+    use river_inertial_boundary_conditions, only: record_boundary_exchange
+    use output_io, only: write_boundary_fluxes
+    use output_io, only: write_assimilation_fluxes
+    use river_inertial_boundary_conditions, only: &
         & boundary_value, &
         & boundary_integral, &
         & boundary_is_active

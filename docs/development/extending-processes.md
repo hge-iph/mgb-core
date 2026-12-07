@@ -29,10 +29,10 @@ file such as `CMakeLists.txt`.
 | Open-water HRU | `update_open_water` in `hydrology/catchment/open_water.f90` supplies runoff and evaporation for the separate water-HRU branch. |
 | Terrestrial routing | `route_catchment_runoff` in `hydrology/catchment/runoff_routing.f90` supplies the three stores and residence times to `release_linear_stores`. |
 | River network | `run_hydrology_step` in `simulation/runner.f90` selects `route_muskingum_cunge_network` or `route_inertial_flow` from `hydrology/river/`. |
-| Local observation assimilation | `discharge_correction_volume` and `stage_correction_volume` in `hydrology/river/assimilation.f90` request signed continuity corrections and record accepted water. |
-| Downstream hydraulics | `river_boundary_conditions` in `hydrology/river/boundary_conditions.f90` evaluates outlet forcing and records physical exchange; inertial routing applies it. |
-| Lateral connections | `river_lateral_connections` in `hydrology/river/lateral_connections.f90` evaluates open/overbank candidates and timestep bounds. |
-| Wind stress | `compute_wind_source` in `hydrology/river/inertial/wind_stress.f90` projects wind forcing into the momentum source. |
+| Local observation assimilation | `discharge_correction_volume` in shared `hydrology/river/assimilation.f90` supplies both methods; stage relaxation lives with inertial storage in `hydrology/river/local_inertial/routing.f90`. |
+| Downstream hydraulics | `river_inertial_boundary_conditions` in `hydrology/river/local_inertial/boundary_conditions.f90` evaluates outlet forcing and records physical exchange; inertial routing applies it. |
+| Lateral connections | `river_inertial_lateral_connections` in `hydrology/river/local_inertial/lateral_connections.f90` evaluates open/overbank candidates and timestep bounds. |
+| Wind stress | `compute_wind_source` in `hydrology/river/local_inertial/wind_stress.f90` projects wind forcing into the momentum source. |
 
 Radiation, interception, open-water accounting and terrestrial routing each
 have one implementation and no independent method selector. Their existing

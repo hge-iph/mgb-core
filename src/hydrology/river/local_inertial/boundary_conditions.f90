@@ -1,4 +1,4 @@
-module river_boundary_conditions
+module river_inertial_boundary_conditions
     use config, only: &
         & model_timestep, &
         & series_instantaneous, &
@@ -110,4 +110,4 @@ contains
         boundary_exported_volume(index) = boundary_exported_volume(index) + max(applied, 0.0_real64)
         boundary_imported_volume(index) = boundary_imported_volume(index) + max(-applied, 0.0_real64)
     end subroutine record_boundary_exchange
-end module river_boundary_conditions
+end module river_inertial_boundary_conditions

@@ -1,5 +1,5 @@
 module river_inertial
-    use river_lateral_connections, only: &
+    use river_inertial_lateral_connections, only: &
         & compute_connection_discharge, &
         & compute_connection_timestep
     use config, only: lateral_connections_enabled
@@ -83,7 +83,7 @@ module river_inertial
         & water_surface_elevation
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
-    use river_boundary_conditions, only: &
+    use river_inertial_boundary_conditions, only: &
         & boundary_value, &
         & boundary_integral, &
         & boundary_is_active, &
@@ -92,8 +92,8 @@ module river_inertial
         & assimilation_value, &
         & assimilation_is_active, &
         & discharge_correction_volume, &
-        & stage_correction_volume
-    use river_wind_stress, only: compute_wind_source
+        & record_assimilation_correction
+    use river_inertial_wind_stress, only: compute_wind_source
     implicit none
     private
     public :: prepare_inertial_routing, initialize_inertial_routing, route_inertial_flow
@@ -752,6 +752,40 @@ contains
         end if
         volume = volume + correction
     end subroutine assimilate_storage
+
+    function stage_correction_volume( &
+        & index, &
+        & start_time, &
+        & duration, &
+        & target, &
+        & available_volume) result(applied)
+        use config, only: assimilation_timescale_fraction
+        use forcing, only: assimilation_catchment
+        use state, only: assimilation_flow
+        integer, intent(in) :: index
+        real(real64), intent(in) :: start_time
+        real(real64), intent(in) :: duration
+        real(real64), intent(in) :: target
+        real(real64), intent(in) :: available_volume
+        real(real64) :: applied
+        real(real64) :: requested
+        integer :: cell
+        logical :: observed
+        cell = assimilation_catchment(index)
+        observed = assimilation_is_active(index, start_time)
+        if (observed) then
+            requested = duration/(assimilation_timescale_fraction*real(model_timestep, real64) + duration) &
+                & *(target - available_volume)
+        else
+            requested = duration*assimilation_flow(cell)
+        end if
+        applied = max(-available_volume, requested)
+        call record_assimilation_correction( &
+            & index, &
+            & requested, &
+            & applied)
+        if (observed) assimilation_flow(cell) = applied/duration
+    end function stage_correction_volume
 
     subroutine interpolate_stage_area( &
         & v, &

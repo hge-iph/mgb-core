@@ -1,4 +1,4 @@
-module river_wind_stress
+module river_inertial_wind_stress
 
     use, intrinsic :: iso_fortran_env, only: real32, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -56,4 +56,4 @@ contains
         end do
     end subroutine compute_wind_source
 
-end module river_wind_stress
+end module river_inertial_wind_stress

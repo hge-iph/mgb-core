@@ -49,12 +49,12 @@ procedures can load or restore values in these namespaces.
 | `soil_water_balance` | Selects the soil method and supplies the state for one catchment/HRU and coefficients for its subbasin/HRU. |
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
-| `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps and boundary conditions. |
-| `river_assimilation` | Gates observations, calculates discharge and stage corrections, and accounts for artificial lateral water. |
-| `river_boundary_conditions` | Evaluates downstream forcing and accounts for physical exchange at inertial outlets. |
+| `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps. Inertial routing also owns stage-to-storage relaxation and physical outlet conditions. |
+| `river_assimilation` | Gates observations, calculates shared discharge feedback, and accounts for artificial lateral water. |
+| `river_inertial_boundary_conditions` | Evaluates downstream forcing and accounts for physical exchange at inertial outlets. |
 | `river_series` | Samples or integrates timestamped data using pure functions. |
-| `river_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
-| `river_lateral_connections` | Evaluates signed open and overbank transfers and their timestep constraints. |
+| `river_inertial_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
+| `river_inertial_lateral_connections` | Evaluates signed open and overbank transfers and their timestep constraints. |
 
 ## Module dependencies
 
@@ -79,8 +79,8 @@ the two interval volume ledgers live in `state`. The runner resets the ledgers
 before routing advances an outer interval.
 
 Both river methods call `river_assimilation`. Inertial routing also calls
-`river_boundary_conditions`, `river_lateral_connections` and the inertial wind
-helper in `hydrology/river/inertial/wind_stress.f90`. The evaluators share pure
+`river_inertial_boundary_conditions`, `river_inertial_lateral_connections` and the inertial wind
+helper in `hydrology/river/local_inertial/wind_stress.f90`. The evaluators share pure
 sampling operations in `river_series`. The readers share text parsing in
 `series_io`.
 

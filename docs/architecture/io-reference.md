@@ -10,7 +10,7 @@ Runtime file ownership is centralized: `configuration_io` owns `config.nml`,
 `boundary_io`, `assimilation_io` and `wind_io` own the optional river extensions,
 `meteorological_io` owns climatology and forcing streams,
 `hotstart_io` owns hotstart files and schedules, `log_io` owns the log,
-and `output_io` owns model output streams. `boundary_output_io` and `assimilation_output_io` write physical exchange and artificial correction volumes. Scientific modules do not open or close model files.
+and `output_io` owns model output streams. `output_io` also writes physical exchange and artificial correction volumes. Scientific modules do not open or close model files.
 
 The [legacy runtime name mapping](../migration/runtime-names.md) lists the
 pre-refactor namelist groups, keys, filenames, and their current equivalents.
