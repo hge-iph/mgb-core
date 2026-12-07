@@ -116,8 +116,11 @@ $$
 
 where $CAP$ is the maximum daily capillary flux from `soil.par`. The depth
 added to the soil is $D_{cap}=d_{cap}\Delta t/86400$. After the HRU fluxes are
-aggregated, the corresponding volume is removed from the catchment
-groundwater reservoir and that reservoir is prevented from becoming negative.
+aggregated, the model subtracts the corresponding volume from the catchment
+groundwater reservoir and clamps the remaining store at zero. If the requested
+transfer exceeds that store, the calculation warns and retains the soil credit
+already applied. The resulting soil credit can therefore exceed the actual
+groundwater debit.
 
 ## Subsurface drainage
 

@@ -2,7 +2,7 @@ Ports the RS river capabilities into the modular core and replaces hard-coded su
 
 This is a substantial extension of the RS functionality: reusable time series replace case-specific switches, hydraulic boundaries and assimilation have independent ownership, artificial water is accounted explicitly, and observation gaps and restarts preserve controller state. These improvements concern model behavior, numerical accounting and usability; observational skill still depends on geometry, datum, forcing and gain selection.
 
-Closes #19. Closes #20. Review against `refactor/modularity`.
+Closes #19. Closes #20. Stacked on #26: this PR targets `refactor/modularity`; #26 separately targets `fix/explicit-model-settings`.
 
 ## Implemented behavior
 
@@ -32,10 +32,12 @@ Current checks use Linux x64, GNU Fortran 13.3, CMake Release:
 - Model-settings checks cover controller response, missing values, observation windows, independent inputs, withdrawals and restart compatibility. Migration checks cover preview, backups, shared series, timescale conflicts and failed preflight without partial writes.
 - The standalone regional RS verifier passes for stage/discharge/fallback, signed exchange, wind, lateral transfers and restarted assimilation gaps. Paired pre/post-separation configurations give byte-identical discharge/level outputs and identical numerical water ledgers across twelve regional scenarios.
 
+The latest upstream integration reconciles documentation while preserving source, build definitions and test registrations. [Integration record](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/pr/upstream-merge-2026-12.md).
+
 Current-patch Intel/Windows validation remains pending. [Implementation validation notes](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/pr/river-boundary-assimilation-separation.md).
 
 ## Remaining PR work and limitations
 
-The distributable RS regression bundle will be added later in this PR. Upstream conflicts will be resolved in the agreed later step. Comparison reports are awaiting curation.
+The distributable RS regression bundle will be added later in this PR. Comparison reports are awaiting curation.
 
 Held corrections can add or withdraw substantial water during long gaps; decay is deferred. Finite level relaxation can retain a flow-dependent bias, and level assimilation requires a compatible station datum. Existing dry-cell, Courant and Froude assumptions remain relevant. Scientific documentation distinguishes published support for feedback/nudging from the specific implementation and its chosen defaults. Rating curves remain deferred.

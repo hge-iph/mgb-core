@@ -30,8 +30,8 @@ PI residual history, earlier checkpoint records, water shortages and both routin
 
 The v2 parameter files supply final absolute resistance, WC, and Kinf values.
 The model reads these inputs directly. Tests stage the released inputs with
-the tracked configuration overrides and compare seven freshly generated
-reference outputs using the existing tolerances.
+the tracked configuration overrides and compare seven newly generated
+case-specific products against the released references using the existing tolerances.
 
 ## Release downloads and offline fixtures
 
@@ -140,12 +140,12 @@ directory while failed runs preserve it and print its path.
 
 ## Output comparisons and tolerances
 
-The compared outputs are:
+The manifests define seven case-specific output comparisons.
 
-- `discharge.bin`
-- `level.bin`
-- `total_water_storage.bin`
-- `flooded_area.bin`
+| Case | Compared products |
+| --- | --- |
+| `magdalena_inertial` | `discharge.bin`, `level.bin`, `total_water_storage.bin`, `flooded_area.bin` |
+| `magdalena_muskingum` | `discharge.bin`, `runoff.bin`, `total_water_storage.bin` |
 
 Each case manifest declares the inclusive simulation period. The runner reads
 catchment count and timestep length from the effective `input/config.nml`,
@@ -338,6 +338,29 @@ this branch's scope. Disposable feature investigations belong in `runs/`.
 The Magdalena inertial v2 reference predates the inherited junction-width fix.
 Its known tolerance failure is evaluated separately from paired same-compiler
 comparisons. Fixture references and tolerances retain their pinned values.
+
+## Extension validation
+
+The [extension guide](extending-processes.md) connects each test boundary to
+its implementation files. Method-level checks pass explicit numerical
+arguments to equation procedures. Configuration checks use the production
+namelist reader and process selection, so they expose IDs rejected before
+dispatch. Coupling checks exercise the actual caller and its accepted
+transfers, history and substeps.
+
+A new method receives checks selecting that method within the existing test
+registrations. The two default Magdalena configurations exercise the existing
+selections, with optional river extensions and hotstarts disabled. They do
+not establish enabled-feature or uninterrupted/restarted equivalence. The
+standalone regional verifier below supplies separate enabled-feature coverage.
+
+A refactor comparison can retain paired outputs from the same inputs, compiler
+and build configuration before and after a change. The pinned reference
+comparison and the paired comparison answer different questions. The upstream
+[PR validation record](https://github.com/hge-iph/mgb-core/blob/refactor/modularity/.dev/pr/modularity-validation.md)
+records the inherited junction-width mismatch and its paired-output evidence.
+An extension records its own numerical effects and intentionally revised
+scientific behavior.
 
 ## Standalone RS inertial regression
 

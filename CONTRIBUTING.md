@@ -70,8 +70,9 @@ scientific changes.
 
 Follow the detailed project standards:
 
-- [architecture and dependency rules](docs/architecture/components-and-dependencies.md);
+- [architecture and dependency rules](docs/architecture/components-and-dependencies.md).
 - [coding conventions](docs/development/coding-conventions.md).
+- [extending scientific processes and methods](docs/development/extending-processes.md).
 
 New identifiers, comments, documentation, build messages, and developer tools
 use English. Preserve numerical precision, record layouts, units, and
