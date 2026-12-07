@@ -19,7 +19,7 @@ storage and backwater flow. The formulations follow Fread (1993), Bates et al.
 | --- | --- | --- |
 | Configuration | `routing_mode=0` | `routing_mode=1` |
 | Representation | Hydrological reach routing | Local-inertial momentum and continuity |
-| Internal timestep | 24 equal substeps | Stability-controlled substeps |
+| Internal timestep | `muskingum_substep_count` equal substeps; default 24 | Stability-controlled substeps |
 | Discharge direction | Nonnegative downstream flow | Signed flow from water-surface gradients |
 | Floodplain | No dynamic floodplain storage | Stage-area-volume storage with surface fluxes |
 | Default initialization | Terrestrial baseflow propagated through the network | Reference discharge and geometry-derived depth and volume |
@@ -35,11 +35,36 @@ details are documented separately:
 
 ## River observations and external forcing
 
-Both routing methods assimilate outgoing discharge observations through local
-lateral flow. Inertial routing also assimilates stage through local storage.
-The [assimilation formulation](river-assimilation.md) defines the controller
-and its water budget. At an inertial outlet, a [downstream hydraulic boundary](river-boundaries.md) supplies external stage or discharge. Optional [wind stress](wind-stress.md) acts through
-the inertial momentum equation.
+Network inflow, downstream hydraulic conditions and local observations have
+separate roles:
+
+| Input or condition | Muskingum-Cunge | Local-inertial |
+| --- | --- | --- |
+| Ordinary river inflow | Routed upstream hydrographs and terrestrial flow | Upstream link flows and terrestrial flow in continuity |
+| Downstream hydraulic condition | No external stage/discharge input | Global slope/bankfull default; optional outlet stage/discharge series |
+| Local discharge observation | Signed artificial lateral correction; observed discharge is nonnegative | Signed artificial lateral correction; observed discharge can be signed |
+| Local stage observation | Unsupported | Artificial lateral correction from storage relaxation |
+
+The Muskingum-Cunge formulation calls its reach inflow an upstream boundary
+hydrograph. The model constructs that hydrograph from the network and runoff;
+the current input interface has no external upstream hydrograph table.
+Its downstream discharge follows the recurrence, without a downstream head
+or backwater calculation. The restriction on `boundaries.txt` belongs to the
+current implementation; prescribed inflow is compatible with Muskingum-Cunge
+routing in principle.
+
+The [assimilation formulation](river-assimilation.md) defines feedback and its
+water budget for both methods. At an inertial outlet, a
+[downstream hydraulic boundary](river-boundaries.md) supplies an external head
+or signed exchange. Each table accepts both instantaneous and interpolated
+series. A constant uses two equal interpolated endpoints. Missing hydraulic
+forcing selects the outlet fallback; missing observations retain the last
+artificial lateral correction. Optional [wind stress](wind-stress.md) and
+[lateral connections](lateral-connections.md) belong to inertial routing.
+
+The [river input migration](../migration/overview.md#river-boundary-and-substitution-migration)
+distinguishes the retained ordinary outlet behavior from the retired reservoir
+release and storage-cap process.
 
 ## Common reference discharge
 

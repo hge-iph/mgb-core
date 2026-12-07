@@ -80,10 +80,133 @@ The following upstream differences are deliberate feature integration:
   accounting and companion restart memory support these new exchanges.
   Artificial water remains an explicit source or sink in the model balance.
 
+The default outlet condition remains active independently of the new switch.
+Muskingum-Cunge has network-derived reach inflow and local discharge
+assimilation, but no external upstream hydrograph table or downstream
+stage/discharge input. Only inertial outlets accept `boundaries.txt`. These
+are implementation contracts, rather than a claim that specified inflow is
+fundamentally incompatible with Muskingum-Cunge.
+
+Explicit stage and bankfull conditions also introduce external depth into the
+CFL calculation. The inherited unconfigured outlet uses local depth alone.
+Adding `bankfull 0` can therefore change the substep sequence despite an
+unchanged physical head. This enabled-feature numerical difference is separate
+from preservation of the disabled default. The matched tests below establish
+both facts; they do not establish improved accuracy from the changed substeps.
+
 The PR does not introduce rating curves, decay, moving-average corrections,
 observation-time shifting or forecast orchestration. Long gaps can accumulate
 substantial artificial water. Stage relaxation can retain a flow-dependent
 bias; station and model datum must be compatible.
+
+## Matched comparison with upstream PR 26
+
+On 2026-12-07, an unmodified archive of upstream
+`23f1a395d2c2c97baab744d8af814a53dedfdffe` was built separately and compared
+with feature `3a8163a9d7a07b6aee4e4faf41cb426d12f34fab`.
+The documentation revision following this comparison changes no model source.
+Both builds use GNU Fortran 13.3.0, CMake 4.2.3, Release flags and OpenMP on
+Ubuntu 26.04.1 LTS x64. `OMP_DYNAMIC=FALSE` is common to every paired run.
+
+Each routing case uses 458 catchments, 296 subbasins, nine HRUs and 1,314 daily
+intervals labelled 1979-01-01 through 1982-08-06, with an 86,400-second model
+timestep. Both start cold, with the same initial-state defaults and supplied
+baseflow/geometry parameters. No hotstart is loaded or written. Precipitation
+and all nine other non-configuration input files are byte-identical between
+the two revisions. Meteorological optional series flags are zero, so the same
+monthly climatology applies. Inertial uses two threads and Courant alpha 0.3;
+Muskingum-Cunge uses the same default 24 routing substeps in each revision.
+Both retain the reference-discharge defaults 0.333 and 0.7.
+
+All common namelist assignments are equal. Upstream additionally has
+`reservoir_substitution_enabled=0` and `reservoir_count=0`; the feature
+configuration removes these retired keys. The four new extension switches
+default to zero. This matches physical conditions while respecting the two
+different input contracts. The same regression runner and pinned v2 fixture
+inventory stage both executables.
+
+| Routing case | Products compared | Paired result |
+| --- | --- | --- |
+| Inertial | Discharge, level, total water storage, flooded area | All four byte-identical; zero changed samples |
+| Muskingum-Cunge | Discharge, total water storage, runoff | All three byte-identical; zero changed samples |
+
+Each product contains 601,812 finite `float32` values. Across all seven files,
+the maximum absolute difference and RMSE are zero. Both Muskingum-Cunge runs
+pass the released references. Both inertial runs exceed the unchanged
+reference tolerances at the same 230805 discharge, 1886 level, 157799 storage
+and 53684 flooded-area samples. The inertial reference mismatch is inherited
+from upstream; this branch does not introduce it in the matched scenario.
+
+A second inertial pair changes the common global slope to 0.1 m/km. All four
+products remain byte-identical across revisions. This covers the retained
+positive-slope outlet path in addition to the ordinary zero-slope head.
+
+### Explicit fallback and the same physical head
+
+An additional feature run enables only `boundaries_enabled` and adds
+`outlet_458 458 downstream bankfull 0`. Catchment 458 is the effective outlet.
+The external head remains equal to the upstream zero-slope head, but the
+configured boundary also contributes bankfull depth to the CFL calculation.
+Relative to the unconfigured upstream run, the differences are:
+
+| Product | Maximum absolute difference | RMSE |
+| --- | --- | --- |
+| Discharge, m³/s | 72.3892 | 1.37420 |
+| Level, m | 0.0147324 | 0.000196447 |
+| Total water storage, mm | 1.13330 | 0.00844375 |
+| Flooded area, km² | 0.701911 | 0.00181946 |
+
+The largest discharge difference occurs at catchment 303 in the first daily
+interval (126.18255 versus 198.57170 m³/s), although the configured outlet is
+458. The timestep is common to the active network, so the discretization
+change affects interior cells as well as the outlet.
+
+An isolated diagnostic archive of feature `3a8163a` disables only the added
+bankfull-depth branch in `calculate_inertial_timestep`. With the same explicit
+record, all four outputs then match upstream byte for byte. This isolates the
+CFL extension as the cause; no solver change is applied to the working branch.
+The result establishes numerical sensitivity, rather than the accuracy of
+either timestep policy. Unifying those policies would be a separate scientific
+change requiring timestep-convergence evidence.
+
+A per-outlet slope of 0.1 m/km with the global slope left at zero agrees with
+the upstream global 0.1 m/km path to input-rounding precision: maximum discharge
+difference 0.0009765625 m³/s and maximum level difference 0.00000190735 m.
+The inherited global reader converts a `real32` slope, while per-outlet fields
+use `real64`. Equal decimal settings therefore need not have identical binary
+values. The I/O and numerical references now state both this precision
+distinction and the configured-head CFL rule.
+A diagnostic using per-outlet decimal `0.10000000623986131` reproduces the
+inherited global reader's converted binary slope exactly; all four products
+then match the upstream positive-slope run byte for byte. This isolates input
+precision as the cause of those small differences.
+
+### Scope and historical assumptions
+
+This comparison covers cold starts with reservoir substitution disabled,
+rather than the retired reservoir release/storage-cap process or feature-on
+agreement with RS-legacy. Restart and feature-on preservation against the
+preceding feature revision remain separate checks below. Upstream logs report
+zero general substitution gauges. Its unused general-substitution scalar and
+allocated flags lack explicit initialization in that source revision; measured
+GNU output equality is not a guarantee for arbitrary compiler or custom legacy
+substitution setup. Current code removes that retired state.
+
+Source inspection also finds an upstream reservoir-specific bounds risk:
+preparation marks links `-2`, while the old discharge routine tests only
+`i_down /= -1` before reading `river_length(i_down)`. A marked active link
+can therefore index below the array's lower bound. The matched runs do not
+enable that path, and no particular runtime outcome is inferred for it.
+Current routing treats all negative indices as external links and retires
+the reservoir-specific setup.
+
+Scripts, the unmodified upstream snapshot/build, staged inputs, SHA-256 values,
+per-file metrics, logs and the isolated CFL diagnostic are in ignored
+`runs/upstream-behavior/`. No reference file, tolerance, CTest registration or
+model source changes in this documentation revision.
+Strict MkDocs build, 417 local documentation links/anchors, architecture,
+Fortran layout and whitespace checks pass; the current model rebuild has no
+source changes to compile.
 
 ## Validation of this architecture revision
 
@@ -184,22 +307,22 @@ from the upstream delta because they were introduced only on this branch.
 | `docs/development/build.md` | Update | Update the eight-test registration description after reservoir retirement; preserve supported build baselines. |
 | `docs/development/continuous-integration.md` | Update | Update CI coverage from nine to eight tests after reservoir retirement; preserve platform guidance. |
 | `docs/development/extending-processes.md` | Update | Preserve upstream extension examples; update live method paths, exchanges and existing test scope. |
-| `docs/development/testing.md` | Update | Describe current eight registrations, known fixture mismatch and local-only regional coverage. |
-| `docs/migration/overview.md` | Update | Explain approved reservoir/substitution retirement and current local assimilation inputs. |
+| `docs/development/testing.md` | Update | Describe current registrations, inherited mismatch, matched-revision comparisons and local-only regional coverage. |
+| `docs/migration/overview.md` | Update | Distinguish retained outlet fallback from retired reservoir/substitution geometry, topology and water accounting. |
 | `docs/migration/routines-and-flow.md` | Update | Map legacy routines to actual method-owned implementations or explicit retirement. |
 | `docs/migration/runtime-names.md` | Update | Map legacy names and document the approved mixed-file migration. |
 | `docs/migration/shared-variables.md` | Update | Keep legacy identifiers intact; map live flat variables and mark removed interfaces retired. |
 | `docs/migration/source-files.md` | Update | Map old source files to current method directories and I/O ownership. |
 | `docs/model/lateral-connections.md` | Add | Describe connection equations, donor acceptance, geometry and state continuity. |
-| `docs/model/local-inertial-routing.md` | Update | Describe accepted lateral exchange, estimated correction volumes and configurable outlet behavior. |
+| `docs/model/local-inertial-routing.md` | Update | Describe continuity corrections, outlet behavior and the configured-head versus inherited CFL depth rules. |
 | `docs/model/model-processes.md` | Update | Describe live continuity, normal land calculations and independent river forcing. |
-| `docs/model/muskingum-cunge-routing.md` | Update | Describe the local discharge correction entering the existing recurrence. |
+| `docs/model/muskingum-cunge-routing.md` | Update | Distinguish network-derived reach inflow, unsupported hydraulic inputs and local feedback entering the recurrence. |
 | `docs/model/overview.md` | Update | Align the supported river capability overview with the active implementation. |
-| `docs/model/parameters-and-initial-state.md` | Update | Describe configurable outlet fallback and independent observation assimilation. |
+| `docs/model/parameters-and-initial-state.md` | Update | Describe inherited outlet cutoff, method support, per-outlet fallback and independent assimilation. |
 | `docs/model/references.md` | Update | Primary sources supporting nudging, hydraulic routing and numerical water-accounting principles. |
 | `docs/model/river-assimilation.md` | Add | Equations, timing, datum, gap memory, water budget and limitations without field-experiment narrative. |
-| `docs/model/river-boundaries.md` | Add | External stage/flow equations, configurable fallback and signed boundary exchange. |
-| `docs/model/river-routing.md` | Update | Connect both routing methods to their shared and method-specific river capabilities. |
+| `docs/model/river-boundaries.md` | Add | External stage/flow equations, outlet eligibility, fallback, CFL distinction and signed exchange. |
+| `docs/model/river-routing.md` | Update | Capability table separating network inflow, hydraulic conditions and assimilation in each method. |
 | `docs/model/wind-stress.md` | Add | Specify projection, meteorological bearings, interval timing and inherited solver restrictions. |
 | `mkdocs.yml` | Update | Expose the separate scientific river pages in navigation. |
 | `scripts/check_fortran_architecture.py` | Update | Enforce method ownership paths, shared-module independence and permitted I/O imports. |

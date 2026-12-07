@@ -63,12 +63,12 @@ groups.
 | --- | --- |
 | routing_mode | 0 Muskingum-Cunge, 1 local inertial |
 | thread_count | OpenMP thread count |
-| downstream_boundary_slope | Downstream slope in m/km |
+| downstream_boundary_slope | Default inertial outlet slope in m/km, independent of `boundaries_enabled`; converted values at or below 1e-12 m/m select bankfull external head. Muskingum-Cunge does not use it. |
 | courant_alpha | CFL stability factor |
 | reference_discharge_coefficient | Coefficient in `Qref = coefficient * upstream_area_km2 ** exponent`; default 0.333, finite and positive. Qref is in m3/s and uses total upstream drainage area from `mini.gtp`, including the current catchment. Coefficient units are (m3/s)/(km2)^exponent. |
 | reference_discharge_exponent | Exponent in the reference-discharge law; default 0.7, finite and positive. |
 | muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
-| boundaries_enabled | 0 default, 1 loads downstream hydraulic conditions |
+| boundaries_enabled | 0 default, 1 loads per-outlet downstream hydraulic conditions for active inertial outlets |
 | assimilation_enabled | 0 default, 1 loads local observation assimilation |
 | assimilation_timescale_fraction | Positive finite factor `f`; default 0.2. All local observations use a response time of `f * model_timestep` seconds. |
 | assimilation_min_consecutive_observations | Positive integer; default 3. Consecutive instantaneous observations required for a new local correction. One permits every available observation. |
@@ -76,9 +76,14 @@ groups.
 | wind_stress_enabled | 0 default, 1 enables directional wind momentum |
 
 Each extension switch independently accepts 0 or 1. Both routing methods support local discharge assimilation. Local stage assimilation, downstream hydraulic boundaries, lateral connections and wind stress require inertial routing (`routing_mode=1`). Only enabled extensions require their input files.
+The [routing capability table](../model/river-routing.md#river-observations-and-external-forcing)
+distinguishes network inflow, hydraulic conditions and local observations.
 The retired `/model/` keys `reservoir_method`, `reservoir_substitution_enabled` and
 `reservoir_count` produce a migration error even at their old disabled values.
-Observed release hydrographs migrate to local discharge sites in `assimilation.txt`.
+Observed release hydrographs migrate to local discharge sites in `assimilation.txt`;
+feedback replaces the former exact-release/storage-cap behavior. The
+[migration reference](../migration/overview.md#river-boundary-and-substitution-migration)
+records the changes to geometry, topology and water accounting.
 
 ### output
 
@@ -133,8 +138,11 @@ The new files use whitespace-separated tokens. Blank lines and `#` comments
 are ignored except for column headers that declare an optional assimilation gain. Numeric values
 must be finite. Catchment numbers are one-based positions in the core input
 ordering, rather than external station identifiers. IDs are unique within
-their table and at most 64 characters. Site, boundary and series IDs contain only
-letters, digits, underscores, hyphens and dots. The names `.` and `..` are invalid. Series references omit the `.txt` suffix.
+their table and at most 64 characters. Assimilation site IDs, boundary IDs and
+their series IDs contain only letters, digits, underscores, hyphens and dots.
+The names `.` and `..` are invalid. Wind-direction series IDs contain letters,
+digits, underscores and hyphens; dots are unsupported. Series references omit
+the `.txt` suffix.
 
 Boundary, assimilation and wind-direction series use timestamped text records:
 
@@ -146,17 +154,25 @@ Boundary, assimilation and wind-direction series use timestamped text records:
 ```
 
 Dates are valid, hours range from 0 to 23, and timestamps increase strictly.
+The format expresses whole hours; minute and second columns are unsupported.
 Wind-direction records require exactly five columns and finite numeric values.
 Boundary and assimilation records also accept a missing value written as `NA` (case-insensitive)
 or a timestamp-only row. Omitting a row also represents a missing sample.
-Inertial discharge can be negative; MC discharge is nonnegative. Zero is valid.
+Inertial discharge targets can be negative; Muskingum-Cunge discharge
+observations are nonnegative. Zero is valid. Artificial lateral corrections
+can have either sign in both routing methods.
 
 Interpolated boundary and assimilation series require two valid samples and coverage through
 `timestep_count * model_timestep` seconds after simulation start. The core
 advances the interval labeled by `simulation_end` as well. An hourly run labeled
 00:00 through 01:00 requires closing coverage through 02:00. Instantaneous
-boundary and observation timestamps align with model timestep starts and can cover any subset
-of the run. Wind-direction coverage follows its separate requirements below.
+boundary and observation numeric samples align with model timestep starts and
+can cover any subset of the run. Retained samples satisfy both the whole-hour
+format and alignment with `simulation_start + k * model_timestep`. Missing-value
+rows follow the calendar and ordering rules and are discarded before alignment
+validation. For example, hourly instantaneous numeric observations require a
+simulation start on a whole hour. Wind-direction
+coverage follows its separate requirements below.
 
 ### Local observation inputs
 
@@ -208,6 +224,11 @@ the controller, storage relaxation and treatment of intermittent observations.
 ### Downstream hydraulic inputs
 
 `boundaries_enabled=1` loads `input/boundaries.txt`. Each active inertial outlet accepts one hydraulic condition. A series ID selects `input/boundary_series/<id>.txt`. Boundary and assimilation IDs belong to independent tables. The same catchment and ID can occur once in each table.
+Eligibility uses the prepared routing topology: the downstream index is
+negative and the catchment belongs to an enabled subbasin with inertial
+routing. Preparation also makes the active catchment of greatest drainage
+area an outlet. A boundary row does not cut an interior link. Muskingum-Cunge
+rows are rejected; an empty table defines no overrides.
 
 ```text
 ocean 8529 downstream stage interpolated tide bankfull 0
@@ -223,6 +244,17 @@ metres above bankfull elevation. `slope` takes a positive slope in m/km.
 A standalone fallback applies throughout the simulation. The model-wide
 `downstream_boundary_slope` supplies the default. The outlet ledger records
 requested, accepted, unmet, gross exported and gross imported volumes in m³.
+The global slope remains read as `real32` before conversion, while per-outlet
+numeric fields are `real64`. Equal decimal slopes can therefore produce small
+rounding differences between the global and per-outlet forms. Both use the
+[inherited fallback cutoff](../model/river-boundaries.md#sampling-and-fallback).
+Hydraulic instantaneous values take effect immediately and missing intervals
+use fallback. The assimilation observation gate and held correction apply
+only to `assimilation.txt`.
+An explicit stage or bankfull definition also supplies depth to the CFL
+calculation. The unconfigured global outlet retains its local-depth rule;
+even `bankfull 0` can therefore change substeps while preserving the external
+head. See [boundary depth and timestep](../model/river-boundaries.md#boundary-depth-and-numerical-timestep).
 
 ### Lateral connection inputs
 
@@ -325,7 +357,8 @@ Record lengths are calculated from
 the actual single- or double-precision vectors, preserving compatibility between
 the validated Intel and Linux GNU builds.
 
-A run with local observations also writes `assimilation_state_DATE.txt`.
+A configured hotstart write with local observations also writes
+`assimilation_state_DATE.txt`.
 The [observation record format](#local-observation-inputs)
 preserves the retained lateral flow, PI residual and consecutive-observation
 window for matching site IDs and catchments. The two binary files retain their

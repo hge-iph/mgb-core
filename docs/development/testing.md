@@ -25,13 +25,44 @@ Observation checks cover the response fraction, integer consecutive-sample
 threshold, once-per-outer-step counting, held flow and PI residual through
 incomplete windows, hydraulic/interpolated bypass, pre-start samples and
 versioned restart history with no pre-start data in the resumed file.
-The boundary checks cover numeric proportional-gain columns, retained corrections,
+The assimilation checks cover numeric proportional-gain columns, retained corrections,
 PI residual history, earlier checkpoint records, water shortages and both routing methods.
 
 The v2 parameter files supply final absolute resistance, WC, and Kinf values.
 The model reads these inputs directly. Tests stage the released inputs with
 the tracked configuration overrides and compare seven newly generated
 case-specific products against the released references using the existing tolerances.
+
+## Comparing source revisions
+
+A published-reference check and a paired source-revision comparison answer
+different questions. The first measures agreement with the pinned release;
+the second measures the effect of a code change under matched conditions.
+Both results remain visible when an inherited reference mismatch exists.
+
+A paired comparison uses the same compiler, optimization, OpenMP settings,
+fixture bytes, initial state and common configuration values for each routing
+method. Retired zero-valued reservoir keys are removed only from the current
+configuration; the upstream configuration retains its disabled values.
+Extension switches are zero when checking ordinary routing. File hashes
+establish byte equality, and numerical comparisons report finite values,
+changed samples and maximum differences. Both runs can agree exactly while
+failing the same older reference.
+
+In the GNU Fortran 13.3 Release comparison of upstream PR #26 at `23f1a39`
+and feature revision `3a8163a`, all seven Magdalena products are byte-identical
+with extensions disabled. Muskingum-Cunge passes the published v2 reference;
+both inertial executables show the same inherited mismatch after the
+junction-width correction. The
+[current PR validation record](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/pr/river-extensions-review.md#matched-comparison-with-upstream-pr-26)
+records conditions and numerical results.
+
+An explicit boundary record is an enabled-feature comparison. Even a
+zero-offset bankfull record can change the
+[CFL timestep](../model/river-boundaries.md#boundary-depth-and-numerical-timestep)
+relative to the implicit default with the same head. A comparison therefore
+records both the physical target and the discretization path. Boundary
+exchange and assimilation corrections retain separate volume ledgers.
 
 ## Release downloads and offline fixtures
 
@@ -276,9 +307,9 @@ appears when either maximum error meets its threshold. The case manifest's
 
 The workflow uses Ubuntu 24.04, GNU Fortran 13, Python 3.12, and checksum-verified
 release fixtures. Numerical mismatches fail the job while preserving the HTML
-report generated after comparison. For example, the corrected Muskingum-Cunge
-calculation on `feature/river-extensions` at `f5fcf53` (PR #28) intentionally
-fails the existing discharge reference. A failed status therefore also applies
+report generated after comparison. The current inherited inertial reference
+mismatch also produces a failed job with a diagnostic report; the matched
+upstream comparison is documented above. A failed status therefore also applies
 to a run that successfully produces a diagnostic report. Setup, build, model
 startup, or model execution errors also fail the job and can leave no HTML.
 

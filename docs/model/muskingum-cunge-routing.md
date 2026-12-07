@@ -26,10 +26,19 @@ $$
 C_3=\frac{2K(1-X)-\Delta t_r}{2K(1-X)+\Delta t_r}.
 $$
 
-The upstream boundary is interpolated between the preceding and current
-catchment inflows over the substeps. Open-water evaporation associated with a
-water HRU is removed there, and each calculated discharge is limited to be
-nonnegative.
+The reach's upstream inflow hydrograph is constructed from routed upstream
+catchments and local terrestrial flow. It is interpolated between the preceding
+and current catchment inflows over the substeps. Open-water evaporation
+associated with a water HRU is removed there, and each calculated discharge is
+limited to be nonnegative.
+
+This inflow is the numerical upstream boundary of the recurrence. The current
+runtime interface has no external upstream hydrograph table and accepts
+`boundaries.txt` conditions only at inertial outlets. Muskingum-Cunge computes
+its outgoing discharge without using a downstream stage, water-surface
+gradient or backwater condition. `downstream_boundary_slope` has no effect on
+this method. A specified downstream stage therefore requires inertial routing
+under the current model contract.
 
 ## Celerity and reach parameters
 
@@ -94,3 +103,8 @@ initializer and replaces the routing state.
 A [discharge observation](river-assimilation.md#discharge-feedback) supplies a signed
 lateral inflow at the observed catchment on each substep. Missing observations retain the preceding estimate. The corrected
 hydrograph enters the existing downstream recurrence.
+The observed discharge is nonnegative; the artificial lateral correction can
+add or withdraw water. Feedback changes the routed response and does not
+replace the outgoing discharge with the observed value. The
+[migration reference](../migration/overview.md#river-boundary-and-substitution-migration)
+describes the distinction from the former substitution paths.
