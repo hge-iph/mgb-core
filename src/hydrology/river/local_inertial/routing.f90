@@ -2,85 +2,6 @@ module river_inertial
     use river_inertial_lateral_connections, only: &
         & compute_connection_discharge, &
         & compute_connection_timestep
-    use config, only: lateral_connections_enabled
-    use parameters, only: &
-        & connection_count, &
-        & connection_from_catchment, &
-        & connection_to_catchment
-    use state, only: connection_q
-    use forcing, only: &
-        & outlet_index, &
-        & outlet_slope, &
-        & outlet_offset
-    use config, only: &
-        & thread_count, &
-        & boundary_discharge
-    use attributes, only: &
-        & bankfull_depth, &
-        & catchment_area, &
-        & catchment_subbasin, &
-        & downstream_catchment, &
-        & floodplain_area, &
-        & floodplain_bottom_elevation, &
-        & floodplain_elevation, &
-        & floodplain_point_count, &
-        & n_manning, &
-        & river_length, &
-        & river_slope, &
-        & river_width
-    use config, only: &
-        & boundaries_enabled, &
-        & assimilation_enabled, &
-        & boundary_stage, &
-        & catchment_count, &
-        & courant_alpha, &
-        & downstream_water_surface_slope, &
-        & first_subbasin, &
-        & gravity, &
-        & last_subbasin, &
-        & model_timestep, &
-        & wind_stress_enabled
-    use forcing, only: &
-        & assimilation_index_by_catchment, &
-        & assimilation_condition, &
-        & boundary_condition, &
-        & wind_series_count, &
-        & wind_series_offset, &
-        & wind_series_time, &
-        & wind_series_value, &
-        & wind_speed
-    use parameters, only: &
-        & area_table, &
-        & reference_q, &
-        & routing_downstream_catchment, &
-        & stage_table, &
-        & upstream_topology, &
-        & volume_table, &
-        & wind_azimuth, &
-        & wind_direction_series_index, &
-        & wind_stress_coefficient
-    use state, only: &
-        & catchment_q_current, &
-        & channel_forward_volume, &
-        & channel_reverse_volume, &
-        & current_flooded_area, &
-        & current_water_volume, &
-        & et_output, &
-        & floodplain_infiltration, &
-        & flow_velocity, &
-        & grace_total_water_storage, &
-        & inertial_q, &
-        & neighbor_q, &
-        & open_water_et_output, &
-        & outgoing_q_current, &
-        & potential_open_water_et, &
-        & previous_water_volume, &
-        & stage_table_index, &
-        & surface_water_output, &
-        & throughfall, &
-        & total_water_storage, &
-        & water_depth, &
-        & water_surface_elevation
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     use river_inertial_boundary_conditions, only: &
@@ -102,6 +23,33 @@ contains
 
     subroutine route_inertial_flow( &
         & i_step)
+        use config, only: &
+            & lateral_connections_enabled, &
+            & boundary_discharge, &
+            & boundaries_enabled, &
+            & catchment_count, &
+            & courant_alpha, &
+            & model_timestep, &
+            & wind_stress_enabled
+        use parameters, only: &
+            & wind_azimuth, &
+            & wind_direction_series_index, &
+            & wind_stress_coefficient
+        use state, only: &
+            & water_surface_elevation
+        use forcing, only: &
+            & outlet_index, &
+            & boundary_condition, &
+            & wind_series_count, &
+            & wind_series_offset, &
+            & wind_series_time, &
+            & wind_series_value, &
+            & wind_speed
+        ! Symbols:
+        ! i_step        current model timestep index [1]
+        ! dt_route      selected inertial substep [s]
+        ! dt_elapsed    elapsed time in the current model step [s]
+        ! dt_remaining  model timestep duration [s]
         integer(int32), intent(in) :: i_step
         real(real64) :: dt_elapsed
         real(real64) :: dt_route
@@ -166,6 +114,38 @@ contains
     subroutine exchange_lateral_flow( &
         & dt, &
         & start_time)
+        use config, only: &
+            & lateral_connections_enabled, &
+            & boundary_discharge, &
+            & catchment_count, &
+            & first_subbasin, &
+            & last_subbasin, &
+            & model_timestep
+        use parameters, only: &
+            & connection_count, &
+            & connection_from_catchment, &
+            & connection_to_catchment, &
+            & routing_downstream_catchment
+        use state, only: &
+            & connection_q, &
+            & catchment_q_current, &
+            & current_flooded_area, &
+            & floodplain_infiltration, &
+            & flow_velocity, &
+            & inertial_q, &
+            & neighbor_q, &
+            & outgoing_q_current, &
+            & potential_open_water_et, &
+            & previous_water_volume, &
+            & throughfall, &
+            & water_depth, &
+            & water_surface_elevation
+        use forcing, only: &
+            & outlet_index, &
+            & boundary_condition
+        use attributes, only: &
+            & bankfull_depth, &
+            & catchment_subbasin
         real(real64), intent(in) :: start_time
         integer :: site
         real(real64), intent(in) :: dt
@@ -236,6 +216,21 @@ contains
     subroutine record_inertial_transfers( &
         & start_time, &
         & duration)
+        use config, only: &
+            & boundary_discharge, &
+            & boundaries_enabled, &
+            & catchment_count, &
+            & first_subbasin, &
+            & last_subbasin
+        use state, only: &
+            & channel_forward_volume, &
+            & channel_reverse_volume, &
+            & inertial_q
+        use forcing, only: &
+            & outlet_index, &
+            & boundary_condition
+        use attributes, only: &
+            & catchment_subbasin
         real(real64), intent(in) :: start_time
         real(real64), intent(in) :: duration
         real(real64) :: requested
@@ -264,6 +259,10 @@ contains
         end do
     end subroutine record_inertial_transfers
     subroutine prepare_inertial_routing
+        use parameters, only: &
+            & routing_downstream_catchment
+        use attributes, only: &
+            & downstream_catchment
 
         implicit none
         call build_flood_topology
@@ -271,12 +270,22 @@ contains
         routing_downstream_catchment = downstream_catchment
     end subroutine prepare_inertial_routing
     subroutine build_flood_topology
+        use config, only: &
+            & catchment_count
+        use parameters, only: &
+            & upstream_topology
+        use attributes, only: &
+            & downstream_catchment
 
         implicit none
 
-        integer(int32) :: i_catch      ! catchment index [1]
-        integer(int32) :: i_down       ! downstream-catchment index [1]
-        integer(int32) :: i_up_slot    ! upstream-topology slot index [1]
+        ! Symbols:
+        ! i_catch   catchment index [1]
+        ! i_down    downstream-catchment index [1]
+        ! i_up_slot upstream-topology slot index [1]
+        integer(int32) :: i_catch
+        integer(int32) :: i_down
+        integer(int32) :: i_up_slot
 
         upstream_topology = 0
 
@@ -291,17 +300,40 @@ contains
         end do
     end subroutine build_flood_topology
     subroutine build_floodplain_tables
+        use config, only: &
+            & catchment_count
+        use parameters, only: &
+            & area_table, &
+            & stage_table, &
+            & volume_table
+        use attributes, only: &
+            & bankfull_depth, &
+            & floodplain_area, &
+            & floodplain_bottom_elevation, &
+            & floodplain_elevation, &
+            & floodplain_point_count, &
+            & river_length, &
+            & river_width
 
         implicit none
 
-        integer(int32) :: i_catch             ! catchment index [1]
-        integer(int32) :: i_point             ! floodplain-point index [1]
-        real(real64) :: dz                    ! elevation increment [m]
-        real(real64) :: dv                    ! volume increment [m3]
-        real(real64) :: a_prev                ! preceding floodplain area [km2]
-        real(real64) :: a_curr                ! current floodplain area [km2]
-        real(real64) :: first_level_volume    ! first floodplain volume increment [m3]
-        real(real64) :: first_level_depth     ! first floodplain elevation interval [m]
+        ! Symbols:
+        ! i_catch  catchment index [1]
+        ! i_point  floodplain-point index [1]
+        ! dz       elevation increment [m]
+        ! dv       volume increment [m3]
+        ! a_prev   preceding floodplain area [km2]
+        ! a_curr   current floodplain area [km2]
+        ! first_level_depth first floodplain elevation interval [m]
+        ! first_level_volume first floodplain volume increment [m3]
+        integer(int32) :: i_catch
+        integer(int32) :: i_point
+        real(real64) :: dz
+        real(real64) :: dv
+        real(real64) :: a_prev
+        real(real64) :: a_curr
+        real(real64) :: first_level_volume
+        real(real64) :: first_level_depth
 
         do i_catch = 1, catchment_count
 
@@ -333,16 +365,48 @@ contains
         end do
     end subroutine build_floodplain_tables
     subroutine initialize_inertial_routing
+        use config, only: &
+            & catchment_count
+        use parameters, only: &
+            & area_table, &
+            & reference_q, &
+            & stage_table, &
+            & volume_table
+        use state, only: &
+            & current_flooded_area, &
+            & current_water_volume, &
+            & grace_total_water_storage, &
+            & inertial_q, &
+            & neighbor_q, &
+            & previous_water_volume, &
+            & stage_table_index, &
+            & water_depth, &
+            & water_surface_elevation
+        use attributes, only: &
+            & catchment_area, &
+            & floodplain_point_count, &
+            & n_manning, &
+            & river_length, &
+            & river_slope, &
+            & river_width
 
         implicit none
 
-        integer(int32) :: i_catch     ! catchment index [1]
-        integer(int32) :: n_points    ! stage-area table point count [1]
-        real(real64) :: c_r           ! hydraulic rating-curve scale [m^0.2 s^0.6]
-        real(real64) :: e_r           ! hydraulic rating-curve exponent [1]
-        real(real64) :: q             ! routed river discharge [m3/s]
-        real(real64) :: v             ! river-water volume [m3]
-        real(real64) :: a             ! flooded area [km2]
+        ! Symbols:
+        ! i_catch catchment index [1]
+        ! c_r       hydraulic rating-curve scale [m^0.2 s^0.6]
+        ! e_r       hydraulic rating-curve exponent [1]
+        ! q         routed river discharge [m3/s]
+        ! v         river-water volume [m3]
+        ! a         flooded area [km2]
+        ! n_points  stage-area table point count [1]
+        integer(int32) :: i_catch
+        integer(int32) :: n_points
+        real(real64) :: c_r
+        real(real64) :: e_r
+        real(real64) :: q
+        real(real64) :: v
+        real(real64) :: a
 
         neighbor_q = 0.0
         grace_total_water_storage = 0.0
@@ -368,19 +432,50 @@ contains
     subroutine calculate_inertial_timestep( &
         & start_time, &
         & dt_route)
+        use config, only: &
+            & boundaries_enabled, &
+            & boundary_stage, &
+            & catchment_count, &
+            & courant_alpha, &
+            & first_subbasin, &
+            & gravity, &
+            & last_subbasin, &
+            & model_timestep
+        use parameters, only: &
+            & stage_table
+        use state, only: &
+            & water_depth
+        use forcing, only: &
+            & outlet_index, &
+            & outlet_slope, &
+            & outlet_offset, &
+            & boundary_condition
+        use attributes, only: &
+            & bankfull_depth, &
+            & catchment_subbasin, &
+            & river_length
 
         implicit none
 
         real(real64), intent(in) :: start_time
+        ! Symbols:
+        ! i_catch      catchment index [1]
+        ! i_sub        subbasin index [1]
+        ! h_max        flow depth used by the CFL condition [m]
+        ! dt_route     selected inertial timestep [s]
+        ! dt_cand      candidate inertial timestep [s]
+        ! dt_min       minimum timestep bound [s]
+        ! dt_cfl       CFL timestep candidate [s]
+        ! dt_max       maximum timestep bound [s]
         integer :: site
-        real(real64), intent(out) :: dt_route    ! selected inertial timestep [s]
-        integer(int32) :: i_catch                ! catchment index [1]
-        integer(int32) :: i_sub                  ! subbasin index [1]
-        real(real64) :: h_max                    ! flow depth used by the CFL condition [m]
-        real(real64) :: dt_min                   ! minimum timestep bound [s]
-        real(real64) :: dt_cand                  ! candidate inertial timestep [s]
-        real(real64) :: dt_cfl                   ! CFL timestep candidate [s]
-        real(real64) :: dt_max                   ! maximum timestep bound [s]
+        real(real64), intent(out) :: dt_route
+        integer(int32) :: i_catch
+        integer(int32) :: i_sub
+        real(real64) :: h_max
+        real(real64) :: dt_min
+        real(real64) :: dt_cand
+        real(real64) :: dt_cfl
+        real(real64) :: dt_max
 
         dt_cand = real(model_timestep, real64)
 
@@ -419,6 +514,35 @@ contains
         & dt_route, &
         & wind_source, &
         & start_time)
+        use config, only: &
+            & thread_count, &
+            & boundary_discharge, &
+            & boundaries_enabled, &
+            & boundary_stage, &
+            & catchment_count, &
+            & downstream_water_surface_slope, &
+            & first_subbasin, &
+            & gravity, &
+            & last_subbasin
+        use parameters, only: &
+            & routing_downstream_catchment, &
+            & stage_table
+        use state, only: &
+            & flow_velocity, &
+            & inertial_q, &
+            & outgoing_q_current, &
+            & water_depth
+        use forcing, only: &
+            & outlet_index, &
+            & outlet_slope, &
+            & outlet_offset, &
+            & boundary_condition
+        use attributes, only: &
+            & bankfull_depth, &
+            & catchment_subbasin, &
+            & n_manning, &
+            & river_length, &
+            & river_width
 
         use omp_lib
 
@@ -430,6 +554,23 @@ contains
         real(real64) :: slope
         real(real64) :: offset
         real(real64) :: target
+        ! Symbols:
+        ! i_catch       catchment index [1]
+        ! i_sub         subbasin index [1]
+        ! i_down        downstream-catchment index [1]
+        ! z_up          upstream bed elevation [m]
+        ! z_down        downstream bed elevation [m]
+        ! y_up          upstream water-surface elevation [m]
+        ! y_down        downstream water-surface elevation [m]
+        ! h_flow        flow depth [m]
+        ! dx            flow-path length [m]
+        ! b_flow        river-flow width [m]
+        ! n_flow         Manning roughness [s/m^(1/3)]
+        ! q_width_prev   previous discharge per unit width [m2/s]
+        ! s_flow         water-surface slope [1]
+        ! q              updated discharge [m3/s]
+        ! q_numerator   inertial-equation momentum numerator [m2/s]
+        ! q_denominator inertial-equation friction denominator [1]
         integer :: site
 
         ! z_up          upstream bed elevation [m]
@@ -446,9 +587,9 @@ contains
         ! q_numerator   inertial-equation momentum numerator [m2/s]
         ! q_denominator inertial-equation friction denominator [1]
 
-        integer(int32) :: i_catch        ! catchment index [1]
-        integer(int32) :: i_sub          ! subbasin index [1]
-        integer(int32) :: i_down         ! downstream-catchment index [1]
+        integer(int32) :: i_catch
+        integer(int32) :: i_sub
+        integer(int32) :: i_down
         real(real64) :: z_up
         real(real64) :: z_down
         real(real64) :: y_up
@@ -594,6 +735,39 @@ contains
         & dt_route, &
         & dt_elapsed, &
         & dt_remaining)
+        use config, only: &
+            & thread_count, &
+            & assimilation_enabled, &
+            & catchment_count, &
+            & first_subbasin, &
+            & last_subbasin, &
+            & model_timestep
+        use parameters, only: &
+            & area_table, &
+            & stage_table, &
+            & upstream_topology, &
+            & volume_table
+        use state, only: &
+            & catchment_q_current, &
+            & current_flooded_area, &
+            & current_water_volume, &
+            & et_output, &
+            & floodplain_infiltration, &
+            & inertial_q, &
+            & neighbor_q, &
+            & open_water_et_output, &
+            & potential_open_water_et, &
+            & previous_water_volume, &
+            & stage_table_index, &
+            & surface_water_output, &
+            & throughfall, &
+            & total_water_storage, &
+            & water_depth, &
+            & water_surface_elevation
+        use attributes, only: &
+            & catchment_area, &
+            & catchment_subbasin, &
+            & floodplain_point_count
 
         use omp_lib
 
@@ -604,26 +778,47 @@ contains
         real(real64), intent(in) :: dt_elapsed
         real(real64), intent(in) :: dt_remaining
 
-        integer(int32) :: i_catch      ! catchment index [1]
-        integer(int32) :: i_sub        ! subbasin index [1]
-        integer(int32) :: n_up         ! upstream-catchment count [1]
-        real(real64) :: q_up           ! total upstream river discharge [m3/s]
-        real(real64) :: q_net          ! net horizontal discharge into river storage [m3/s]
-        real(real64) :: y              ! interpolated water-surface elevation [m]
-        real(real64) :: a              ! interpolated flooded area [km2]
-        real(real64) :: r              ! catchment runoff entering the river [m3/s]
-        real(real64) :: q              ! routed river discharge [m3/s]
-        real(real64) :: q_neighbor     ! net lateral river discharge [m3/s]
-        real(real64) :: p              ! precipitation [mm per model timestep]
-        real(real64) :: d_et           ! potential open-water evaporation [mm per model timestep]
-        real(real64) :: d_infil        ! floodplain infiltration [mm per model timestep]
-        real(real64) :: d_vertical     ! net vertical water-loss depth [mm per model timestep]
-        real(real64) :: a_flood        ! flooded area [km2]
-        real(real64) :: a_catch        ! catchment area [km2]
-        real(real64) :: v_prev         ! previous river-water volume [m3]
-        real(real64) :: v              ! updated river-water volume [m3]
-        real(real64) :: d_et_output    ! open-water evaporation output depth [mm per model timestep]
-        real(real64) :: d_storage      ! river-storage output depth [mm]
+        ! Symbols:
+        ! i_catch       catchment index [1]
+        ! i_sub         subbasin index [1]
+        ! n_up          upstream-catchment count [1]
+        ! r             catchment runoff entering the river [m3/s]
+        ! q             routed river discharge [m3/s]
+        ! q_up          total upstream river discharge [m3/s]
+        ! q_neighbor    net lateral river discharge [m3/s]
+        ! q_net         net horizontal discharge into river storage [m3/s]
+        ! p             precipitation [mm per model timestep]
+        ! d_et          potential open-water evaporation [mm per model timestep]
+        ! d_infil       floodplain infiltration [mm per model timestep]
+        ! d_vertical    net vertical water-loss depth [mm per model timestep]
+        ! a_flood       flooded area [km2]
+        ! a_catch       catchment area [km2]
+        ! v_prev        previous river-water volume [m3]
+        ! v             updated river-water volume [m3]
+        ! d_et_output   open-water evaporation output depth [mm per model timestep]
+        ! d_storage     river-storage output depth [mm]
+        ! y             interpolated water-surface elevation [m]
+        ! a             interpolated flooded area [km2]
+        integer(int32) :: i_catch
+        integer(int32) :: i_sub
+        integer(int32) :: n_up
+        real(real64) :: q_up
+        real(real64) :: q_net
+        real(real64) :: y
+        real(real64) :: a
+        real(real64) :: r
+        real(real64) :: q
+        real(real64) :: q_neighbor
+        real(real64) :: p
+        real(real64) :: d_et
+        real(real64) :: d_infil
+        real(real64) :: d_vertical
+        real(real64) :: a_flood
+        real(real64) :: a_catch
+        real(real64) :: v_prev
+        real(real64) :: v
+        real(real64) :: d_et_output
+        real(real64) :: d_storage
 
         surface_water_output = 0.0
 
@@ -719,6 +914,17 @@ contains
         & duration, &
         & q, &
         & volume)
+        use config, only: &
+            & boundary_stage
+        use parameters, only: &
+            & area_table, &
+            & stage_table, &
+            & volume_table
+        use forcing, only: &
+            & assimilation_index_by_catchment, &
+            & assimilation_condition
+        use attributes, only: &
+            & floodplain_point_count
         integer, intent(in) :: i_catch
         real(real64), intent(in) :: start_time
         real(real64), intent(in) :: duration
@@ -759,9 +965,13 @@ contains
         & duration, &
         & target, &
         & available_volume) result(applied)
-        use config, only: assimilation_timescale_fraction
-        use forcing, only: assimilation_catchment
-        use state, only: assimilation_flow
+        use config, only: &
+            & model_timestep, &
+            & assimilation_timescale_fraction
+        use state, only: &
+            & assimilation_flow
+        use forcing, only: &
+            & assimilation_catchment
         integer, intent(in) :: index
         real(real64), intent(in) :: start_time
         real(real64), intent(in) :: duration
@@ -798,22 +1008,38 @@ contains
         & n_catch, &
         & y, &
         & a)
+        use parameters, only: &
+            & stage_table
 
         implicit none
 
-        integer(int32), intent(in) :: i_catch                ! catchment index [1]
-        integer(int32), intent(in) :: n_catch                ! catchment table count [1]
-        integer(int32), intent(in) :: n_pts(n_catch)         ! stage-table point count [1]
-        integer(int32), intent(inout) :: j_stage(n_catch)    ! current stage-table index [1]
-        real(real64), intent(in) :: v(n_catch)               ! current water volume [m3]
-        real(real64), intent(in) :: vt(102, n_catch)         ! tabulated water volume [m3]
-        real(real64), intent(in) :: st(102, n_catch)         ! tabulated stage [m]
-        real(real64), intent(in) :: at(102, n_catch)         ! tabulated flooded area [km2]
-        real(real64), intent(out) :: y                       ! interpolated stage [m]
-        real(real64), intent(out) :: a                       ! interpolated flooded area [km2]
-        real(real64) :: f                                    ! interpolation fraction [1]
-        real(real64) :: dv                                   ! tabulated volume interval [m3]
-        real(real64) :: v_excess                             ! volume above the tabulated range [m3]
+        ! Symbols:
+        ! i_catch catchment index [1]
+        ! n_catch catchment table count [1]
+        ! j_stage current stage-table index [1]
+        ! n_pts   stage-table point count [1]
+        ! v       current water volume [m3]
+        ! vt      tabulated water volume [m3]
+        ! st      tabulated stage [m]
+        ! at      tabulated flooded area [km2]
+        ! f       interpolation fraction [1]
+        ! y       interpolated stage [m]
+        ! a       interpolated flooded area [km2]
+        ! dv      tabulated volume interval [m3]
+        ! v_excess volume above the tabulated range [m3]
+        integer(int32), intent(in) :: i_catch
+        integer(int32), intent(in) :: n_catch
+        integer(int32), intent(in) :: n_pts(n_catch)
+        integer(int32), intent(inout) :: j_stage(n_catch)
+        real(real64), intent(in) :: v(n_catch)
+        real(real64), intent(in) :: vt(102, n_catch)
+        real(real64), intent(in) :: st(102, n_catch)
+        real(real64), intent(in) :: at(102, n_catch)
+        real(real64), intent(out) :: y
+        real(real64), intent(out) :: a
+        real(real64) :: f
+        real(real64) :: dv
+        real(real64) :: v_excess
 
         do
             if ((v(i_catch) >= vt(j_stage(i_catch), i_catch)) .and. &

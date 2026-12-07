@@ -46,7 +46,6 @@ module parameters
     real(real64), allocatable :: volume_table(:, :)
     real(real64), allocatable :: area_table(:, :)
     integer(int32), allocatable :: routing_downstream_catchment(:)
-    integer(int32), allocatable :: substitution_catchment(:)
 
     real(real64), allocatable :: wind_azimuth(:)
     real(real64), allocatable :: wind_stress_coefficient(:)
@@ -101,7 +100,6 @@ contains
         allocate (volume_table(102, catchment_count))
         allocate (area_table(102, catchment_count))
         allocate (routing_downstream_catchment(catchment_count))
-        allocate (substitution_catchment(max_subbasin_count))
     end subroutine allocate_parameters
 
     subroutine deallocate_parameters
@@ -112,7 +110,6 @@ contains
         if (allocated(wind_azimuth)) deallocate (wind_azimuth)
         if (allocated(wind_stress_coefficient)) deallocate (wind_stress_coefficient)
         if (allocated(wind_direction_series_index)) deallocate (wind_direction_series_index)
-        if (allocated(substitution_catchment)) deallocate (substitution_catchment)
         if (allocated(routing_downstream_catchment)) deallocate (routing_downstream_catchment)
         if (allocated(area_table)) deallocate (area_table)
         if (allocated(volume_table)) deallocate (volume_table)

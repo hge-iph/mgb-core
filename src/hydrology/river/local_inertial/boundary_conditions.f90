@@ -1,10 +1,8 @@
 module river_inertial_boundary_conditions
     use config, only: &
         & model_timestep, &
-        & series_instantaneous, &
-        & series_constant
+        & series_instantaneous
     use forcing, only: &
-        & boundary_constant_value, &
         & boundary_mode, &
         & boundary_series_count, &
         & boundary_series_index, &
@@ -57,9 +55,7 @@ contains
         integer :: last
         integer :: series_index
         integer :: sample
-        if (boundary_mode(index) == series_constant) then
-            value = boundary_constant_value(index)
-        elseif (boundary_mode(index) == series_instantaneous) then
+        if (boundary_mode(index) == series_instantaneous) then
             sample = boundary_sample(index, time)
             value = 0
             if (sample > 0) value = boundary_series_value(sample)
@@ -82,9 +78,7 @@ contains
         integer :: first
         integer :: last
         integer :: series_index
-        if (boundary_mode(index) == series_constant) then
-            volume = boundary_constant_value(index)*(end_time - start_time)
-        elseif (boundary_mode(index) == series_instantaneous) then
+        if (boundary_mode(index) == series_instantaneous) then
             volume = boundary_value(index, start_time)*(end_time - start_time)
         else
             series_index = boundary_series_index(index)

@@ -40,13 +40,14 @@ program model_settings_driver
     hotstart_input_directory = './hotstart/'
     call read_model_configuration
     if (mode == 'config') stop
-    substitution_count = 0
     call allocate_config(catchment_count, timestep_count)
     call allocate_attributes(catchment_count, hru_count)
     call allocate_parameters(catchment_count, subbasin_count, hru_count, climate_region_count, &
         & max_hru_count, max_subbasin_count, max_muskingum_reach_count)
     call allocate_state(catchment_count, hru_count, max_muskingum_reach_count, muskingum_substep_count)
-    call allocate_forcing(catchment_count, substitution_count, timestep_count)
+    call allocate_forcing( &
+        & catchment_count, &
+        & timestep_count)
     open (io_unit_log, file='model.log')
     if (mode == 'raw') then
         allocate (input_catchment_ids(catchment_count))
@@ -121,13 +122,13 @@ program model_settings_driver
         end do
         stop
     end if
-    if (mode == 'boundary_gain') then
+    if (mode == 'assimilation_gain') then
         routing_downstream_catchment = downstream_catchment
         call read_assimilation_data
         write (*, '(*(g0,1x))') 'RESULT', assimilation_proportional_gain(1)
         stop
     end if
-    if (mode == 'boundary') then
+    if (mode == 'assimilation') then
         routing_downstream_catchment = downstream_catchment
         call read_assimilation_data
         call reset_river_interval_diagnostics( &
@@ -202,7 +203,6 @@ program model_settings_driver
         write (*, '(*(g0,1x))') 'RESULT', reference_q(1), surface_resistance(1,1,1)
         stop
     end if
-    substitution_enabled = 0
     time_of_concentration = 1000000.0
     call initialize_catchment
     initial_water = soil_water_storage(1,1)

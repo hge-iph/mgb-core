@@ -114,19 +114,25 @@ class ArchitectureCheckerTests(unittest.TestCase):
             for helper in ("river_inertial_boundary_conditions", "river_inertial_lateral_connections",
                            "river_inertial_wind_stress", "river_inertial"):
                 with self.subTest(consumer=consumer, helper=helper):
+                    for path in (self.src / "hydrology").rglob("*.f90"):
+                        path.unlink()
                     self.write(RIVER_PATHS[helper], self.behavior_module(helper))
                     self.write(RIVER_PATHS[consumer], self.behavior_module(consumer,
                                f"use {helper}, only: value\n"))
-                    self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+                    expected = f"forbidden dependency {consumer} -> {helper}"
+                    self.assertTrue(any(expected in error for error in check_tree(self.src)))
 
     def test_routing_methods_cannot_import_each_other(self):
         for consumer, dependency in (("river_inertial", "river_muskingum"),
                                      ("river_muskingum", "river_inertial")):
             with self.subTest(consumer=consumer):
+                for path in (self.src / "hydrology").rglob("*.f90"):
+                    path.unlink()
                 self.write(RIVER_PATHS[dependency], self.behavior_module(dependency))
                 self.write(RIVER_PATHS[consumer], self.behavior_module(consumer,
                            f"use {dependency}, only: value\n"))
-                self.assertTrue(any("forbidden dependency" in error for error in check_tree(self.src)))
+                expected = f"forbidden dependency {consumer} -> {dependency}"
+                self.assertTrue(any(expected in error for error in check_tree(self.src)))
 
     def test_application_approved_dependencies_are_accepted(self) -> None:
         for name in ("attributes", "config", "forcing", "parameters", "state"):

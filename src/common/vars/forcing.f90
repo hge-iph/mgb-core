@@ -17,7 +17,6 @@ module forcing
     real(real32), allocatable :: solar_input(:)
     real(real32), allocatable :: air_pressure(:)
     real(real32), allocatable :: precipitation(:)
-    real(real32), allocatable :: substituted_q(:, :)
 
     character(64), allocatable :: assimilation_id(:)
     integer(int32), allocatable :: assimilation_catchment(:)
@@ -26,7 +25,6 @@ module forcing
     integer(int32), allocatable :: assimilation_series_index(:)
     integer(int32), allocatable :: assimilation_series_offset(:)
     integer(int32), allocatable :: assimilation_series_count(:)
-    real(real64), allocatable :: assimilation_constant_value(:)
     real(real64), allocatable :: assimilation_series_time(:)
     real(real64), allocatable :: assimilation_series_value(:)
     real(real64), allocatable :: assimilation_proportional_gain(:)
@@ -44,7 +42,6 @@ module forcing
     integer(int32), allocatable :: boundary_series_count(:)
     integer(int32), allocatable :: wind_series_offset(:)
     integer(int32), allocatable :: wind_series_count(:)
-    real(real64), allocatable :: boundary_constant_value(:)
     real(real64), allocatable :: boundary_series_time(:)
     real(real64), allocatable :: boundary_series_value(:)
     real(real64), allocatable :: wind_series_time(:)
@@ -54,10 +51,8 @@ contains
 
     subroutine allocate_forcing( &
         & catchment_count, &
-        & substitution_count, &
         & timestep_count)
         integer(int32), intent(in) :: catchment_count
-        integer(int32), intent(in) :: substitution_count
         integer(int32), intent(in) :: timestep_count
         allocate (assimilation_index_by_catchment(catchment_count))
         allocate (outlet_index(catchment_count))
@@ -76,7 +71,6 @@ contains
         allocate (solar_input(catchment_count))
         allocate (air_pressure(catchment_count))
         allocate (precipitation(catchment_count))
-        allocate (substituted_q(substitution_count, timestep_count))
     end subroutine allocate_forcing
 
     subroutine deallocate_forcing
@@ -92,7 +86,6 @@ contains
         if (allocated(assimilation_series_index)) deallocate (assimilation_series_index)
         if (allocated(assimilation_series_offset)) deallocate (assimilation_series_offset)
         if (allocated(assimilation_series_count)) deallocate (assimilation_series_count)
-        if (allocated(assimilation_constant_value)) deallocate (assimilation_constant_value)
         if (allocated(assimilation_series_time)) deallocate (assimilation_series_time)
         if (allocated(assimilation_series_value)) deallocate (assimilation_series_value)
         if (allocated(boundary_id)) deallocate (boundary_id)
@@ -104,12 +97,10 @@ contains
         if (allocated(boundary_series_count)) deallocate (boundary_series_count)
         if (allocated(wind_series_offset)) deallocate (wind_series_offset)
         if (allocated(wind_series_count)) deallocate (wind_series_count)
-        if (allocated(boundary_constant_value)) deallocate (boundary_constant_value)
         if (allocated(boundary_series_time)) deallocate (boundary_series_time)
         if (allocated(boundary_series_value)) deallocate (boundary_series_value)
         if (allocated(wind_series_time)) deallocate (wind_series_time)
         if (allocated(wind_series_value)) deallocate (wind_series_value)
-        if (allocated(substituted_q)) deallocate (substituted_q)
         if (allocated(precipitation)) deallocate (precipitation)
         if (allocated(air_pressure)) deallocate (air_pressure)
         if (allocated(solar_input)) deallocate (solar_input)
@@ -137,7 +128,6 @@ contains
         if (allocated(boundary_series_index)) deallocate (boundary_series_index)
         if (allocated(boundary_series_offset)) deallocate (boundary_series_offset)
         if (allocated(boundary_series_count)) deallocate (boundary_series_count)
-        if (allocated(boundary_constant_value)) deallocate (boundary_constant_value)
         if (allocated(boundary_series_time)) deallocate (boundary_series_time)
         if (allocated(boundary_series_value)) deallocate (boundary_series_value)
         outlet_index = 0
@@ -151,7 +141,6 @@ contains
         allocate (boundary_series_index(count))
         allocate (boundary_series_offset(count))
         allocate (boundary_series_count(count))
-        allocate (boundary_constant_value(count))
         allocate (boundary_series_time(0))
         allocate (boundary_series_value(0))
         boundary_id = ''
@@ -161,7 +150,6 @@ contains
         boundary_series_index = 0
         boundary_series_offset = 0
         boundary_series_count = 0
-        boundary_constant_value = 0
         boundary_series_time = 0
         boundary_series_value = 0
     end subroutine allocate_boundary_forcing
@@ -177,7 +165,6 @@ contains
         if (allocated(assimilation_series_index)) deallocate (assimilation_series_index)
         if (allocated(assimilation_series_offset)) deallocate (assimilation_series_offset)
         if (allocated(assimilation_series_count)) deallocate (assimilation_series_count)
-        if (allocated(assimilation_constant_value)) deallocate (assimilation_constant_value)
         if (allocated(assimilation_series_time)) deallocate (assimilation_series_time)
         if (allocated(assimilation_series_value)) deallocate (assimilation_series_value)
         assimilation_index_by_catchment = 0
@@ -190,7 +177,6 @@ contains
         allocate (assimilation_series_index(count))
         allocate (assimilation_series_offset(count))
         allocate (assimilation_series_count(count))
-        allocate (assimilation_constant_value(count))
         allocate (assimilation_series_time(0))
         allocate (assimilation_series_value(0))
         assimilation_id = ''
@@ -200,7 +186,6 @@ contains
         assimilation_series_index = 0
         assimilation_series_offset = 0
         assimilation_series_count = 0
-        assimilation_constant_value = 0
         assimilation_series_time = 0
         assimilation_series_value = 0
     end subroutine allocate_assimilation_forcing

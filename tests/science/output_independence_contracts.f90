@@ -16,7 +16,6 @@ program output_independence_contracts
         & monthly_radiation_option, &
         & muskingum_substep_count, &
         & routing_method, &
-        & substitution_enabled, &
         & thread_count, &
         & use_radiation_timeseries
     use attributes, only: &
@@ -131,7 +130,6 @@ program output_independence_contracts
         & max_muskingum_reach_count)
     call allocate_forcing( &
         & 1, &
-        & 0, &
         & 3)
     downstream_water_surface_slope = 0.001
     year = 2001
@@ -197,7 +195,6 @@ program output_independence_contracts
         previous_water_volume = 10000
         current_flooded_area = 0.01_real64
         stage_table_index = 1
-        substitution_enabled = 0
         do i_step = 1, 3
             call run_hydrology_step( &
                 & i_step)

@@ -17,7 +17,8 @@ DRIVER = ARGS.driver.resolve()
 class ModelSettings(unittest.TestCase):
     def run_model(self, mode='process', model='', routing='', wc=0.1, kinf=0, kint=0,
                   wm=100, fraction=100, dt=86400, restart=False, success=True, water_fraction=None, river_length=100,
-                  boundary=None, boundary_header='', controller_checkpoint=None, boundary_gain=0, consecutive=1, river_inputs=None):
+                  assimilation=None, assimilation_header=None, boundary=None, controller_checkpoint=None,
+                  response_fraction=None, consecutive=1, river_inputs=None):
         with tempfile.TemporaryDirectory(prefix='mgb-settings-') as directory:
             root = Path(directory)
             inputs = root / 'input'
@@ -31,6 +32,7 @@ class ModelSettings(unittest.TestCase):
 /
 &forcing use_radiation_timeseries=1, monthly_radiation_option=2 /
 &routing routing_mode=0, downstream_boundary_slope=0, thread_count=1, courant_alpha=0.3,
+ {f'assimilation_timescale_fraction={response_fraction},' if response_fraction is not None else ''}
  {f'assimilation_min_consecutive_observations={consecutive},' if consecutive is not None else ''}
  {routing}
 /
@@ -55,38 +57,22 @@ class ModelSettings(unittest.TestCase):
             fractions = str(fraction) if water_fraction is None else f'{100-water_fraction} {water_fraction}'
             (inputs / 'mini.gtp').write_text('catchment\n'+
                 f'1 1 0 0 1 1 100 {river_length} 1 1 1 -1 2 0 10 1 0.03 {fractions}\n')
-            if boundary is not None:
-                condition, interpretation, samples, *settings = boundary
-                downstream = condition.startswith('downstream ')
-                bank = 'boundary' if downstream else 'assimilation'
-                if not downstream:
-                    routing_text = (inputs / 'config.nml').read_text().replace('boundaries_enabled', 'assimilation_enabled')
-                    if settings:
-                        try:
-                            fraction = float(settings[0]) / dt
-                        except ValueError:
-                            fraction = settings[0]
-                        routing_text = routing_text.replace('&routing ', f'&routing assimilation_timescale_fraction={fraction}, ')
-                    elif 'assimilation_timescale_fraction' not in routing_text:
-                        routing_text = routing_text.replace('&routing ', '&routing assimilation_timescale_fraction=1, ')
-                        if mode == 'assimilation_settings':
-                            routing_text = routing_text.replace('assimilation_timescale_fraction=1, ', '')
-                    (inputs / 'config.nml').write_text(routing_text)
-                    gain = settings[1] if len(settings) > 1 else boundary_gain
-                    if condition == 'stage' and len(settings) < 2:
-                        gain = None
-                    if boundary_header:
-                        header = boundary_header
-                        if len(settings) < 2 and 'kp' in header and condition == 'discharge':
-                            gain = None
-                    else:
-                        header = '# site_id catchment condition mode series_id kp\n' if gain is not None else ''
-                    settings = [] if gain is None else [str(gain)]
-                    boundary_header = header
-                (inputs / ('boundaries.txt' if downstream else 'assimilation.txt')).write_text(boundary_header +
-                    f'control 1 {condition} {interpretation} series {" ".join(settings)}\n')
-                (inputs / f'{bank}_series').mkdir()
-                (inputs / f'{bank}_series/series.txt').write_text(samples)
+            for bank, record, header in [('assimilation', assimilation, assimilation_header),
+                                          ('boundary', boundary, None)]:
+                if record is None:
+                    continue
+                condition, interpretation, samples, *gain = record
+                fields = ['control', '1']
+                if bank == 'boundary':
+                    fields.append('downstream')
+                fields.extend([condition, interpretation, 'series', *map(str, gain)])
+                if header is None:
+                    header = '# site_id catchment condition mode series_id kp\n' if bank == 'assimilation' and gain else ''
+                filename = 'boundaries.txt' if bank == 'boundary' else 'assimilation.txt'
+                (inputs / filename).write_text(header + ' '.join(fields) + '\n')
+                series = inputs / f'{bank}_series'
+                series.mkdir()
+                (series / 'series.txt').write_text(samples)
             for name, text in (river_inputs or {}).items():
                 target = inputs / name
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -107,7 +93,7 @@ class ModelSettings(unittest.TestCase):
                 return result.stdout
             self.assertEqual(result.returncode, 0, result.stdout)
             lines = [line.split('RESULT', 1)[1] for line in result.stdout.splitlines() if 'RESULT' in line]
-            if mode in ('boundary', 'gate_trace', 'gate_pi', 'outlet_trace'):
+            if mode in ('assimilation', 'gate_trace', 'gate_pi', 'outlet_trace'):
                 return [[float(value) for value in line.split()] for line in lines]
             return [float(value) for value in lines[-1].split()] if lines else []
 
@@ -140,10 +126,10 @@ class ModelSettings(unittest.TestCase):
                     routing='routing_mode=1,boundaries_enabled=1,assimilation_enabled=1',
                     river_inputs=invalid,success=False))
 
-    def test_boundary_missing_samples_and_interpolation(self):
+    def test_assimilation_missing_samples_and_interpolation(self):
         def evaluate(condition, interpretation, samples, success=True):
-            return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
-                                  boundary=(condition, interpretation, samples), success=success)
+            return self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1',
+                                  assimilation=(condition, interpretation, samples, 0), response_fraction=1, success=success)
 
         for condition in ('discharge', 'stage'):
             for gap in ('', '2001 1 1 1\n', '2001 1 1 1 nA\n'):
@@ -176,57 +162,57 @@ class ModelSettings(unittest.TestCase):
                                                     '2001 1 1 0 NA\n2001 1 1 0 2\n', success=False))
         self.assertIn('does not cover', evaluate('stage', 'interpolated',
                                                 '2001 1 1 1 10\n2001 1 1 2 20\n', success=False))
-        self.assertIn('align', self.run_model('boundary', dt=7200, routing='boundaries_enabled=1',
-                                             boundary=('stage', 'instantaneous', '2001 1 1 1 20\n'),
+        self.assertIn('align', self.run_model('assimilation', dt=7200, routing='assimilation_enabled=1',
+                                             assimilation=('stage', 'instantaneous', '2001 1 1 1 20\n'), response_fraction=1,
                                              success=False))
 
     def test_discharge_controller_persists_across_gaps_without_amplitude_limit(self):
-        def run(samples, *settings, success=True, kind='discharge'):
-            return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
-                                  boundary=(kind, 'instantaneous', samples, *settings), success=success)
-        rows = run('2001 1 1 0 1000\n2001 1 1 1 NA\n2001 1 1 2 -400\n', '7200')
+        def run(samples, fraction=1, success=True, kind='discharge'):
+            return self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1',
+                                  assimilation=(kind, 'instantaneous', samples, 0),
+                                  response_fraction=fraction, success=success)
+        rows = run('2001 1 1 0 1000\n2001 1 1 1 NA\n2001 1 1 2 -400\n', 2)
         self.assertEqual([row[4] for row in rows], [500, 500, 300])
         self.assertEqual(rows[-1][5:], [1300*3600, 1300*3600, 0])
-        rows = run('2001 1 1 0 -1000\n2001 1 1 1 NA\n', '3600')
+        rows = run('2001 1 1 0 -1000\n2001 1 1 1 NA\n', 1)
         self.assertEqual([row[4] for row in rows], [-100, -100, -100])
-        for settings in [('0',), ('NaN',)]:
-            run('', *settings, success=False)
-
+        for invalid in (0, 'NaN'):
+            run('', invalid, success=False)
 
     def test_held_withdrawal_survives_a_water_shortage(self):
-        result = self.run_model('gap_shortage', dt=3600, routing='boundaries_enabled=1',
-                                boundary=('discharge', 'instantaneous', '2001 1 1 0 -10\n'))
+        result = self.run_model('gap_shortage', dt=3600, routing='assimilation_enabled=1',
+                                assimilation=('discharge', 'instantaneous', '2001 1 1 0 -10\n', 0), response_fraction=1)
         self.assertEqual(result, [-36000, 0, -10, -36000, -10])
 
     def test_pi_column_and_gap_response(self):
         header = '# site_id catchment condition mode series_id kp\n'
         samples = '2001 1 1 0 10\n2001 1 1 1 NA\n2001 1 1 2 4\n'
         def run(gain, **options):
-            return self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
-                                  boundary=('discharge', 'instantaneous', samples, '7200', gain), **options)
+            return self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1', assimilation_header=header,
+                                  assimilation=('discharge', 'instantaneous', samples, gain), response_fraction=2, **options)
         rows = run('2')
         self.assertEqual([row[4] for row in rows], [25, 25, 15])
         self.assertEqual(rows[-1][5:], [65*3600, 65*3600, 0])
         old_header = '# site_id catchment condition mode series_id\n'
-        self.assertIn('kp column header', self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
-            boundary_header=header + old_header, boundary=('discharge', 'instantaneous', samples, '7200', '2'), success=False))
-        integral = self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
-                                  boundary=('discharge', 'instantaneous', samples, '7200'))
+        self.assertIn('kp column header', self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1',
+            assimilation_header=header + old_header, assimilation=('discharge', 'instantaneous', samples, '2'), response_fraction=2, success=False))
+        integral = self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1',
+                                  assimilation=('discharge', 'instantaneous', samples, 0), response_fraction=2)
         self.assertEqual(run('0'), integral)
         # A labelled header can omit the optional gain in existing rows.
-        self.assertEqual(self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
-                                        boundary=('discharge', 'instantaneous', samples, '7200')), run('4'))
+        self.assertEqual(self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1', assimilation_header=header,
+                                        assimilation=('discharge', 'instantaneous', samples), response_fraction=2), run('4'))
         for invalid in ['-1', 'NaN', 'Inf', 'kp=2']:
             run(invalid, success=False)
         for fields in [header.replace('series_id kp', 'kp series_id'),
                        header.replace('series_id', 'series')]:
-            self.assertIn('Invalid assimilation header', self.run_model('boundary', dt=3600,
-                routing='boundaries_enabled=1', boundary_header=fields,
-                boundary=('discharge', 'instantaneous', samples, '7200', '2'), success=False))
-        self.assertIn('discharge observations', self.run_model('boundary', dt=3600, routing='boundaries_enabled=1',
-            boundary_header=header, boundary=('stage', 'instantaneous', samples, '7200', '1'), success=False))
-        self.run_model('boundary', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
-                       boundary=('stage', 'instantaneous', samples, '7200', '0'))
+            self.assertIn('Invalid assimilation header', self.run_model('assimilation', dt=3600,
+                routing='assimilation_enabled=1', assimilation_header=fields,
+                assimilation=('discharge', 'instantaneous', samples, '2'), response_fraction=2, success=False))
+        self.assertIn('discharge observations', self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1',
+            assimilation_header=header, assimilation=('stage', 'instantaneous', samples, '1'), response_fraction=2, success=False))
+        self.run_model('assimilation', dt=3600, routing='assimilation_enabled=1', assimilation_header=header,
+                       assimilation=('stage', 'instantaneous', samples, '0'), response_fraction=2)
         # A finite gain has no imposed amplitude ceiling.
         large = run('120')
         self.assertEqual(large[0][4], 1205)
@@ -234,83 +220,83 @@ class ModelSettings(unittest.TestCase):
 
     def test_discharge_default_gain_is_four_and_stage_gain_is_zero(self):
         for condition, gain in [('discharge', 4), ('stage', 0)]:
-            self.assertEqual(self.run_model('boundary_gain', dt=3600, routing='boundaries_enabled=1',
-                boundary=(condition, 'instantaneous', ''), boundary_gain=None), [gain])
+            self.assertEqual(self.run_model('assimilation_gain', dt=3600, routing='assimilation_enabled=1',
+                assimilation=(condition, 'instantaneous', ''), response_fraction=1), [gain])
         header = '# site_id catchment condition mode series_id kp\n'
         for gain in (0, 2):
-            self.assertEqual(self.run_model('boundary_gain', dt=3600, routing='boundaries_enabled=1',
-                boundary_header=header, boundary=('discharge', 'instantaneous', '', '3600', str(gain))), [gain])
+            self.assertEqual(self.run_model('assimilation_gain', dt=3600, routing='assimilation_enabled=1',
+                assimilation_header=header, assimilation=('discharge', 'instantaneous', '', str(gain)), response_fraction=1), [gain])
 
     def test_assimilation_timescale_fraction_and_global_observation_default(self):
         for dt in (3600, 86400):
-            result = self.run_model('assimilation_settings', dt=dt, routing='boundaries_enabled=1',
-                boundary=('stage', 'instantaneous', ''), consecutive=None)
+            result = self.run_model('assimilation_settings', dt=dt, routing='assimilation_enabled=1',
+                assimilation=('stage', 'instantaneous', ''), consecutive=None)
             self.assertEqual(result, [.2*dt, .2, 3, 0])
         self.assertEqual(self.run_model('assimilation_settings', dt=3600,
-            routing='boundaries_enabled=1,assimilation_timescale_fraction=0.25',
-            boundary=('discharge', 'instantaneous', ''), boundary_gain=None, consecutive=None), [900,.25,3,4])
+            routing='assimilation_enabled=1,assimilation_timescale_fraction=0.25',
+            assimilation=('discharge', 'instantaneous', ''),  consecutive=None), [900,.25,3,4])
         self.assertEqual(self.run_model('assimilation_settings', dt=3600,
-            routing='boundaries_enabled=1,assimilation_timescale_fraction=2',
-            boundary=('stage', 'instantaneous', '')), [7200,2,1,0])
+            routing='assimilation_enabled=1,assimilation_timescale_fraction=2',
+            assimilation=('stage', 'instantaneous', '')), [7200,2,1,0])
 
     def test_consecutive_observation_gate_counts_outer_steps_and_preserves_zero(self):
         samples = '2001 1 1 0 10\n2001 1 1 1 11\n2001 1 1 2 0\n2001 1 1 3 NA\n'+''.join(
             f'2001 1 1 {hour} {-hour}\n' for hour in range(4,8))
         for condition in ('discharge','stage'):
-            rows = self.run_model('gate_trace', dt=3600, routing='boundaries_enabled=1',
-                boundary=(condition,'instantaneous',samples), consecutive=None)
+            rows = self.run_model('gate_trace', dt=3600, routing='assimilation_enabled=1',
+                assimilation=(condition, 'instantaneous', samples, 0), response_fraction=1, consecutive=None)
             self.assertEqual([row[0] for row in rows], [1,1,1,0,1,1,1,1])
             self.assertEqual([row[1] for row in rows], [0,0,1,0,0,0,1,1])
             self.assertEqual([row[2] for row in rows], [0,0,1,0,0,0,1,1])
             self.assertEqual([row[3] for row in rows], [1,2,3,0,1,2,3,4])
-        rows = self.run_model('gate_trace', dt=3600, routing='boundaries_enabled=1',
-            boundary=('stage','instantaneous',samples), consecutive=2)
+        rows = self.run_model('gate_trace', dt=3600, routing='assimilation_enabled=1',
+            assimilation=('stage', 'instantaneous', samples), response_fraction=1, consecutive=2)
         self.assertEqual([row[1] for row in rows], [0,1,1,0,0,1,1,1])
 
     def test_gate_preserves_flow_and_pi_residual_through_incomplete_windows(self):
         samples=''.join(f'2001 1 1 {hour} '+('NA' if hour==3 else '10')+'\n' for hour in range(8))
         header='# site_id catchment condition mode series_id kp\n'
-        rows=self.run_model('gate_pi',dt=3600,routing='boundaries_enabled=1',boundary_header=header,
-            boundary=('discharge','instantaneous',samples,'3600','4'),consecutive=None)
+        rows=self.run_model('gate_pi',dt=3600,routing='assimilation_enabled=1',assimilation_header=header,
+            assimilation=('discharge', 'instantaneous', samples, '4'), response_fraction=1,consecutive=None)
         self.assertEqual([row[0] for row in rows], [7,7,20,20,20,20,25,30])
         self.assertEqual([row[1] for row in rows], [7,7,20,20,20,20,25,30])
         self.assertEqual([row[2] for row in rows], [3,3,5,5,5,5,5,5])
 
     def test_gate_uses_prestart_observations_and_leaves_interpolation_and_outlets_active(self):
-        rows=self.run_model('gate_trace',dt=3600,routing='boundaries_enabled=1',consecutive=None,
-            boundary=('stage','instantaneous','2000 12 31 22 10\n2000 12 31 23 10\n2001 1 1 0 10\n'))
+        rows=self.run_model('gate_trace',dt=3600,routing='assimilation_enabled=1',consecutive=None,
+            assimilation=('stage', 'instantaneous', '2000 12 31 22 10\n2000 12 31 23 10\n2001 1 1 0 10\n'), response_fraction=1)
         self.assertEqual(rows[0], [1,1,1,3])
-        rows=self.run_model('gate_trace',dt=3600,routing='boundaries_enabled=1',consecutive=None,
-            boundary=('stage','interpolated','2001 1 1 0 10\n2001 1 1 8 10\n'))
+        rows=self.run_model('gate_trace',dt=3600,routing='assimilation_enabled=1',consecutive=None,
+            assimilation=('stage', 'interpolated', '2001 1 1 0 10\n2001 1 1 8 10\n'), response_fraction=1)
         self.assertTrue(all(row==[1,1,1,0] for row in rows))
         rows=self.run_model('outlet_trace',dt=3600,routing='routing_mode=1,boundaries_enabled=1',consecutive=None,
-            boundary=('downstream discharge','instantaneous','2001 1 1 0 10\n'))
+            boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n'))
         self.assertEqual(rows[0], [1,1,1,0])
 
     def test_valid_observation_streak_survives_restart_without_prestart_input(self):
-        result=self.run_model('gate_restart',dt=3600,restart=True,routing='boundaries_enabled=1',consecutive=None,
-            boundary=('stage','instantaneous','2001 1 1 0 10\n2001 1 1 1 10\n2001 1 1 2 10\n'))
+        result=self.run_model('gate_restart',dt=3600,restart=True,routing='assimilation_enabled=1',consecutive=None,
+            assimilation=('stage', 'instantaneous', '2001 1 1 0 10\n2001 1 1 1 10\n2001 1 1 2 10\n'), response_fraction=1)
         self.assertEqual(result, [2,1,1,3,0,7,3])
 
     def test_versioned_observation_window_and_legacy_companions(self):
         records=[('MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 2 1234\n',[7,3,2,1234]),
                  ('control 1 7 3\n',[7,3,0,-1]),('control 1 7\n',[7,0,0,-1])]
         for record,expected in records:
-            self.assertEqual(self.run_model('window_state',dt=3600,restart=True,routing='boundaries_enabled=1',
-                boundary=('stage','instantaneous',''),controller_checkpoint=record,consecutive=None),expected)
+            self.assertEqual(self.run_model('window_state',dt=3600,restart=True,routing='assimilation_enabled=1',
+                assimilation=('stage', 'instantaneous', ''), response_fraction=1,controller_checkpoint=record,consecutive=None),expected)
         for malformed in ['MGB_ASSIMILATION_STATE_V2\n','MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3\n',
                           'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 -1 0\n',
                           'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1.5 0\n',
                           'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1 -1\n',
                           'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1 NaN\n',
                           'MGB_ASSIMILATION_STATE_V1\ncontrol 1 7 3 1 0 extra\n']:
-            self.run_model('window_state',dt=3600,restart=True,routing='boundaries_enabled=1',
-                boundary=('stage','instantaneous',''),controller_checkpoint=malformed,consecutive=None,success=False)
+            self.run_model('window_state',dt=3600,restart=True,routing='assimilation_enabled=1',
+                assimilation=('stage', 'instantaneous', ''), response_fraction=1,controller_checkpoint=malformed,consecutive=None,success=False)
 
     def test_pi_history_and_withdrawal_survive_a_water_shortage(self):
         header = '# site_id catchment condition mode series_id kp\n'
-        result = self.run_model('gap_shortage', dt=3600, routing='boundaries_enabled=1', boundary_header=header,
-                                boundary=('discharge', 'instantaneous', '2001 1 1 0 -10\n', '3600', '2'))
+        result = self.run_model('gap_shortage', dt=3600, routing='assimilation_enabled=1', assimilation_header=header,
+                                assimilation=('discharge', 'instantaneous', '2001 1 1 0 -10\n', '2'), response_fraction=1)
         self.assertEqual(result, [-36000, 0, -10, -36000, -10])
 
     def test_pi_checkpoint_reads_previous_errors_and_older_records(self):
@@ -320,25 +306,25 @@ class ModelSettings(unittest.TestCase):
                                       ('control 1 7 3\n', [7, 13.5, 18.5, 18.5])]:
             with self.subTest(checkpoint=checkpoint):
                 result = self.run_model('controller_restart', dt=3600, restart=True,
-                    routing='boundaries_enabled=1', boundary_header=header, controller_checkpoint=checkpoint,
-                    boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600', '2'))
+                    routing='assimilation_enabled=1', assimilation_header=header, controller_checkpoint=checkpoint,
+                    assimilation=('discharge', 'instantaneous', '2001 1 1 0 10\n', '2'), response_fraction=1)
                 self.assertEqual(result, expected)
         for error in ['NaN', 'Inf', 'invalid']:
-            self.run_model('controller_restart', dt=3600, restart=True, routing='boundaries_enabled=1',
-                boundary_header=header, controller_checkpoint=f'control 1 7 {error}\n',
-                boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600', '2'), success=False)
+            self.run_model('controller_restart', dt=3600, restart=True, routing='assimilation_enabled=1',
+                assimilation_header=header, controller_checkpoint=f'control 1 7 {error}\n',
+                assimilation=('discharge', 'instantaneous', '2001 1 1 0 10\n', '2'), response_fraction=1, success=False)
 
     def test_controller_checkpoint(self):
-        restored = self.run_model('controller_restart', dt=3600, restart=True, routing='boundaries_enabled=1',
-                                  boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n'))
+        restored = self.run_model('controller_restart', dt=3600, restart=True, routing='assimilation_enabled=1',
+                                  assimilation=('discharge', 'instantaneous', '2001 1 1 0 10\n', 0), response_fraction=1)
         self.assertEqual(restored, [0, 2.5, 5.5, 5.5])
 
     def test_mc_lateral_hydrograph_and_budget(self):
         for mode in ('mc_reach', 'mc_headwater'):
             for target, expected_q, volume, storage in [(10, 8, 18000, 5400), (0, .5, -4500, 0)]:
                 with self.subTest(mode=mode, target=target):
-                    result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
-                                            boundary=('discharge', 'instantaneous', f'2001 1 1 0 {target}\n', '3600'))
+                    result = self.run_model(mode, dt=3600, routing='assimilation_enabled=1,muskingum_substep_count=2',
+                                            assimilation=('discharge', 'instantaneous', f'2001 1 1 0 {target}\n', 0), response_fraction=1)
                     self.assertEqual(result[:3], [expected_q, volume, 0])
                     self.assertEqual(result[-1], 2)
                     if mode == 'mc_reach':
@@ -346,8 +332,8 @@ class ModelSettings(unittest.TestCase):
 
     def test_mc_correction_is_retained_during_missing_observations(self):
         for mode in ('mc_gap_reach', 'mc_gap_headwater'):
-            result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
-                                    boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600'))
+            result = self.run_model(mode, dt=3600, routing='assimilation_enabled=1,muskingum_substep_count=2',
+                                    assimilation=('discharge', 'instantaneous', '2001 1 1 0 10\n', 0), response_fraction=1)
             self.assertEqual(result[0], 8)
             self.assertEqual(result[1], result[3]*3600)
             self.assertEqual(result[2], 0)
@@ -356,8 +342,8 @@ class ModelSettings(unittest.TestCase):
     def test_mc_pi_uses_the_shared_controller_and_retains_its_correction(self):
         header = '# site_id catchment condition mode series_id kp\n'
         for mode in ('mc_gap_reach', 'mc_gap_headwater'):
-            result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=2',
-                boundary_header=header, boundary=('discharge', 'instantaneous', '2001 1 1 0 10\n', '3600', '0.25'))
+            result = self.run_model(mode, dt=3600, routing='assimilation_enabled=1,muskingum_substep_count=2',
+                assimilation_header=header, assimilation=('discharge', 'instantaneous', '2001 1 1 0 10\n', '0.25'), response_fraction=1)
             self.assertGreater(result[0], 0)
             self.assertNotEqual(result[0], 8)
             self.assertEqual(result[1], result[3]*3600)
@@ -366,8 +352,8 @@ class ModelSettings(unittest.TestCase):
 
     def test_mc_fractional_substeps_close_at_last_observation(self):
         for mode in ('mc_reach', 'mc_headwater'):
-            result = self.run_model(mode, dt=3600, routing='boundaries_enabled=1,muskingum_substep_count=11',
-                                    boundary=('discharge', 'interpolated', '2001 1 1 0 10\n2001 1 1 1 10\n'))
+            result = self.run_model(mode, dt=3600, routing='assimilation_enabled=1,muskingum_substep_count=11',
+                                    assimilation=('discharge', 'interpolated', '2001 1 1 0 10\n2001 1 1 1 10\n', 0), response_fraction=1)
             self.assertGreater(result[1], 0)
 
     def test_raw_reader_preserves_inputs_before_model_preparation(self):

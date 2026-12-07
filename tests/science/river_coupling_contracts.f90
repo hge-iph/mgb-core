@@ -1,23 +1,22 @@
 program river_coupling_contracts
     use forcing, only: &
         & allocate_assimilation_forcing, &
-        & assimilation_index_by_catchment
-    use config, only: assimilation_timescale_fraction
-    use forcing, only: &
+        & assimilation_index_by_catchment, &
         & assimilation_series_index, &
         & assimilation_series_offset, &
-        & assimilation_series_count
+        & assimilation_series_time, &
+        & assimilation_series_value, &
+        & assimilation_series_count, &
+        & assimilation_catchment, &
+        & assimilation_condition, &
+        & assimilation_id, &
+        & assimilation_mode, &
+        & precipitation, &
+        & allocate_forcing
     use config, only: &
+        & assimilation_timescale_fraction, &
         & series_instantaneous, &
-        & assimilation_min_consecutive_observations
-    use state, only: assimilation_flow
-    use state, only: &
-        & assimilation_accepted_volume, &
-        & channel_forward_volume, &
-        & channel_reverse_volume, &
-        & assimilation_withdrawn_volume, &
-        & assimilation_added_volume
-    use config, only: &
+        & assimilation_min_consecutive_observations, &
         & assimilation_enabled, &
         & boundary_discharge, &
         & boundary_stage, &
@@ -34,54 +33,16 @@ program river_coupling_contracts
         & model_timestep, &
         & muskingum_substep_count, &
         & routing_method, &
-        & series_constant, &
-        & substitution_enabled, &
-        & thread_count
-    use forcing, only: &
-        & assimilation_catchment, &
-        & assimilation_condition, &
-        & assimilation_constant_value, &
-        & assimilation_id, &
-        & assimilation_mode, &
-        & precipitation
-    use iso_fortran_env, only: real64
-    use config, only: &
-        & allocate_config, &
-        & catchment_count, &
-        & courant_alpha, &
-        & downstream_water_surface_slope, &
-        & first_subbasin, &
-        & hru_count, &
-        & inertial_catchment_count, &
-        & last_subbasin, &
-        & max_hru_count, &
-        & max_muskingum_reach_count, &
-        & max_subbasin_count, &
-        & model_timestep, &
-        & muskingum_substep_count, &
-        & routing_method, &
-        & substitution_enabled, &
-        & thread_count
-    use attributes, only: &
-        & allocate_attributes, &
-        & bankfull_depth, &
-        & catchment_area, &
-        & catchment_subbasin, &
-        & floodplain_point_count, &
-        & n_manning, &
-        & river_length, &
-        & river_width
-    use forcing, only: &
-        & allocate_forcing, &
-        & precipitation
-    use parameters, only: &
-        & allocate_parameters, &
-        & area_table, &
-        & routing_downstream_catchment, &
-        & stage_table, &
-        & upstream_topology, &
-        & volume_table
+        & series_interpolated, &
+        & thread_count, &
+        & allocate_config
     use state, only: &
+        & assimilation_flow, &
+        & assimilation_accepted_volume, &
+        & channel_forward_volume, &
+        & channel_reverse_volume, &
+        & assimilation_withdrawn_volume, &
+        & assimilation_added_volume, &
         & allocate_state, &
         & catchment_q_current, &
         & current_flooded_area, &
@@ -104,9 +65,25 @@ program river_coupling_contracts
         & total_water_storage, &
         & water_depth, &
         & water_surface_elevation, &
-        & year
-    use river_inertial_lateral_connections, only: compute_connection_discharge
+        & year, &
+        & reset_river_interval_diagnostics
+    use iso_fortran_env, only: real64
+    use attributes, only: &
+        & allocate_attributes, &
+        & bankfull_depth, &
+        & catchment_area, &
+        & catchment_subbasin, &
+        & floodplain_point_count, &
+        & n_manning, &
+        & river_length, &
+        & river_width
     use parameters, only: &
+        & allocate_parameters, &
+        & area_table, &
+        & routing_downstream_catchment, &
+        & stage_table, &
+        & upstream_topology, &
+        & volume_table, &
         & connection_count, &
         & connection_from_catchment, &
         & connection_to_catchment, &
@@ -116,8 +93,8 @@ program river_coupling_contracts
         & connection_distance, &
         & connection_manning_n, &
         & connection_sill_elevation
+    use river_inertial_lateral_connections, only: compute_connection_discharge
     use river_inertial, only: route_inertial_flow
-    use state, only: reset_river_interval_diagnostics
     implicit none
 
     real(real64) :: face_q(1)
@@ -149,7 +126,6 @@ program river_coupling_contracts
         & max_muskingum_reach_count)
     call allocate_forcing( &
         & 1, &
-        & 0, &
         & 3)
     downstream_water_surface_slope = 0.001
     year = 2001
@@ -195,14 +171,18 @@ program river_coupling_contracts
     call allocate_assimilation_forcing( &
         & 1)
     assimilation_enabled = 1
+    assimilation_series_index = 1
+    assimilation_series_offset = 1
+    assimilation_series_count = 2
+    assimilation_series_time = [0._real64, 1000._real64]
+    assimilation_series_value = [0._real64, 0._real64]
     assimilation_id = 'release'
     assimilation_catchment = 1
     assimilation_condition = boundary_discharge
-    assimilation_mode = series_constant
+    assimilation_mode = series_interpolated
     assimilation_index_by_catchment = 1
     assimilation_timescale_fraction = 1
-    assimilation_constant_value = 4
-    substitution_enabled = 1
+    assimilation_series_value = 4
     precipitation = 0
     call reset_river_interval_diagnostics( &
         & catchment_count, &
@@ -222,7 +202,7 @@ program river_coupling_contracts
     water_depth = 0
     inertial_q = 0
     catchment_q_current = 0
-    assimilation_constant_value = -10
+    assimilation_series_value = -10
     call reset_river_interval_diagnostics( &
         & catchment_count, &
         & 0, &
@@ -242,15 +222,15 @@ program river_coupling_contracts
         inertial_q = 0
         select case (trial)
         case (1)
-            assimilation_constant_value = 1.6_real64
+            assimilation_series_value = 1.6_real64
             assimilation_timescale_fraction = 2
             expected = 120
         case (2)
-            assimilation_constant_value = -3
+            assimilation_series_value = -3
             assimilation_timescale_fraction = 0.25_real64
             expected = 20
         case (3)
-            assimilation_constant_value = 2.1_real64
+            assimilation_series_value = 2.1_real64
             assimilation_timescale_fraction = 1
             expected = 650
         end select

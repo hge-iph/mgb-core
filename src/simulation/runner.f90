@@ -34,20 +34,16 @@ contains
         use meteorological_io, only: &
             & open_meteorological_inputs, &
             & read_climatology
-        use static_input_io, only: read_substitution_flows
         use static_input_io, only: read_floodplain_inputs
         use config, only: &
             & inertial_catchment_count, &
             & routing_mode, &
             & io_unit_log, &
-            & routing_method, &
-            & substitution_count
+            & routing_method
 
         implicit none
 
         call prepare_catchment_inputs
-        if (substitution_count > 0) call read_substitution_flows
-        write (io_unit_log, *) 'Substitution flows loaded'
         call read_climatology
         write (io_unit_log, *) 'Monthly climatology loaded'
 

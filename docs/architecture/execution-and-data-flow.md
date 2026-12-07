@@ -146,7 +146,6 @@ main
       derive reference discharge and outlets, apply reach-length floors
       redistribute_open_water_hrus, for inertial routing
       validate_active_soil_parameters
-    read_substitution_flows, when configured
     read_climatology
     set routing flags and inertial catchment count
     read_floodplain_inputs, for inertial routing

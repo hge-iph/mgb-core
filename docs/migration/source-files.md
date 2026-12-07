@@ -27,7 +27,7 @@ multiple modules after the refactor.
 | `le_reserv.f90` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
 | `lecell.f90` | `io/static_input_io.f90`<br>`simulation/runner.f90` | Raw catchment inputs and scientific preparation |
 | `lefloodpln.f90` | `io/static_input_io.f90` | Floodplain stage-area text<br><br>Moved to static I/O |
-| `lesubst.f90` | `io/static_input_io.f90` | Substitution-flow input<br><br>Moved to static I/O |
+| `lesubst.f90` | Retired | Observation input belongs to `io/assimilation_io.f90`. |
 | `leuso.f90` | `io/static_input_io.f90` | Calibrated soil and routing parameters<br><br>Moved to static I/O |
 | `levar.f90` | `io/static_input_io.f90` | Vegetation parameters and climate-region assignments<br><br>Moved to static I/O |
 | `met_input_files.f90` | `io/meteorological_io.f90` | Open and close meteorological streams<br><br>Consolidated in meteorological I/O |
@@ -39,7 +39,7 @@ multiple modules after the refactor.
 | `read_clim_avg.f90` | `io/meteorological_io.f90` | Monthly climatology input<br><br>Moved to meteorological I/O |
 | `read_infomgb.f90` | `io/configuration_io.f90` | Runtime namelist configuration<br><br>Moved and renamed |
 | `read_met.f90` | `io/meteorological_io.f90` | Meteorological forcing records<br><br>Moved to meteorological I/O |
-| `rede.f90` | `hydrology/river/muskingum_cunge/routing.f90` | Network routing and substitution-flow handoff<br><br>Consolidated in Muskingum-Cunge routing |
+| `rede.f90` | `hydrology/river/muskingum_cunge/routing.f90` | Network routing and local assimilation handoff<br><br>Consolidated in Muskingum-Cunge routing |
 | `semente.f90` | Removed | Unused random-seed initializer |
 | `simula.f90` | `simulation/runner.f90` | Run preparation, initialization, and execution<br><br>Reorganized into lifecycle procedures |
 | `solo.f90` | `hydrology/catchment/soil/water_balance.f90` | Soil-water balance<br><br>Called by the HRU sequence |

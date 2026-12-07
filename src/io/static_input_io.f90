@@ -4,7 +4,7 @@ module static_input_io
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     private
-    public :: read_catchment_inputs, read_floodplain_inputs, read_substitution_flows
+    public :: read_catchment_inputs, read_floodplain_inputs
 
 contains
 
@@ -27,8 +27,8 @@ contains
         write (io_unit_log, *) 'Reading mini.gtp file...'
         call read_catchment_data( &
             & catchment_id)
-        write (*, *) 'Reading observed discharge, substitution flows, and climate data...'
-        write (io_unit_log, *) 'Reading observed discharge, substitution flows, and climate data...'
+        write (*, *) 'Reading catchment and climate data...'
+        write (io_unit_log, *) 'Reading catchment and climate data...'
     end subroutine read_catchment_inputs
 
     subroutine read_floodplain_inputs
@@ -117,9 +117,9 @@ contains
     end
 
     subroutine read_calibrated_parameters
+        use config, only: header_fields
         use config, only: &
             & io_unit_calibrated_parameter, &
-            & header_fields, &
             & hru_count, &
             & input_directory, &
             & subbasin_count
@@ -367,34 +367,6 @@ contains
         return
     end
 
-    subroutine read_substitution_flows
-        use config, only: &
-            & header_fields, &
-            & input_directory, &
-            & substitution_count, &
-            & io_unit_substitution_flow, &
-            & timestep_count
-        use forcing, only: substituted_q
 
-        implicit none
-        integer(int32) :: input_year
-        integer(int32) :: input_month
-        integer(int32) :: i_subst
-        integer(int32) :: input_day
-        integer(int32) :: i_step
-
-        open (io_unit_substitution_flow, file=input_directory//'substitution_flows.txt', status='OLD')
-        read (io_unit_substitution_flow, 701) (header_fields(i_subst), i_subst=1, substitution_count)
-
-        do i_step = 1, timestep_count
-            read (io_unit_substitution_flow, *) input_year, input_month, input_day, (substituted_q(i_subst, i_step), &
-                & i_subst=1, substitution_count)
-        end do
-
-        close (io_unit_substitution_flow)
-701 format(20a10)
-        return
-
-    end subroutine read_substitution_flows
 
 end module static_input_io

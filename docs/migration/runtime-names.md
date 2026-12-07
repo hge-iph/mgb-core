@@ -84,7 +84,7 @@ m/m. The current key names and complete key set are also listed in the
 | `mini.gtp` | `mini.gtp` | Name retained; catchment and network records |
 | `cota_area.flp` | `floodplain_stage_area.txt` | Text stage-area relations |
 | `face.con` | `floodplain_connections.txt` | Convert endpoints, geometry and sill elevation to the core connection format. |
-| `qsubst.qsb` | `substitution_flows.txt` | Substitution discharge series |
+| `qsubst.qsb` | Retired | Observed flows use `assimilation.txt` and `assimilation_series/`. |
 | `chuvabin.pbi` | `precipitation.bin` | Precipitation records |
 | `medias_cru.bin` | `monthly_climatology.bin` | Monthly climatology records |
 | `met_temp.pbi` | `air_temperature.bin` | Optional temperature records |

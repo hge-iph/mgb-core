@@ -2,13 +2,11 @@ module river_assimilation
     use config, only: &
         & model_timestep, &
         & series_instantaneous, &
-        & series_constant, &
         & simulation_origin_time, &
         & assimilation_timescale_fraction, &
         & assimilation_min_consecutive_observations
     use forcing, only: &
         & assimilation_catchment, &
-        & assimilation_constant_value, &
         & assimilation_mode, &
         & assimilation_series_count, &
         & assimilation_series_index, &
@@ -111,9 +109,7 @@ contains
         integer :: last
         integer :: series_index
         integer :: sample
-        if (assimilation_mode(index) == series_constant) then
-            value = assimilation_constant_value(index)
-        elseif (assimilation_mode(index) == series_instantaneous) then
+        if (assimilation_mode(index) == series_instantaneous) then
             sample = assimilation_sample(index, time)
             value = 0
             if (sample > 0) value = assimilation_series_value(sample)
@@ -137,9 +133,7 @@ contains
         integer :: first
         integer :: last
         integer :: series_index
-        if (assimilation_mode(index) == series_constant) then
-            volume = assimilation_constant_value(index)*(end_time - start_time)
-        elseif (assimilation_mode(index) == series_instantaneous) then
+        if (assimilation_mode(index) == series_instantaneous) then
             volume = assimilation_value(index, start_time)*(end_time - start_time)
         else
             series_index = assimilation_series_index(index)

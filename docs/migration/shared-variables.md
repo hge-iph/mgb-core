@@ -50,7 +50,7 @@ The [terminology glossary](overview.md#terminology) defines historical terms.
 | `NCLI` | — | Legacy temporary alias set equal to `NC`; current code sizes climate station coordinates by catchment and has no separate station count |
 | `NREG` | `climate_region_count` | Number of climate regions |
 | `NB` | `subbasin_count` | Number of subbasins |
-| `NUMSUBST` | `substitution_count` | Number of substituted catchment flow series |
+| `NUMSUBST` | Retired | Local assimilation supplies observed discharge. |
 | `nSIN` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `DTP` | `model_timestep` | Meteorological timestep, seconds |
 | `SUBini` | `first_subbasin` | Inclusive simulated subbasin limits |
@@ -122,7 +122,7 @@ details and do not define a runtime file contract.
 | `FILUSO` | `io_unit_calibrated_parameter` |
 | `FILHIG` | `io_unit_catchment_data` |
 | `FILCLIREG` | `io_unit_climate_region` |
-| `FILSUBS` | `io_unit_substitution_flow` |
+| `FILSUBS` | Retired |
 | `FILSTAGE` | `io_unit_flood_stage` |
 | `FILAREA` | `io_unit_flood_area` |
 | `FILCLIMATEbin` | `io_unit_climatology` |
@@ -233,7 +233,7 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `Ind_Reserv(:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `CELJUS2(:)` | `routing_downstream_catchment(:)` | Prepared downstream routing index |
 | `iTini_Reserv(:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
-| `ISUBST(:)` | `substitution_catchment(:)` | Catchment indices associated with substitution records |
+| `ISUBST(:)` | Retired | Current local sites use the independent assimilation catchment map. |
 | `IEXUT(:)` | `subbasin_outlet_catchment(:)` | Outlet catchment index for each subbasin |
 
 ## Forcing
@@ -253,7 +253,7 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `PAMM(:,:)` | `monthly_air_pressure(:,:)` | Current and monthly atmospheric pressure, kPa; monthly `(catchment, month)` |
 | `XYC(:,:)` | `climate_station_coordinates(:,:)` | Climate coordinates; `(catchment, coordinate)` |
 | `TONTEM(:)` | `previous_air_temperature(:)` | Retained prior air temperature, °C |
-| `QLIDO(:,:)` | `substituted_q(:,:)` | Substituted discharge; `(substitution series, timestep)`, m³/s |
+| `QLIDO(:,:)` | Retired | Current assimilation inputs use packed observation series. |
 | `Qdefl(:,:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 
 ## State

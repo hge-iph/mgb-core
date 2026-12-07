@@ -29,7 +29,6 @@ program mgb_model
         & hotstart_read_mode, &
         & routing_mode, &
         & subbasin_count, &
-        & substitution_count, &
         & thread_count, &
         & timestep_count, &
         & hotstart_write_mode
@@ -68,15 +67,10 @@ program mgb_model
     logical :: noninteractive
     !  Statements used to calculate the processing time
 
-    call system_clock( &
-        & count=clock_start, &
-        & count_rate=clock_rate, &
-        & count_max=clock_max)
+    call system_clock(count=clock_start, count_rate=clock_rate, count_max=clock_max)
     noninteractive = .false.
     noninteractive_env = ''
-    call get_environment_variable( &
-        & 'MGB_NONINTERACTIVE', &
-        & noninteractive_env)
+    call get_environment_variable('MGB_NONINTERACTIVE', noninteractive_env)
     if (trim(adjustl(noninteractive_env)) == '1') noninteractive = .true.
 
     !   Input and output directories and log file
@@ -103,7 +97,6 @@ program mgb_model
         & timestep_count)
     call allocate_forcing( &
         & catchment_count, &
-        & substitution_count, &
         & timestep_count)
     call allocate_attributes( &
         & catchment_count, &
@@ -135,7 +128,6 @@ program mgb_model
         & day, hour, minute
     write (io_unit_log, '(A30,F16.2)') 'Time step (s):', model_timestep
     write (io_unit_log, '(A30,I8)') 'Number of time steps:', timestep_count
-    write (io_unit_log, '(A30,I8)') 'Number of substitution gauges:', substitution_count
     write (io_unit_log, '(A30,I8)') 'Number of climate regions:', climate_region_count
     write (io_unit_log, '(A30,2I8)') 'first_subbasin / last_subbasin:', first_subbasin, last_subbasin
     write (io_unit_log, *) ''
@@ -161,7 +153,6 @@ program mgb_model
         & day, hour, minute
     write (*, '(A30,F16.2)') 'Time step (s):', model_timestep
     write (*, '(A30,I8)') 'Number of time steps:', timestep_count
-    write (*, '(A30,I8)') 'Number of substitution gauges:', substitution_count
     write (*, '(A30,I8)') 'Number of climate regions:', climate_region_count
     write (*, '(A30,2I8)') 'first_subbasin / last_subbasin:', first_subbasin, last_subbasin
     write (*, *)
@@ -206,8 +197,7 @@ program mgb_model
     write (*, *) 'MGB MODEL ENDED SUCCESSFULLY'
     write (io_unit_log, *) 'MGB MODEL ENDED SUCCESSFULLY'
     print *, char(7)
-    call system_clock( &
-        & count=clock_end)
+    call system_clock(count=clock_end)
     if (clock_end >= clock_start) then
         clock_ticks = clock_end - clock_start
     else

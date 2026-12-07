@@ -18,7 +18,6 @@ module config
     integer(int32) :: hru_count
     integer(int32) :: subbasin_count
     integer(int32) :: climate_region_count
-    integer(int32) :: substitution_count
     integer(int32) :: timestep_count
     real(real32) :: model_timestep
     real(real64) :: simulation_origin_time = 0 ! Absolute seconds for observation continuity across restarts.
@@ -48,7 +47,6 @@ module config
     real(real64) :: courant_alpha
     real(real64) :: downstream_water_surface_slope
     integer(int32), allocatable :: routing_method(:)
-    integer(int32), allocatable :: substitution_enabled(:)
 
     integer(int32) :: write_discharge
     integer(int32) :: write_soil_water
@@ -84,7 +82,6 @@ module config
     integer(int32), parameter :: io_unit_calibrated_parameter = 3
     integer(int32), parameter :: io_unit_catchment_data = 4
     integer(int32), parameter :: io_unit_climate_region = 9
-    integer(int32), parameter :: io_unit_substitution_flow = 10
     integer(int32), parameter :: io_unit_flood_stage = 14
     integer(int32), parameter :: io_unit_flood_area = 15
     integer(int32), parameter :: io_unit_climatology = 16
@@ -121,11 +118,11 @@ module config
     integer(int32), parameter :: io_unit_runoff_output = 1992
     integer(int32), parameter :: io_unit_water_hru_et_output = 1993
     integer(int32), parameter :: io_unit_potential_open_water_et_output = 1994
+
     character(10) :: header_fields(max_subbasin_count)
 
     integer(int32), parameter :: boundary_discharge = 1
     integer(int32), parameter :: boundary_stage = 2
-    integer(int32), parameter :: series_constant = 1
     integer(int32), parameter :: series_interpolated = 2
     integer(int32), parameter :: series_interval_mean = 3
     integer(int32), parameter :: series_instantaneous = 4
@@ -144,13 +141,11 @@ contains
         integer(int32), intent(in) :: catchment_count
         integer(int32), intent(in) :: timestep_count
         allocate (routing_method(catchment_count))
-        allocate (substitution_enabled(catchment_count))
         allocate (hotstart_write_schedule(timestep_count))
     end subroutine allocate_config
 
     subroutine deallocate_config
         if (allocated(hotstart_write_schedule)) deallocate (hotstart_write_schedule)
-        if (allocated(substitution_enabled)) deallocate (substitution_enabled)
         if (allocated(routing_method)) deallocate (routing_method)
     end subroutine deallocate_config
 

@@ -28,7 +28,7 @@ private helper or a procedure-local section.
 | `LE_RESERV` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
 | `LECELL` | *Routines:*<br>`read_catchment_data`<br>`prepare_catchment_inputs`<br><br>*Modules:*<br>`io/static_input_io.f90`<br>`simulation/runner.f90` | Read catchment network and HRU fractions<br><br>Renamed and moved |
 | `LEFLOODPLN` | *Routines:*<br>`read_floodplain_text_data`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read text floodplain geometry<br><br>Renamed and moved |
-| `LESUBST` | *Routines:*<br>`read_substitution_flows`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read substituted discharge series<br><br>Renamed and moved |
+| `LESUBST` | Retired | Observation input belongs to `assimilation_io`. |
 | `LEUSO` | *Routines:*<br>`read_calibrated_parameters`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read soil and routing parameters<br><br>Renamed and moved |
 | `LEVAR` | *Routines:*<br>`read_fixed_parameters`<br><br>*Modules:*<br>`io/static_input_io.f90` | Read vegetation parameters and climate-region assignments<br><br>Renamed and moved |
 | `MET_INPUT_FILES` | *Routines:*<br>`open_meteorological_inputs`<br>`close_meteorological_inputs`<br>`manage_meteorological_input_files`<br><br>*Modules:*<br>`io/meteorological_io.f90` | Manage meteorological file streams<br><br>Split into focused procedures |
