@@ -7,13 +7,13 @@ schedule and records rounded inertial discharge for the following interval.
 
 `src/hydrology/catchment/catchment.f90` contains the HRU sequence. The process
 entry points beneath `catchment/` select equations and supply their inputs.
-The river methods own their internal substeps and reservoir boundary timing.
+The river methods own their internal substeps and forcing and observation timing.
 
 ```mermaid
 flowchart TD
     MAIN[main] --> P[runner preparation]
     P --> IO[Read raw inputs]
-    P --> S[Prepare catchments and reservoir routing]
+    P --> S[Prepare catchments and river forcing]
     P --> R[run_timestep_loop]
     R --> F[Read forcing]
     F --> H[run_hydrology_step in runner]
@@ -28,7 +28,7 @@ flowchart TD
 | --- | --- |
 | `simulation/` | Application startup, scientific preparation, coupling, run lifecycle and calendar |
 | `hydrology/catchment/` | HRU processes and terrestrial runoff routing |
-| `hydrology/river/` | Network integration and reservoir operations |
+| `hydrology/river/` | Network integration, observation assimilation, downstream conditions and inertial wind stress |
 | `common/vars/` | Flat `attributes`, `config`, `forcing`, `parameters` and `state` modules |
 | `common/date_time.f90` | Calendar conversion and date handling |
 | `io/` | Configuration, model inputs, outputs and restart files |

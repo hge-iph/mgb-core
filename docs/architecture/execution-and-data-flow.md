@@ -1,15 +1,11 @@
 # Execution and data flow
 
-The simulation layer coordinates preparation, timestep execution, and
-shutdown. Hydrology and I/O exchange values through the five shared variable
-namespaces described under
-[Components and dependencies](components-and-dependencies.md).
-The [legacy routine and flow mapping](../migration/routines-and-flow.md)
-connects this lifecycle with the pre-refactor entry points.
+`main` reads configuration, allocates the five shared variable namespaces and
+calls `runner` for preparation and simulation. Readers decode model files;
+the runner applies scientific preparation and schedules catchment and river
+calculations. Each river method owns its integration schedule.
 
 ## Execution lifecycle
-
-The application has three visible phases:
 
 1. **Prepare.** `main.f90` opens the log, reads `config.nml`, allocates the five
    shared variable namespaces, and calls `prepare_simulation`. The runner
@@ -21,46 +17,42 @@ The application has three visible phases:
    `routing_mode`; the current executable therefore runs all catchments with
    one routing method. Catchment time-of-concentration and Muskingum-Cunge
    parameters are calculated for every run. Floodplain input and inertial
-   topology/table preparation occur only in inertial mode. Meteorological
-   inputs are then opened.
-2. **Run.** `run_simulation` opens outputs. For inertial routing it clears the
-   reservoir map and, when reservoir substitution is enabled, reads reservoir
-   configuration. For nonempty lists, the simulation flag controls dam mapping
-   and routing-link changes. The independent lake-treatment flag controls
-   constant-area lake tables. The runner
-   loads outflow records when a dam is simulated and initializes the series
-   activation steps. Catchment and Muskingum-Cunge state are initialized for
-   every run;
-   inertial state is additionally initialized when inertial catchments are
-   present. A configured hotstart is read after these initializers. The
-   scientific order within the timestep loop is documented under
+   topology/table preparation occur only in inertial mode. Enabled boundary,
+   assimilation, lateral-connection and wind readers load their data after
+   routing preparation. Muskingum-Cunge observation validation accepts
+   nonnegative discharge. Meteorological inputs are then opened.
+2. **Run.** `run_simulation` opens outputs and initializes catchment and
+   Muskingum-Cunge state for every run. Inertial state is additionally
+   initialized when inertial catchments are present. A configured hotstart
+   overrides initialized values and restores the applicable river companions.
+   The outer loop refreshes meteorology, advances hydrology, writes boundary
+   and assimilation flux diagnostics, then packs and writes model output.
+   The runner records completed inertial discharge as rounded outer-step
+   history. The scientific order within the timestep loop is documented under
    [Model processes and numerical assumptions](../model/model-processes.md).
 3. **Finish.** Write modes 1 and 3 produce a final hotstart. The runner closes
    model outputs and meteorological inputs, then returns to `main.f90`, which
    deallocates the shared namespaces, reports elapsed time, and closes the log.
 
-Hotstart calls are controlled by their configuration values, not by the
-routing mode. A read restores both the water-balance payload and the inertial
-payload. Write mode 1 writes only after the loop; mode 2 reads
-`hotstart_schedule.txt` and calls the writer at the beginning of every
-timestep; mode 3 writes at the beginning of every timestep and again after the
-loop. The loaded mode-2 schedule is not currently consulted by the timestep
-loop or writer. Each write emits both payloads.
+Hotstart calls follow their configuration values. A read restores both the
+water-balance payload and the inertial payload. Write mode 1 writes after the
+loop; mode 2 reads `hotstart_schedule.txt` and calls the writer at the beginning
+of every timestep; mode 3 writes at the beginning of every timestep and again
+after the loop. The loaded mode-2 schedule is not currently consulted by the
+timestep loop or writer. Each write emits both binary payloads and the
+applicable river state companions. The [I/O reference](io-reference.md#hotstarts)
+specifies their compatibility and matching rules.
 
 ## Shared-state flow
 
-The I/O modules populate more than one shared namespace. Configuration I/O
-writes configuration values and the initial calendar state. Static input I/O
-populates raw attributes and parameters and sets selected configuration values.
-It converts input slope units to the model units. The runner derives reference
-discharge, outlets and geometry floors after reading. Reservoir I/O returns raw
-configuration records and loads substitution flows and reservoir outflows into
-`forcing`. It reads the calendar from `state` to align observations. The
-runner passes the configuration records to reservoir preparation, which updates
-the dam map, routing links and lake tables. Meteorological I/O loads
-climatology and refreshes the current forcing arrays. Hotstart I/O restores `state` and the retained air
-temperature in `forcing`. Output I/O packs scientific values into the
-single-precision serialization buffers in `state` and writes the records.
+| Input or calculation | Stored values |
+| --- | --- |
+| Configuration reader | Options in `config` and starting calendar in `state` |
+| Static readers and runner preparation | Geometry in `attributes`, coefficients and prepared tables in `parameters` |
+| Boundary, assimilation and wind readers | Packed series, boundary and assimilation definitions in `forcing`, wind mappings in `parameters` |
+| Meteorological reader | Climatology and current forcing in `forcing` |
+| Catchment and river methods | Physical state and diagnostics in `state` |
+| Output packing | Completed single-precision serialization records in `state` |
 
 The data flow distinguishes loaded records from prepared scientific values.
 
@@ -74,15 +66,10 @@ static files ---------> static_input_io --> raw attributes + parameters
                                                 v
                                        prepared geometry + parameters
 
-reservoir_config.txt -> reservoir_io ------> temporary flags + catchment lists
-                                                |
-                                                v
-                                       runner -> reservoir preparation
-                                                |
-                                                v
-                                       dam map + routing links + lake tables
-
-reservoir_outflow.txt -> reservoir_io -----> forcing, aligned to state calendar
+boundaries.txt -------> boundary_io -------> forcing: outlet definitions + series
+assimilation.txt -----> assimilation_io ---> forcing: local sites + series
+wind_parameters.txt --> wind_io -----------> parameters + direction series
+floodplain_connections.txt -> connection_io -> parameters + connection state
 meteorological files -> meteorological_io -> climatology + current forcing
 hotstart files -------> hotstart_io -------> state + retained air temperature
 
@@ -98,50 +85,49 @@ attributes + config + forcing + parameters + state
                           +--> hotstart_io -------> restart records
 ```
 
+Each independent series has offsets and counts into packed time/value arrays.
+Pure series calculations receive numerical arrays. `river_assimilation`
+qualifies local observations and records artificial lateral water.
+`river_inertial_boundary_conditions` evaluates hydraulic forcing and records physical
+exchange. The inertial solver separately integrates channel and lateral
+transfers.
+
 The direct module-variable exchange is intentional. Narrow `only:` lists show
 and constrain each procedure's coupling while avoiding wrapper types or a
 whole-model storage object.
 
 ## Scientific handoffs
 
-```mermaid
-flowchart TD
-    W[Read current forcing] --> E[Radiation and ET demands for one HRU]
-    E --> I[Interception]
-    I -->|Throughfall and remaining energy| S{Soil capacity above 0.001 mm?}
-    S -->|Yes| B[Selected soil balance]
-    S -->|No| O[Open-water accounting]
-    B --> A[Weight contributions and update catchment stores in HRU order]
-    O --> A
-    A -->|After last active HRU| C[Capillary debit and linear-store releases]
-    C --> R[River routing]
-```
-
-The ET resistance factor carries between HRU evaluations, including across
-catchments and timesteps. The soil method returns actual ET after its storage
-correction. The catchment calculation exports the last active HRU's throughfall
-at the established single precision. Skipped catchments retain the current
-precipitation as their throughfall.
+The catchment sequence connects radiation and ET demand, interception, soil or
+open-water balance, weighted diagnostics and terrestrial linear-store routing.
+The ET resistance factor carries across active HRUs and catchments. The last
+active HRU supplies throughfall at the established single precision. All active
+catchments retain their land calculations, including observation sites.
 
 ```mermaid
 flowchart TD
-    R[run_hydrology_step in runner] --> C[Catchment balance]
-    C --> M{Routing mode}
-    M -->|Muskingum-Cunge| MC[Shift previous lateral boundary and route the network]
-    MC --> S[Refresh total lateral flow]
-    M -->|Local inertial| L[Sum lateral components]
-    L --> T[Choose CFL interval and truncate at outer-step end]
-    T --> Q[Momentum and Froude limiter then prescribed release]
-    Q --> V[Continuity then volume cap then stage and flooded area]
-    V -->|Time remaining| T
-    V -->|Interval complete| H[Record rounded discharge history]
+    R[runner resets interval diagnostics] --> C[Catchment balance]
+    C --> M{Routing method}
+    M -->|MC| N[Shift prior lateral history and route network]
+    N --> S[Refresh lateral flow]
+    M -->|Inertial| L[Refresh lateral flow and select interval wind]
+    L --> T[Choose channel and connection CFL interval]
+    T --> Q[Channel momentum, hydraulic forcing and lateral candidates]
+    Q --> D[Accept transfers and accumulate channel volumes]
+    D --> V[Continuity and local assimilation volume]
+    V -->|Time remains| T
+    V -->|Complete| H[Runner records rounded discharge history]
+    S --> O[Write diagnostics and pack output]
+    H --> O
 ```
 
-The land balance uses flooded area at the beginning of the outer step.
+Muskingum-Cunge applies the observation correction to its local inflow
+hydrograph at each substep. Inertial routing applies it to local storage after
+the ordinary fluxes. The land balance uses flooded area at the beginning of the outer step.
 Inertial continuity applies the vertical flux over the evolving flooded area
-in each substep. The hotstart payload omits the ET resistance factor and
-previous outer discharge. First-step reservoir interpolation requires a
-defined starting discharge to be reproducible.
+in each substep. The binary hotstart payload omits the ET resistance factor
+and retained outer-step discharge history. Assimilation and connection
+companions preserve their own controller and accepted-momentum state.
 
 ## Production call sequence
 
@@ -160,23 +146,19 @@ main
       derive reference discharge and outlets, apply reach-length floors
       redistribute_open_water_hrus, for inertial routing
       validate_active_soil_parameters
-    read_substitution_flows, when configured
     read_climatology
     set routing flags and inertial catchment count
     read_floodplain_inputs, for inertial routing
     calculate_catchment_time_of_concentration (catchment)
     calculate_muskingum_cunge_parameters (river_muskingum)
     prepare_inertial_routing, for inertial routing
+    read_boundary_data, when enabled
+    read_assimilation_data / validate_muskingum_assimilation, when enabled
+    read_connection_table, when enabled
+    read_wind_data, when enabled
     open_meteorological_inputs
   run_simulation (runner)
     open_model_outputs
-    initialize_reservoir_state, for inertial routing
-    prepare_reservoir_inputs, when inertial reservoir substitution is enabled
-      allocate_reservoir_forcing
-      read_reservoir_configuration (reservoir_io)
-      prepare_reservoir_routing (reservoirs)
-      read_reservoir_outflows, when a dam is simulated
-      initialize_reservoir_series, after the outflow read
     initialize_catchment
     initialize_muskingum_cunge_routing
     initialize_inertial_routing, when inertial catchments are present
@@ -192,6 +174,7 @@ main
         refresh catchment_q_current from component discharges
         route_inertial_flow, when inertial catchments are present
         record previous_outer_discharge for inertial routing
+      write_boundary_fluxes / write_assimilation_fluxes
       pack_model_outputs / write_model_outputs
       advance Julian day
     final checkpoint, for write modes 1 and 3
@@ -199,8 +182,8 @@ main
   deallocate shared arrays, report runtime and close log
 ```
 
-The catchment sequence skips substituted catchments and subbasins outside
-the configured range. HRUs with percentage below 0.0001 are skipped. Each
+The catchment sequence skips subbasins outside the configured range.
+Observation sites retain their normal land calculations. HRUs with percentage below 0.0001 are skipped. Each
 remaining HRU gathers soil coefficients using its catchment's subbasin,
 vegetation using HRU/month/climate region, and weather using catchment index.
 Radiation and ET demand precede interception. Soil demand is multiplied by
@@ -224,33 +207,33 @@ an alternative method. The
 | `current_flooded_area` | Hydraulic initialization/routing supplies km². Soil infiltration uses the value at the beginning of the outer step; continuity evolves it within the step. |
 | `floodplain_infiltration` | The HRU sequence aggregates accepted soil infiltration into a floodplain-area depth for inertial continuity. The hydraulic debit uses evolving substep flooded area. |
 | `potential_open_water_et` | The last active HRU supplies potential evaporation in mm per outer step for hydraulic continuity. |
-| `previous_outer_discharge` | The runner rounds completed inertial discharge to `real32` m³/s. Reservoir interpolation reads it during the next outer step. |
+| `previous_outer_discharge` | The runner rounds completed inertial discharge to `real32` m³/s. The array retains legacy outer-step history; observation updates use separate real64 controller memory. |
 
-## Reservoir preparation and activation
+## River forcing and correction lifecycle
 
-`reservoir_config.txt` contains separate simulation and lake-treatment flags.
-A nonempty catchment list identifies its first catchment as the dam. A positive
-simulation flag maps that dam to its series column and sets the routing links
-of the dam and its direct upstream catchments to -2. An empty list produces
-no dam mapping.
+The runner loads independent downstream and local observation tables after
+routing topology and geometry are prepared. `boundaries_enabled` controls
+hydraulic outlet records and `assimilation_enabled` controls local observations.
+One of each can target the same outlet. Separate IDs, catchment maps and series
+banks preserve each role's ownership.
 
-A positive lake-treatment flag independently replaces the listed catchments'
-upper area table with constant bankfull area and recomputes cumulative volumes.
-It can apply even when prescribed dam simulation is disabled. The preparation
-retains integer elevation conversion and `real32` increments used by the
-existing volume-table calculation.
+An active downstream stage enters the inertial momentum gradient. An active
+downstream discharge supplies a signed outlet exchange request. Missing
+instantaneous hydraulic data use the configured slope or bankfull fallback.
+[Downstream hydraulic boundaries](../model/river-boundaries.md) describes the
+external head, discharge integral and fallback equations.
 
-When at least one dam is mapped, the runner loads the outflow file.
-`read_reservoir_outflows` computes the initial offset from the simulation
-and first observation dates in whole days. It then reads one row per model
-timestep. Later row dates are read without alignment checks, and the reader
-performs no subdaily resampling.
-`initialize_reservoir_series` records the first strictly positive observation
-for each mapped catchment, retaining step 1 if none is positive. Release
-interpolation accepts a target greater than -0.01, including zero. The volume
-cap uses the activation step. These are distinct tests in the existing method.
+Local discharge PI feedback and stage storage relaxation request artificial
+lateral water through continuity. Routing maps stage to target storage and
+applies the accepted correction. The global response fraction and
+consecutive-observation threshold govern local updates; an incomplete
+instantaneous window holds the preceding correction and PI residual.
+[Local observation assimilation](../model/river-assimilation.md) defines the
+updates and water-availability treatment.
 
-Each inertial substep evaluates release after momentum/Froude limiting and
-applies the cap after continuity volume accounting, before stage and area
-interpolation. A new reservoir formulation can change these exchanges, with
-its storage owner, accepted transfers and evaluation schedule made explicit.
+At each outer interval the runner resets the independent physical and
+artificial water ledgers. Routing accumulates substep volumes, and the output
+modules write `boundary_fluxes.txt` and `assimilation_fluxes.txt` before ordinary
+output packing. The assimilation companion preserves flow, proportional
+history, observation count and absolute sample time. Connection companions
+preserve accepted face momentum keyed to ID and geometry.

@@ -24,11 +24,65 @@ soil-water fraction.
 | --- | --- | --- |
 | Legacy source and runtime baseline | [`41146b1`](https://github.com/HGE-IPH/MGB-model/commit/41146b1) | Parent of the architecture refactor in #11; the source tree contains 43 flat Fortran files. |
 | Architecture refactor | [`a14415a`](https://github.com/HGE-IPH/MGB-model/commit/a14415a) | Refactor commit for #11. |
-| Current implementation | [`refactor/modularity`](https://github.com/hge-iph/mgb-core/tree/refactor/modularity) | Source paths, routines, and variables described by these tables. |
+| River-extension comparison base | [`23f1a39`](https://github.com/hge-iph/mgb-core/commit/23f1a395d2c2c97baab744d8af814a53dedfdffe) | Upstream modularity PR #26, before the river extensions. |
+| Current implementation | [`feature/river-extensions`](https://github.com/hge-iph/mgb-core/tree/feature/river-extensions) | Source paths, routines, and variables described by these tables. |
 
 The source comparison uses the parent of #11 as its baseline. The runtime
 comparison uses that revision's readers, writers, namelists, and regression
 fixtures.
+
+## River boundary and substitution migration
+
+The ordinary local-inertial outlet in upstream PR #26 already used
+`downstream_boundary_slope`. A converted slope above $10^{-12}$ m/m projected
+the outlet bed and water surface downstream; values at or below that cutoff,
+including zero,
+supplied a fixed external head at bankfull elevation. The current executable
+retains this default when `boundaries_enabled=0` and adds independent
+per-outlet stage, signed discharge and fallback definitions. A fixed external
+head leaves the modeled cell's water level free to evolve.
+
+The retired reservoir process had different responsibilities. It marked a
+reservoir catchment and its direct upstream links as special `-2` boundaries
+with a fixed 0.1 m/km fall. Reservoir inputs could replace lake
+stage-area-volume tables with constant-area geometry. Available release
+observations replaced routed discharge, interpolating from the previous outer
+discharge to the prescribed value. A separate post-continuity operation capped
+storage at bankfull after activation. These operations were specific to the
+reservoir route, rather than generic downstream stage/discharge inputs.
+
+The current implementation retains the supplied channel/floodplain geometry
+and ordinary prepared river connectivity. Local discharge observations enter
+`assimilation.txt` and estimate artificial lateral water through feedback.
+They keep the land calculation active at the observed catchment and do not
+replace its outgoing discharge or cap its storage. A known exchange at the
+edge of the model instead belongs in `boundaries.txt`, which supports inertial
+outlets. These two inputs express different physical assumptions.
+
+Upstream also contained general Muskingum-Cunge discharge-substitution code.
+Its standard namelist reader exposed no site-count or site-map configuration
+for that path. The supported current observation interface is local discharge
+assimilation in both methods; it supplies feedback rather than exact
+hydrograph replacement. Ordinary Muskingum-Cunge inflow remains assembled from
+the river network and terrestrial flow. The method has no downstream hydraulic
+input in the current runtime interface.
+
+The keys `reservoir_method`, `reservoir_substitution_enabled` and
+`reservoir_count` are retired and produce an explicit migration error, including
+old disabled values. A run with reservoir substitution disabled removes those
+keys and leaves the new extension switches at zero. A run that previously used
+the reservoir process requires a review of observations, outlet conditions,
+geometry and topology; feedback is a deliberate scientific change.
+
+Earlier revisions of this feature branch combined local prescriptions and
+downstream conditions in one boundary table. The current files separate
+hydraulics from assimilation. The
+[migration tool](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/scripts/migrate_river_inputs.py)
+previews that split and applies it with `--apply`. Its scope is the mixed table;
+it does not reproduce the retired reservoir geometry or storage-cap process.
+The [I/O reference](../architecture/io-reference.md) defines the current
+records, and the [routing capability table](../model/river-routing.md#river-observations-and-external-forcing)
+defines support by method.
 
 ## How to use the tables
 

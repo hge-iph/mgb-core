@@ -11,6 +11,7 @@ src/x64/
 /Testing/
 /CMakeFiles/
 /scratch/
+/runs/
 
 # CMake files
 /CMakeCache.txt

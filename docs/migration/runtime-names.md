@@ -35,8 +35,8 @@ The legacy file was `input/infomgb.sim`; the current file is
 | `N_HRUS` | `hru_count` | Number of HRUs |
 | `N_SUBASINS` | `subbasin_count` | Number of subbasins |
 | `N_CLI_REGIONS` | `climate_region_count` | Number of climate regions |
-| `OPT_RES_SUB` | `reservoir_substitution_enabled` | Enable reservoir substitution |
-| `N_RES_SUB` | `reservoir_count` | Number of reservoir records |
+| `OPT_RES_SUB` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
+| `N_RES_SUB` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
 | `TS_TEMP` | `use_temperature_timeseries` | Read temperature time series |
 | `TS_RAD` | `use_radiation_timeseries` | Read radiation time series |
 | `TS_RH` | `use_humidity_timeseries` | Read humidity time series |
@@ -83,8 +83,8 @@ m/m. The current key names and complete key set are also listed in the
 | `paruso.cal` | `soil.par` | Soil and routing calibration parameters |
 | `mini.gtp` | `mini.gtp` | Name retained; catchment and network records |
 | `cota_area.flp` | `floodplain_stage_area.txt` | Text stage-area relations |
-| `face.con` | `floodplain_connections.txt` | Text face connections |
-| `qsubst.qsb` | `substitution_flows.txt` | Substitution discharge series |
+| `face.con` | `floodplain_connections.txt` | Convert endpoints, geometry and sill elevation to the core connection format. |
+| `qsubst.qsb` | Retired | Observed flows use `assimilation.txt` and `assimilation_series/`. |
 | `chuvabin.pbi` | `precipitation.bin` | Precipitation records |
 | `medias_cru.bin` | `monthly_climatology.bin` | Monthly climatology records |
 | `met_temp.pbi` | `air_temperature.bin` | Optional temperature records |
@@ -94,8 +94,8 @@ m/m. The current key names and complete key set are also listed in the
 | `met_pres.pbi` | `air_pressure.bin` | Optional pressure records |
 | `flood_stage.bin` | `flood_stage.bin` | Name retained; binary floodplain stage data |
 | `flood_area.bin` | `flood_area.bin` | Name retained; binary floodplain area data |
-| `input/sin_minibacias_lago.txt` | `reservoir_config.txt` | Reservoir-to-catchment configuration; the legacy reader hard-coded the `input/` prefix |
-| `input/sin_dados_defluencia.txt` | `reservoir_outflow.txt` | Reservoir outflow records; the legacy reader hard-coded the `input/` prefix |
+| `input/sin_minibacias_lago.txt` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
+| `input/sin_dados_defluencia.txt` | Retired | Local discharge assimilation replaces reservoir-specific inputs. |
 | `hotstartlist.prev` | `hotstart_schedule.txt` | Scheduled hotstart times |
 
 These legacy support files are not opened by the model's Fortran readers.
@@ -180,3 +180,14 @@ This correspondence describes the fixture row order. The `Bare*` to
 `Grassland*` label change is not a universal semantic equivalence: verify the
 HRU definition and parameter row order for each dataset before relabeling it.
 The current fixture's nine-HRU list is authoritative for that fixture.
+
+## Mixed river input migration
+
+Earlier river-extension inputs combined downstream hydraulic conditions and local observations in `boundaries.txt`. The current runtime loads the two tables independently. The converter previews the split for an input directory and writes changes with `--apply`.
+
+```bash
+python scripts/migrate_river_inputs.py input
+python scripts/migrate_river_inputs.py input --apply
+```
+
+The converter backs up replaced originals, preserves site IDs, modes and gains, and copies referenced series to the appropriate directory. A shared effective site timescale becomes the global `assimilation_timescale_fraction`. When old effective timescales differ, conversion requires an explicit `--assimilation-timescale-fraction` and reports the affected sites. The [I/O reference](../architecture/io-reference.md) describes the current tables and diagnostic names.

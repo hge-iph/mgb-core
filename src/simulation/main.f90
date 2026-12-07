@@ -26,12 +26,9 @@ program mgb_model
         & model_timestep, &
         & monthly_radiation_option, &
         & output_directory, &
-        & pseudo_2d_enabled, &
         & hotstart_read_mode, &
-        & reservoir_substitution_enabled, &
         & routing_mode, &
         & subbasin_count, &
-        & substitution_count, &
         & thread_count, &
         & timestep_count, &
         & hotstart_write_mode
@@ -100,7 +97,6 @@ program mgb_model
         & timestep_count)
     call allocate_forcing( &
         & catchment_count, &
-        & substitution_count, &
         & timestep_count)
     call allocate_attributes( &
         & catchment_count, &
@@ -132,16 +128,13 @@ program mgb_model
         & day, hour, minute
     write (io_unit_log, '(A30,F16.2)') 'Time step (s):', model_timestep
     write (io_unit_log, '(A30,I8)') 'Number of time steps:', timestep_count
-    write (io_unit_log, '(A30,I8)') 'Number of substitution gauges:', substitution_count
     write (io_unit_log, '(A30,I8)') 'Number of climate regions:', climate_region_count
     write (io_unit_log, '(A30,2I8)') 'first_subbasin / last_subbasin:', first_subbasin, last_subbasin
     write (io_unit_log, *) ''
     write (io_unit_log, *), 'monthly_radiation_option (0=sun.hours; 1=sun.perc; 2=radiation):'
     write (io_unit_log, '(A30,I8)') 'monthly_radiation_option:', monthly_radiation_option
-    write (io_unit_log, '(A40,I8)') 'reservoir_substitution_enabled (0=no; 1=yes):', reservoir_substitution_enabled
     write (io_unit_log, '(A40,I8)') 'routing_mode (0=Muskingum; 1=inertial):', routing_mode
     write (io_unit_log, '(A40,I8)') 'thread_count:', thread_count
-    write (io_unit_log, '(A40,I8)') 'Pseudo 2D routing Flag (0=no; 1=yes):', pseudo_2d_enabled
     write (io_unit_log, '(A40,I8)') 'hotstart_read_mode (0=no; 1=yes):', hotstart_read_mode
     write (io_unit_log, '(A40,I8)') 'hotstart_write_mode (0=no; 1=yes):', hotstart_write_mode
     write (io_unit_log, '(A40,F10.2)') 'courant_alpha:', courant_alpha
@@ -160,14 +153,12 @@ program mgb_model
         & day, hour, minute
     write (*, '(A30,F16.2)') 'Time step (s):', model_timestep
     write (*, '(A30,I8)') 'Number of time steps:', timestep_count
-    write (*, '(A30,I8)') 'Number of substitution gauges:', substitution_count
     write (*, '(A30,I8)') 'Number of climate regions:', climate_region_count
     write (*, '(A30,2I8)') 'first_subbasin / last_subbasin:', first_subbasin, last_subbasin
     write (*, *)
     write (*, *), 'monthly radiation option (0=sun.hours; 1=sun.perc; 2=radiation):'
     write (*, '(A30,I8)') 'monthly radiation option:', monthly_radiation_option
     write (*, *)
-    write (*, '(A40,I8)') 'reservoir substitution_enabled (0=no; 1=yes):', reservoir_substitution_enabled
     write (*, '(A40,I8)') 'routing mode (0=Muskingum; 1=inertial):', routing_mode
     write (*, '(A40,I8)') 'thread count:', thread_count
     write (*, '(A40,I8)') 'hotstart read mode (0=no; 1=yes):', hotstart_read_mode

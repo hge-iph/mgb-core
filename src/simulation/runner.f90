@@ -1,10 +1,29 @@
 module runner
+    use config, only: &
+        & boundaries_enabled, &
+        & assimilation_enabled, &
+        & wind_stress_enabled
+    use forcing, only: &
+        & boundary_id, &
+        & assimilation_id
+    use parameters, only: routing_downstream_catchment
+    use attributes, only: downstream_catchment
+    use state, only: reset_river_interval_diagnostics
 
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use connection_io, only: read_connection_table
+    use config, only: lateral_connections_enabled
+    use state, only: connection_q
+    use boundary_io, only: read_boundary_data
+    use assimilation_io, only: read_assimilation_data
+    use wind_io, only: read_wind_data
+    use output_io, only: write_boundary_fluxes
+    use output_io, only: write_assimilation_fluxes
+    use river_muskingum, only: validate_muskingum_assimilation
     implicit none
     private
     public :: prepare_simulation, run_simulation
-    public :: prepare_catchment_inputs, prepare_reservoir_inputs, run_hydrology_step
+    public :: prepare_catchment_inputs, run_hydrology_step
 
 contains
 
@@ -15,20 +34,16 @@ contains
         use meteorological_io, only: &
             & open_meteorological_inputs, &
             & read_climatology
-        use reservoir_io, only: read_substitution_flows
         use static_input_io, only: read_floodplain_inputs
         use config, only: &
             & inertial_catchment_count, &
             & routing_mode, &
             & io_unit_log, &
-            & routing_method, &
-            & substitution_count
+            & routing_method
 
         implicit none
 
         call prepare_catchment_inputs
-        if (substitution_count > 0) call read_substitution_flows
-        write (io_unit_log, *) 'Substitution flows loaded'
         call read_climatology
         write (io_unit_log, *) 'Monthly climatology loaded'
 
@@ -58,8 +73,19 @@ contains
         call calculate_catchment_time_of_concentration
         write (*, *) 'Catchment parameters calculated'
         write (io_unit_log, *) 'Catchment parameters calculated'
+        routing_downstream_catchment = downstream_catchment
         call calculate_muskingum_cunge_parameters
         if (inertial_catchment_count > 0) call prepare_inertial_routing
+
+        if (boundaries_enabled == 1) then
+            call read_boundary_data
+        end if
+        if (assimilation_enabled == 1) then
+            call read_assimilation_data
+            call validate_muskingum_assimilation
+        end if
+        if (lateral_connections_enabled == 1) call read_connection_table(connection_q)
+        if (wind_stress_enabled == 1) call read_wind_data
 
         ! End of subroutines that calculates Unit-catchments, rivers channels, and floodplains
         ! characteristics
@@ -85,12 +111,10 @@ contains
         use output_io, only: &
             & close_model_outputs, &
             & open_model_outputs
-        use reservoirs, only: initialize_reservoir_state
         use config, only: &
             & io_unit_log, &
             & inertial_catchment_count, &
             & hotstart_read_mode, &
-            & reservoir_substitution_enabled, &
             & routing_method, &
             & hotstart_write_mode
 
@@ -98,19 +122,6 @@ contains
         integer(int32) :: i_step
 
         call open_model_outputs
-
-        ! Check options for reservoir and substitution flows, currently only working with
-        ! inertial module
-        if (routing_method(1) == 1) then
-            call initialize_reservoir_state
-            !! SIN_RESERV
-            if (reservoir_substitution_enabled == 1) then
-                write (*, *) 'READING SUBSTITUTION FLOW DATA'
-                !! SIN_RESERV
-                call prepare_reservoir_inputs
-                !! SIN_RESERV
-            end if
-        end if
 
         ! Model initial conditions
         write (io_unit_log, *) 'Calling initial conditions...'
@@ -209,7 +220,7 @@ contains
             completion_percentage = (100.*real(i_step, real32)/real(timestep_count, real32))
             !% of simulation completion
             write (*, &
-            & '(i5,"    ",i4,"-",i2.2,"-",i2.2," ",i2.2,":",i2.2,"  ",f10.1,"      ",f6.2," %")') &
+                & '(i5,"    ",i4,"-",i2.2,"-",i2.2," ",i2.2,":",i2.2,"  ",f10.1,"      ",f6.2," %")') &
                 & i_step, year, month, day, hour, minute, &
                 & maximum_domain_q, completion_percentage
 
@@ -223,6 +234,10 @@ contains
             call run_hydrology_step( &
                 & i_step)
 
+            call write_boundary_fluxes( &
+                & i_step)
+            call write_assimilation_fluxes( &
+                & i_step)
             call pack_model_outputs
             call write_model_outputs( &
                 & i_step)
@@ -343,7 +358,7 @@ contains
             ! Redistribute the removed water-HRU fraction among the other HRUs.
             do i_hru = 1, hru_count
                 redistributed_share = hru_percentage(i_catch, i_hru)*redistributed_water_hru_percentage
-                redistributed_share = redistributed_share/(100. - redistributed_water_hru_percentage)
+                redistributed_share = redistributed_share/(100.-redistributed_water_hru_percentage)
                 hru_percentage(i_catch, i_hru) = hru_percentage(i_catch, i_hru) + redistributed_share
             end do
         end do
@@ -384,46 +399,6 @@ contains
 
     end subroutine validate_active_soil_parameters
 
-    subroutine prepare_reservoir_inputs
-        use config, only: &
-            & catchment_count, &
-            & reservoir_count, &
-            & timestep_count
-        use forcing, only: &
-            & allocate_reservoir_forcing, &
-            & reservoir_outflow
-        use parameters, only: reservoir_index_by_catchment
-        use reservoir_io, only: &
-            & read_reservoir_configuration, &
-            & read_reservoir_outflows
-        use reservoirs, only: &
-            & prepare_reservoir_routing, &
-            & initialize_reservoir_series
-        integer(int32) :: simulated(reservoir_count)
-        integer(int32) :: disable_floodplain(reservoir_count)
-        integer(int32) :: lake_count(reservoir_count)
-        integer(int32) :: lake_catchments(catchment_count, reservoir_count)
-
-        call allocate_reservoir_forcing( &
-            & timestep_count, &
-            & reservoir_count)
-        reservoir_outflow = -1
-        call read_reservoir_configuration( &
-            & simulated, &
-            & disable_floodplain, &
-            & lake_count, &
-            & lake_catchments)
-        call prepare_reservoir_routing( &
-            & simulated, &
-            & disable_floodplain, &
-            & lake_count, &
-            & lake_catchments)
-        if (any(reservoir_index_by_catchment > 0)) then
-            call read_reservoir_outflows
-            call initialize_reservoir_series
-        end if
-    end subroutine prepare_reservoir_inputs
-
     subroutine run_hydrology_step( &
         & i_step)
         use catchment, only: update_catchment
@@ -442,7 +417,17 @@ contains
             & inertial_q
         integer(int32), intent(in) :: i_step
         integer(int32) :: i_catch
+        integer :: boundary_count
+        integer :: assimilation_count
 
+        boundary_count = 0
+        assimilation_count = 0
+        if (boundaries_enabled == 1) boundary_count = size(boundary_id)
+        if (assimilation_enabled == 1) assimilation_count = size(assimilation_id)
+        call reset_river_interval_diagnostics( &
+            & catchment_count, &
+            & boundary_count, &
+            & assimilation_count)
         call update_catchment
 
         ! Muskingum shifts the previous lateral boundary before the common sum.
@@ -462,6 +447,5 @@ contains
         end if
         if (inertial_catchment_count > 0) previous_outer_discharge = real(inertial_q, real32)
     end subroutine run_hydrology_step
-
 
 end module runner

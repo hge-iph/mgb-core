@@ -25,11 +25,6 @@ module attributes
     integer(int32), allocatable :: floodplain_elevation(:, :)
     real(real64), allocatable :: floodplain_area(:, :)
     real(real64), allocatable :: bankfull_depth(:)
-    real(real64), allocatable :: face_catchment_1(:)
-    real(real64), allocatable :: face_catchment_2(:)
-    real(real64), allocatable :: first_face_elevation(:)
-    real(real64), allocatable :: second_face_elevation(:)
-    real(real64), allocatable :: face_distance(:)
 
 contains
 
@@ -60,19 +55,9 @@ contains
         allocate (floodplain_elevation(100, catchment_count))
         allocate (floodplain_area(100, catchment_count))
         allocate (bankfull_depth(catchment_count))
-        allocate (face_catchment_1(catchment_count))
-        allocate (face_catchment_2(catchment_count))
-        allocate (first_face_elevation(catchment_count))
-        allocate (second_face_elevation(catchment_count))
-        allocate (face_distance(catchment_count))
     end subroutine allocate_attributes
 
     subroutine deallocate_attributes
-        if (allocated(face_distance)) deallocate (face_distance)
-        if (allocated(second_face_elevation)) deallocate (second_face_elevation)
-        if (allocated(first_face_elevation)) deallocate (first_face_elevation)
-        if (allocated(face_catchment_2)) deallocate (face_catchment_2)
-        if (allocated(face_catchment_1)) deallocate (face_catchment_1)
         if (allocated(bankfull_depth)) deallocate (bankfull_depth)
         if (allocated(floodplain_area)) deallocate (floodplain_area)
         if (allocated(floodplain_elevation)) deallocate (floodplain_elevation)

@@ -27,8 +27,8 @@ contains
         write (io_unit_log, *) 'Reading mini.gtp file...'
         call read_catchment_data( &
             & catchment_id)
-        write (*, *) 'Reading observed discharge, substitution flows, and climate data...'
-        write (io_unit_log, *) 'Reading observed discharge, substitution flows, and climate data...'
+        write (*, *) 'Reading catchment and climate data...'
+        write (io_unit_log, *) 'Reading catchment and climate data...'
     end subroutine read_catchment_inputs
 
     subroutine read_floodplain_inputs
@@ -108,18 +108,18 @@ contains
                 & climate_region(i_catch)
         end do
 
-71      format(a10)
-72      format(a10, 12f5.2)
-73      format(a10, 12a5)
-74      format(2i6)
+71 format(a10)
+72 format(a10, 12f5.2)
+73 format(a10, 12a5)
+74 format(2i6)
 
         return
     end
 
     subroutine read_calibrated_parameters
+        use config, only: header_fields
         use config, only: &
             & io_unit_calibrated_parameter, &
-            & header_fields, &
             & hru_count, &
             & input_directory, &
             & subbasin_count
@@ -187,10 +187,10 @@ contains
 
         close (io_unit_calibrated_parameter)
 
-71      format(a10, 8f8.3)
-72      format(7a10)
-73      format(a10, f8.1)
-74      format(a10, f8.6)
+71 format(a10, 8f8.3)
+72 format(7a10)
+73 format(a10, f8.1)
+74 format(a10, f8.6)
         return
     end
 
@@ -255,24 +255,17 @@ contains
         ! mini.gtp slopes are supplied in m/km; model geometry uses m/m.
         river_slope = river_slope/1000.0
         close (io_unit_catchment_data)
-77      format(i5, 2f15.3, i5, 2f10.1, 2i5, f10.2, f10.6, i5, 6f5.1)
+77 format(i5, 2f15.3, i5, 2f10.1, 2i5, f10.2, f10.6, i5, 6f5.1)
     end subroutine read_catchment_data
-
 
     subroutine read_floodplain_binary_data
         use config, only: &
             & catchment_count, &
-            & io_unit_face_connection, &
-            & face_count, &
             & io_unit_flood_area, &
             & io_unit_flood_stage, &
-            & input_directory, &
-            & pseudo_2d_enabled
+            & input_directory
         use attributes, only: &
             & catchment_lon, &
-            & face_catchment_1, &
-            & face_catchment_2, &
-            & face_distance, &
             & floodplain_area, &
             & floodplain_bottom_elevation, &
             & floodplain_elevation, &
@@ -297,7 +290,7 @@ contains
 
         ! Opening the flood-stage data.
         inquire (iolength=flood_stage_record_length) floodplain_bottom_elevation
-        open (io_unit_flood_stage, file=input_directory//'flood_stage.bin', status='old', recl= flood_stage_record_length, &
+        open (io_unit_flood_stage, file=input_directory//'flood_stage.bin', status='old', recl=flood_stage_record_length, &
             & form='UNFORMATTED', access='DIRECT')
         !input binary file with interpolated rainfall data
 
@@ -323,7 +316,7 @@ contains
         !Reads the Floodplain Areas
         ! Values are double precision; derive the compiler's direct-access record units.
         inquire (iolength=flood_area_record_length) floodplain_area(:, 1)
-        open (io_unit_flood_area, file=input_directory//'flood_area.bin', status='old', recl= flood_area_record_length, &
+        open (io_unit_flood_area, file=input_directory//'flood_area.bin', status='old', recl=flood_area_record_length, &
             & form='UNFORMATTED', access='DIRECT')
         !input binary file with Floodplain area
 
@@ -337,42 +330,19 @@ contains
         close (io_unit_flood_area)
         !Close floodplain area binary file
 
-        ! Read lateral face connections when pseudo-2D routing is enabled.
-        if (pseudo_2d_enabled == 1) then
-            open (io_unit_face_connection, file=input_directory//'floodplain_connections.txt', status='OLD', action='READ')
-
-            ! Records contain the two catchment indices and their separation in metres.
-            data_index = 0
-            do
-                read (io_unit_face_connection, *, iostat=io_status) face_catchment_1(data_index + 1), &
-                    & face_catchment_2(data_index + 1), face_distance(data_index + 1)
-                if (io_status .ne. 0) exit
-                data_index = data_index + 1
-            end do
-            close (io_unit_face_connection)
-            face_count = data_index
-        end if
-
         return
     end
 
     subroutine read_floodplain_text_data
         use config, only: &
-            & io_unit_face_connection, &
-            & face_count, &
             & input_directory, &
             & io_unit_stage_area
         use attributes, only: &
             & catchment_lon, &
-            & face_catchment_1, &
-            & face_catchment_2, &
-            & face_distance, &
-            & first_face_elevation, &
             & floodplain_area, &
             & floodplain_bottom_elevation, &
             & floodplain_elevation, &
-            & floodplain_point_count, &
-            & second_face_elevation
+            & floodplain_point_count
 
         implicit none
         integer(int32) :: connection_index
@@ -394,24 +364,9 @@ contains
         end do
         close (io_unit_stage_area)
 
-        ! This text face-connection branch remains disabled.
-        if (1 == 0) then
-            open (io_unit_face_connection, file=input_directory//'floodplain_connections.txt', status='OLD', action='READ')
-
-            ! Records contain face ID, two catchments, boundary elevations, and distance.
-            connection_index = 0
-            do
-                read (io_unit_face_connection, *, iostat=io_status) connection_index, face_catchment_1(connection_index), &
-                    & first_face_elevation(connection_index), face_catchment_2(connection_index), &
-                    & second_face_elevation(connection_index), face_distance(connection_index)
-                if (io_status .ne. 0) exit
-            end do
-            close (io_unit_face_connection)
-            face_count = connection_index
-        end if
-
         return
     end
+
 
 
 end module static_input_io

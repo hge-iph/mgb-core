@@ -9,7 +9,7 @@ This repository contains a legacy Fortran hydrological model being prepared for 
 Focus first on infrastructure that makes later refactors safer:
 
 - Preserve and improve the CMake-based build.
-- Expand regression coverage before risky restructuring.
+- Expand architecture enforcement and regression coverage before risky restructuring.
 - Maintain validated Windows and Linux builds with Intel `ifx` and the validated Linux GNU Fortran build.
 - Maintain MkDocs user documentation and in-repo developer documentation.
 - Clean unused variables, stale comments, and confusing code incrementally.
@@ -27,6 +27,8 @@ Do not claim support for platforms or compilers that have not been validated. Th
 
 ## Validation
 
+- Focus test development on architecture enforcement and regression checks.
+- Keep this branch's CTest registrations limited to those inherited from `refactor/modularity`, with the retired reservoir test removed. Additional standalone scientific process and feature-contract suites are outside the current development scope.
 - For source or build changes, run the CMake build and both `regression_magdalena_inertial` and `regression_magdalena_muskingum` on the affected supported platform when available.
 - For portability work, document the exact OS, compiler, CMake command, and any known failing assumptions.
 - For refactors, provide regression evidence showing unchanged outputs or explicitly document output changes.
@@ -67,9 +69,14 @@ unsupported environment, compatibility rule, or scientific meaning.
 
 ## Development notes and plans
 
-Use `.dev/pr/` for temporary files specific to the current PR, such as implementation notes, checklists, and draft PR descriptions.
+Use `.dev/pr/` for notes specific to the current PR, such as implementation notes, checklists, and draft PR descriptions.
 
 Use `.dev/plans/` for implementation plans, design notes, and tracked changes that may span multiple PRs.
+
+Use `runs/` for disposable investigations, including scripts, staged inputs,
+results, logs, plots, and generated artifacts. This directory is ignored by Git.
+Keep Python scripts out of `.dev/`: disposable scripts belong in `runs/`, and
+maintained tools belong in `scripts/` or `tests/`.
 
 # Build
 

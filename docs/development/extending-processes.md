@@ -11,7 +11,8 @@ procedure calls and integer method selectors. Process routines adapt shared
 arrays to numerical arguments. Equation procedures implement the calculations.
 This page describes those current interfaces and the source changes involved
 in an extension. The alternative-method and snow examples describe prospective
-extensions. The current executable supplies one ET, soil and reservoir method.
+extensions. The current executable supplies one ET and one soil method, with optional
+river forcing and local observation assimilation.
 
 ## Entry points and implementation locations
 
@@ -28,7 +29,10 @@ file such as `CMakeLists.txt`.
 | Open-water HRU | `update_open_water` in `hydrology/catchment/open_water.f90` supplies runoff and evaporation for the separate water-HRU branch. |
 | Terrestrial routing | `route_catchment_runoff` in `hydrology/catchment/runoff_routing.f90` supplies the three stores and residence times to `release_linear_stores`. |
 | River network | `run_hydrology_step` in `simulation/runner.f90` selects `route_muskingum_cunge_network` or `route_inertial_flow` from `hydrology/river/`. |
-| Reservoir boundary | `apply_reservoir_release` and `apply_reservoir_limit` in `hydrology/river/reservoir/operation.f90` select equations in `prescribed_release.f90`. |
+| Local observation assimilation | `discharge_correction_volume` in shared `hydrology/river/assimilation.f90` supplies both methods; stage relaxation lives with inertial storage in `hydrology/river/local_inertial/routing.f90`. |
+| Downstream hydraulics | `river_inertial_boundary_conditions` in `hydrology/river/local_inertial/boundary_conditions.f90` evaluates outlet forcing and records physical exchange; inertial routing applies it. |
+| Lateral connections | `river_inertial_lateral_connections` in `hydrology/river/local_inertial/lateral_connections.f90` evaluates open/overbank candidates and timestep bounds. |
+| Wind stress | `compute_wind_source` in `hydrology/river/local_inertial/wind_stress.f90` projects wind forcing into the momentum source. |
 
 Radiation, interception, open-water accounting and terrestrial routing each
 have one implementation and no independent method selector. Their existing
@@ -36,8 +40,7 @@ process/method separation provides an insertion point for additional equations.
 
 ## Method selection and module registration
 
-The optional `/model/` keys `et_method`, `soil_method` and `reservoir_method`
-default to 1. Their named constants and defaults live in
+The optional `/model/` keys `et_method` and `soil_method` default to 1. Their named constants and defaults live in
 `common/vars/config.f90`. `io/configuration_io.f90` validates each ID immediately
 after reading the namelist. The process also checks its selector at dispatch.
 A new ID reaches its method only when both checks accept it.
@@ -330,8 +333,9 @@ The affected implementation locations are concrete.
 | CMake and architecture checker | Compile the files and allow the `catchment` → process → method imports in `SCIENCE_CALLS`. |
 | Tests | Exercise storage bounds, water/energy balance, activation, accumulation, transfer timing and restart behavior. |
 
-HRUs with percentage below 0.0001 are skipped. Substituted catchments and
-catchments outside the configured subbasin range also skip the HRU balance.
+HRUs with percentage below 0.0001 are skipped. Catchments outside the
+configured subbasin range skip the HRU balance. Observation sites retain
+their land calculations.
 The soil path uses capacity above 0.001 mm; the other branch accounts for
 open-water HRUs. An added process declares how it participates in those
 filters and branches, and how its diagnostics reset each outer step.
@@ -343,12 +347,23 @@ schedule so continuity receives its accepted boundary in the same substep.
 
 ## Alternative river method
 
+The runner owns scientific setup and catchment–river sequencing. Readers
+supply raw data, followed by catchment redistribution and active-soil
+validation. Enabled boundary, assimilation, lateral-connection and wind inputs
+are loaded after routing topology and geometry are prepared.
+
 Routing selection lives in `simulation/runner.f90`. `prepare_simulation`
 overrides the per-catchment routing flags read from `mini.gtp` with the global
 mode. It always prepares Muskingum parameters and additionally prepares
 floodplain topology/tables in inertial mode. The inertial initializer reads
-reference discharge, geometry and those prepared tables. `run_simulation` handles reservoir preparation and method initial state.
+reference discharge, geometry and those prepared tables. `run_simulation` establishes method initial state and loads configured hotstarts.
 `run_hydrology_step` performs the outer-step sequence.
+
+River methods have separate `local_inertial/` and `muskingum_cunge/`
+directories. Their allowed imports are recorded in `SCIENCE_CALLS`, and
+`RIVER_PATHS` records exact module locations. A new method defines its own
+location and dependencies while common series and discharge-assimilation
+code remains independent of method implementations.
 
 A routing extension therefore includes its input/preparation calls,
 initialization, network integration and output exchanges. The current flags
@@ -356,7 +371,7 @@ are binary. Several consumers test `routing_method == 1` or `== 0`, soil
 floodplain coupling tests nonzero, and `inertial_catchment_count` is the sum of
 the flags. The runner currently treats a global mode other than 1 as
 Muskingum during setup. Supporting a third mode requires a consistent decision
-at those sites, including the water-HRU treatment and reservoir applicability.
+at those sites, including water-HRU treatment and applicability of the optional river extensions.
 
 Muskingum shifts the previous lateral boundary before its network update.
 The runner refreshes `catchment_q_current` from the groundwater, subsurface
@@ -366,20 +381,21 @@ it consumes, which discharge and storage arrays it writes, and how those arrays
 reach `pack_model_outputs`, hotstart I/O and the next outer step.
 
 The inertial method selects a CFL interval, truncates it at the outer-step
-boundary, evaluates discharge, then updates continuity. Reservoir release is
-applied in the discharge phase. The volume constraint precedes interpolation
-of stage and flooded area in continuity. Moving those evaluations to the
+boundary, evaluates channel and lateral candidates, accepts available-water
+transfers and updates continuity. Hydraulic outlet forcing enters the
+momentum/flux phase. Local assimilation enters continuity before stage and
+flooded area are interpolated. Moving those evaluations to the
 outer-step boundary would change the integration schedule.
 
-## Reservoir operating methods and shared transfers
+## River forcing and shared transfers
 
-The current reservoir method interpolates a prescribed discharge and applies
-a bankfull volume cap to the existing hydraulic storage. A mapped catchment
-with an outflow target greater than -0.01 receives the interpolated release.
-The interpolation uses the previous outer discharge, stored as `real32`, and
-the current target as `real64`, evaluated at the current substep endpoint.
-The volume cap starts at the first strictly positive observation; preparation
-retains activation step 1 when a series has no positive observation.
+Observed release hydrographs use local discharge assimilation. Downstream
+hydraulic stage/discharge conditions have their own input and integration
+route. The [assimilation](../model/river-assimilation.md) and
+[boundary](../model/river-boundaries.md) references define these exchanges,
+series interpretations and accounting. Corrections enter continuity as signed
+lateral water. The local controller retains accepted flow during observed
+updates and holds its estimate through incomplete observation windows.
 
 A new operating rule may need incoming discharge, head, evaporation, target
 storage, withdrawals or feedback about accepted release. The process supplies
@@ -410,10 +426,12 @@ decision for existing files. Adding an array to `state` alone leaves it outside
 the restart payload. The [I/O reference](../architecture/io-reference.md#hotstarts)
 describes the current records.
 
-ET resistance carry and previous outer discharge are currently omitted from
-hotstarts. First-step reservoir interpolation needs a defined starting
-discharge for reproducibility. Restart equivalence requires tests covering
-all of the method's history as well as its physical stores.
+ET resistance carry and retained outer discharge history are currently omitted
+from the binary hotstarts. Local assimilation retains flow, PI residual,
+observation count and absolute sample time in its text companion. Lateral
+connections retain accepted discharge in a companion matched by ID and
+geometry. A new method's restart equivalence includes its own history as well
+as its physical stores.
 
 `pack_model_outputs` converts scientific values to serialization buffers.
 The runner records rounded discharge history during scientific advancement.
@@ -428,10 +446,14 @@ packing between physical steps.
 | --- | --- |
 | Equation method | `process_contracts` checks wet, dry, saturated and subdaily soil balances, canopy storage/energy sharing and ET carry. An additional method supplies corresponding limiting cases and accepted-flux checks. |
 | Configuration and preparation | `model_settings` checks defaults, invalid values, coefficient effects, raw HRU data, redistribution and active-soil validation. A new selector is exercised through the actual namelist reader and dispatch. |
-| Reservoir preparation | `reservoir_contracts` uses runner input loading to check mappings, topology, lake tables, dates, empty lists and independent flags, and also tests release and cap equations. |
-| Coupled timing | `river_coupling_contracts` runs the production runner across several CFL intervals and checks current lateral flow, release, volume cap, stage and outer-step history. New exchanges receive a same-interval transfer test. |
+| River inputs and state | `model_settings` checks independent hydraulic/assimilation inputs, observation windows, available-water response and controller restart. The regression harness checks input migration. |
+| Coupled timing | `river_coupling_contracts` exercises production inertial routing, local correction volumes and water balance. New exchanges receive a same-interval transfer check in the existing coverage. |
 | Serialization independence | `output_independence_contracts` compares two three-step trajectories with repeated output packing in one run. |
-| Basin behavior | Both Magdalena cases and paired same-compiler outputs exercise the selected existing methods. Reservoirs and hotstarts are disabled in those fixtures. |
+| Basin behavior | Both Magdalena cases and paired same-compiler outputs exercise the selected existing methods. Optional river extensions and hotstarts are disabled in those fixtures. |
+
+Focused coverage extends the existing CTest registrations. This branch retains
+eight registrations with the retired reservoir test removed; disposable
+feature investigations belong in `runs/`.
 
 A new method's scientific tests select it explicitly. Default-method basin
 regressions alone exercise the defaults. New process coverage includes its

@@ -3,6 +3,7 @@ module state
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     save
+    real(real64), allocatable :: connection_q(:)
 
     ! Sequential resistance memory carried from the preceding active HRU.
     real(real64) :: et_resistance_factor
@@ -100,6 +101,24 @@ module state
     real(real32), allocatable :: surface_water_output(:)
     real(real32), allocatable :: catchment_q_output(:)
 
+    real(real64), allocatable :: channel_forward_volume(:)
+    real(real64), allocatable :: channel_reverse_volume(:)
+    ! Last applied discharge assimilation rate per catchment [m3/s], carried across timesteps.
+    real(real64), allocatable :: assimilation_flow(:) ! Retained artificial lateral-flow estimate [m3/s].
+    real(real64), allocatable :: assimilation_previous_error(:) ! Last observed discharge residual [m3/s].
+    integer(int32), allocatable :: assimilation_observation_count(:) ! Consecutive instantaneous observations.
+    real(real64), allocatable :: assimilation_sample_time(:) ! Last checked outer-step time [absolute seconds], or -1.
+    real(real64), allocatable :: assimilation_requested_volume(:)
+    real(real64), allocatable :: assimilation_accepted_volume(:)
+    real(real64), allocatable :: assimilation_unmet_volume(:)
+    real(real64), allocatable :: assimilation_added_volume(:)
+    real(real64), allocatable :: assimilation_withdrawn_volume(:)
+    real(real64), allocatable :: boundary_exported_volume(:)
+    real(real64), allocatable :: boundary_imported_volume(:)
+    real(real64), allocatable :: boundary_requested_volume(:)
+    real(real64), allocatable :: boundary_accepted_volume(:)
+    real(real64), allocatable :: boundary_unmet_volume(:)
+
 contains
 
     subroutine allocate_state( &
@@ -156,6 +175,14 @@ contains
         allocate (outgoing_subsurface_fraction_previous(catchment_count))
         allocate (outgoing_surface_fraction_previous(catchment_count))
 
+        allocate (assimilation_flow(catchment_count))
+        assimilation_flow = 0.0_real64
+        allocate (assimilation_previous_error(catchment_count))
+        assimilation_previous_error = 0.0_real64
+        allocate (assimilation_observation_count(catchment_count))
+        assimilation_observation_count = 0
+        allocate (assimilation_sample_time(catchment_count))
+        assimilation_sample_time = -1
         allocate (inertial_q(catchment_count))
         allocate (upstream_q(3))
         allocate (current_water_volume(catchment_count))
@@ -164,6 +191,8 @@ contains
         allocate (water_depth(catchment_count))
         allocate (water_surface_elevation(catchment_count))
         allocate (face_q(catchment_count))
+        ! Reserved lateral-flow slot in the legacy binary restart payload.
+        face_q = 0
         allocate (neighbor_q(catchment_count))
         allocate (stage_table_index(catchment_count))
         allocate (grace_total_water_storage(catchment_count))
@@ -198,6 +227,18 @@ contains
     end subroutine allocate_state
 
     subroutine deallocate_state
+        if (allocated(assimilation_requested_volume)) deallocate (assimilation_requested_volume)
+        if (allocated(assimilation_accepted_volume)) deallocate (assimilation_accepted_volume)
+        if (allocated(assimilation_unmet_volume)) deallocate (assimilation_unmet_volume)
+        if (allocated(assimilation_added_volume)) deallocate (assimilation_added_volume)
+        if (allocated(assimilation_withdrawn_volume)) deallocate (assimilation_withdrawn_volume)
+        if (allocated(connection_q)) deallocate (connection_q)
+
+        if (allocated(channel_forward_volume)) deallocate (channel_forward_volume)
+        if (allocated(channel_reverse_volume)) deallocate (channel_reverse_volume)
+        if (allocated(boundary_requested_volume)) deallocate (boundary_requested_volume)
+        if (allocated(boundary_accepted_volume)) deallocate (boundary_accepted_volume)
+        if (allocated(boundary_unmet_volume)) deallocate (boundary_unmet_volume)
         if (allocated(soil_saturation_output)) deallocate (soil_saturation_output)
         if (allocated(groundwater_q_output)) deallocate (groundwater_q_output)
         if (allocated(surface_water_output)) deallocate (surface_water_output)
@@ -236,6 +277,11 @@ contains
         if (allocated(previous_water_volume)) deallocate (previous_water_volume)
         if (allocated(current_water_volume)) deallocate (current_water_volume)
         if (allocated(upstream_q)) deallocate (upstream_q)
+        if (allocated(assimilation_flow)) deallocate (assimilation_flow)
+        if (allocated(assimilation_previous_error)) deallocate (assimilation_previous_error)
+        if (allocated(assimilation_observation_count)) deallocate (assimilation_observation_count)
+        if (allocated(assimilation_sample_time)) deallocate (assimilation_sample_time)
+        if (allocated(boundary_exported_volume)) deallocate (boundary_exported_volume, boundary_imported_volume)
         if (allocated(inertial_q)) deallocate (inertial_q)
         if (allocated(outgoing_surface_fraction_previous)) &
             & deallocate (outgoing_surface_fraction_previous)
@@ -291,5 +337,74 @@ contains
         if (allocated(catchment_q_current)) deallocate (catchment_q_current)
         if (allocated(catchment_q_previous)) deallocate (catchment_q_previous)
     end subroutine deallocate_state
+
+    subroutine reset_river_interval_diagnostics( &
+        & catchment_count, &
+        & boundary_count, &
+        & assimilation_count)
+        integer, intent(in) :: catchment_count
+        integer, intent(in) :: boundary_count
+        integer, intent(in) :: assimilation_count
+        if (allocated(channel_forward_volume)) then
+            if (size(channel_forward_volume) /= catchment_count) deallocate (channel_forward_volume)
+        end if
+        if (.not. allocated(channel_forward_volume)) allocate (channel_forward_volume(catchment_count))
+        channel_forward_volume = 0
+        if (allocated(channel_reverse_volume)) then
+            if (size(channel_reverse_volume) /= catchment_count) deallocate (channel_reverse_volume)
+        end if
+        if (.not. allocated(channel_reverse_volume)) allocate (channel_reverse_volume(catchment_count))
+        channel_reverse_volume = 0
+        call reset_flux_volumes( &
+            & boundary_count, &
+            & boundary_requested_volume, &
+            & boundary_accepted_volume, &
+            & boundary_unmet_volume, &
+            & boundary_exported_volume, &
+            & boundary_imported_volume)
+        call reset_flux_volumes( &
+            & assimilation_count, &
+            & assimilation_requested_volume, &
+            & assimilation_accepted_volume, &
+            & assimilation_unmet_volume, &
+            & assimilation_added_volume, &
+            & assimilation_withdrawn_volume)
+    end subroutine reset_river_interval_diagnostics
+
+    subroutine reset_flux_volumes( &
+        & count, &
+        & requested, &
+        & accepted, &
+        & unmet, &
+        & positive, &
+        & negative)
+        integer, intent(in) :: count
+        real(real64), allocatable, intent(inout) :: requested(:)
+        real(real64), allocatable, intent(inout) :: accepted(:)
+        real(real64), allocatable, intent(inout) :: unmet(:)
+        real(real64), allocatable, intent(inout) :: positive(:)
+        real(real64), allocatable, intent(inout) :: negative(:)
+        if (allocated(requested)) then
+            if (size(requested) /= count) then
+                deallocate (requested)
+                deallocate (accepted)
+                deallocate (unmet)
+                deallocate (positive)
+                deallocate (negative)
+            end if
+        end if
+        if (.not. allocated(requested)) then
+            allocate (requested(count))
+            allocate (accepted(count))
+            allocate (unmet(count))
+            allocate (positive(count))
+            allocate (negative(count))
+        end if
+        requested = 0
+        accepted = 0
+        unmet = 0
+        positive = 0
+        negative = 0
+    end subroutine reset_flux_volumes
 
 end module state

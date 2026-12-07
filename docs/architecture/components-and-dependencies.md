@@ -28,8 +28,8 @@ define derived types or additional storage aggregates.
 | --- | --- |
 | `attributes` | Fixed catchment geometry, classifications, connectivity, HRU composition, channel roughness, and raw floodplain geometry |
 | `config` | Dimensions, fixed capacities, simulation and routing options, output and hotstart options, paths, file units, and schedules |
-| `forcing` | Current and historical meteorology, climatology, prescribed-flow series, and reservoir outflow forcing |
-| `parameters` | Scientific coefficients, derived river parameters, prepared routing tables and topology, and reservoir mappings |
+| `forcing` | Current and historical meteorology, climatology, outlet and observation definitions, and packed boundary, observation and wind series |
+| `parameters` | Scientific coefficients, derived river parameters, prepared routing tables and topology, and sparse wind mappings |
 | `state` | Calendar state, evolving terrestrial and river values, routing work arrays, diagnostics, and output serialization buffers |
 
 These modules are default-public by design. Access is controlled at every
@@ -44,20 +44,58 @@ procedures can load or restore values in these namespaces.
 
 | Caller | Scientific responsibility |
 | --- | --- |
-| `runner` | Schedules input loading, prepares catchments and reservoir inputs, initializes methods and couples catchment and river timesteps. |
+| `runner` | Schedules input loading, prepares catchments and loads enabled river forcing, initializes methods and couples catchment and river timesteps. |
 | `catchment` | Iterates over active catchments and HRUs, connects energy and water balances, and accumulates area-weighted contributions. |
 | `soil_water_balance` | Selects the soil method and supplies the state for one catchment/HRU and coefficients for its subbasin/HRU. |
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
-| `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps and boundary conditions. |
-| `reservoirs` | Prepares dam mappings, topology, lake-volume tables and series activation, then supplies the selected release and storage constraint at a mapped reach. |
+| `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps. Inertial routing also owns stage-to-storage relaxation and physical outlet conditions. |
+| `river_assimilation` | Gates observations, calculates shared discharge feedback, and accounts for artificial lateral water. |
+| `river_inertial_boundary_conditions` | Evaluates downstream forcing and accounts for physical exchange at inertial outlets. |
+| `river_series` | Samples or integrates timestamped data using pure functions. |
+| `river_inertial_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
+| `river_inertial_lateral_connections` | Evaluates signed open and overbank transfers and their timestep constraints. |
+
+## River method ownership
+
+```text
+hydrology/river/
+  series.f90
+  assimilation.f90
+  local_inertial/
+    routing.f90
+    boundary_conditions.f90
+    lateral_connections.f90
+    wind_stress.f90
+  muskingum_cunge/
+    routing.f90
+```
+
+`river_inertial` and `river_muskingum` expose their existing preparation,
+initialization and routing entry points. The runner selects the method and
+schedules those calls. Each method owns its numerical integration and storage
+adapter. Stage-to-storage relaxation belongs to local-inertial routing.
+Downstream hydraulic conditions, lateral connections and wind also belong to
+that method, with explicit `river_inertial_*` module names.
+
+The common `river_assimilation` module owns observation qualification,
+discharge PI feedback and artificial-water accounting used by both methods.
+`river_series` supplies shared pure sampling and integration kernels. Shared
+modules cannot import method implementations, and the two routing methods
+cannot import one another. The architecture checker enforces these import
+rules and the exact source locations.
+
+Input readers populate the existing flat variable namespaces. `output_io`
+writes both physical and artificial volume ledgers. `hotstart_io` owns binary
+state and both river companion formats. Numerical modules retain their
+scientific responsibilities without opening model files.
 
 ## Module dependencies
 
 The runner calls hydrology and I/O. Scientific coordinators call process
 routines, which can read the five variable modules and pass explicit
-arguments to equation kernels. I/O reads and writes the shared arrays and
-returns raw reservoir records to the runner through temporary arrays. It uses
+arguments to equation kernels. I/O reads and writes the shared arrays. Boundary, assimilation and wind readers use the
+shared `series_io` parser. I/O uses
 configuration for paths, units, dimensions and record interpretation. The
 runner selects inputs and applies scientific preparation.
 Utilities depend only on other utilities. The variable modules receive
@@ -66,6 +104,19 @@ allocation dimensions as arguments.
 `scripts/check_fortran_architecture.py` checks explicit imports, visibility,
 cycles, shared storage, and allowed scientific module imports. Its `SCIENCE_CALLS`
 table records allowed project-module import relationships.
+
+Outlet and assimilation definitions have independent catchment maps and packed
+timestamp and value arrays in `forcing`. Each series occupies a contiguous
+range identified by its offset and count. Wind coefficients and
+catchment-to-direction mappings live in `parameters`. Controller memory and
+the two interval volume ledgers live in `state`. The runner resets the ledgers
+before routing advances an outer interval.
+
+Both river methods call `river_assimilation`. Inertial routing also calls
+`river_inertial_boundary_conditions`, `river_inertial_lateral_connections` and the inertial wind
+helper in `hydrology/river/local_inertial/wind_stress.f90`. The evaluators share pure
+sampling operations in `river_series`. The readers share text parsing in
+`series_io`.
 
 ## Writers and state lifetimes
 
@@ -78,22 +129,21 @@ shared arrays in the process adapter.
 | Data | Writers and lifecycle |
 | --- | --- |
 | Geometry and HRU fractions in `attributes` | Static I/O decodes file values. Runner preparation applies reach-length floors, outlet selection and inertial water-HRU redistribution before scientific initialization. |
-| Soil, vegetation and river coefficients in `parameters` | Readers load coefficients. Preparation derives reference flow, topology and stage-area-volume tables. Reservoir preparation can modify routing links and lake tables. |
+| Soil, vegetation and river coefficients in `parameters` | Readers load coefficients. Preparation derives reference flow, topology and stage-area-volume tables. |
 | Meteorology in `forcing` | Meteorological I/O refreshes current arrays. The runner preserves previous air temperature before reading the next step. |
 | Soil and interception stores in `state` | `initialize_catchment` establishes cold-start values. The selected soil and canopy methods update individual catchment/HRU elements. Hotstart reading can override initialized values. |
 | Terrestrial stores and component flows | `update_catchment` adds generated HRU volumes in traversal order. `release_linear_stores` applies the accumulated capillary debit and updates storage and discharge. |
 | Hydraulic arrays in `state` | Routing initializers populate the method state. River methods update network and substep arrays in place. |
 | ET resistance factor | `initialize_catchment` initializes one scalar. ET carries it between evaluations, including HRUs, catchments and timesteps. |
 | Throughfall and floodplain exchange arrays | Catchment calculations supply the outer-step vertical exchanges used by inertial continuity. The last active HRU supplies the catchment throughfall. |
-| Previous outer discharge | `run_hydrology_step` records the completed inertial discharge as `real32` for the next interval's reservoir interpolation. |
+| Previous outer discharge | `run_hydrology_step` records the completed inertial discharge as retained `real32` outer-step history. Current observation controllers use separate `real64` memory. |
 | Diagnostics and serialization buffers | Catchment and river calculations reset or accumulate diagnostics at their scientific intervals. `pack_model_outputs` converts completed values into output buffers in `state`, and output I/O writes those records. |
 
 Allocation and initialization have separate entry points. The five variable
 modules receive scalar allocation dimensions and release their own arrays.
 Scientific initialization belongs to the catchment and river implementations,
-with the runner scheduling those calls. Temporary reservoir configuration
-arrays live in `prepare_reservoir_inputs` while the reader and preparation
-procedures exchange the raw records.
+with the runner scheduling those calls. Enabled river readers populate their
+independent series banks and catchment mappings after routing preparation.
 
 ### Array indices, units and precision
 
@@ -137,7 +187,7 @@ shows this ordering.
 
 The current equation modules include `soil_single_layer`, `penman_monteith`,
 `canopy_storage_capacity`, `radiation_balance`, `linear_stores` and
-`prescribed_release`. They receive numerical arguments rather than accessing
+`river_series`. They receive numerical arguments rather than accessing
 shared model arrays. The extension guide describes additional state, changed
 exchanges and the source registrations involved in a new method.
 
