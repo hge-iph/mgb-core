@@ -41,6 +41,8 @@ groups.
 | climate_region_count | Number of climate regions |
 | reservoir_substitution_enabled | Enables reservoir substitution |
 | reservoir_count | Number of reservoir records |
+| water_extraction_enabled | Enables annual withdrawals from `retiradas_SA.csv` (0 or 1; default 0) |
+| water_return_enable | Enables return flow from `consumos_SA.csv`; requires water extraction (0 or 1; default 0) |
 
 ### forcing
 
@@ -73,8 +75,9 @@ write_interception_evaporation, write_soil_vegetation_evapotranspiration,
 write_open_water_evaporation, write_water_hru_evaporation,
 write_potential_open_water_evaporation, write_groundwater_storage,
 write_subsurface_storage, write_surface_storage, write_interception_storage,
-write_groundwater_flux, write_subsurface_flux, write_surface_flux, and
-write_flooded_area are the complete output key set.
+write_groundwater_flux, write_subsurface_flux, write_surface_flux,
+write_flooded_area, and write_water_use are the complete output key set.
+`write_water_use` defaults to 0 and requires `water_extraction_enabled = 1`.
 
 ## Input files
 
@@ -94,6 +97,23 @@ write_flooded_area are the complete output key set.
 | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
 | reservoir_config.txt | Reservoir-to-catchment and lake configuration records when reservoir substitution is enabled. |
 | reservoir_outflow.txt | Time-indexed reservoir outflow records when reservoir substitution is enabled. |
+| retiradas_SA.csv | Annual withdrawal-flow records keyed by catchment code and year when water extraction is enabled. |
+| consumos_SA.csv | Annual consumption-flow records keyed by catchment code and year when water extraction is enabled. |
+
+Both CSV files use three comma-separated columns in the order `Mini`, flow,
+`Ano`. `Mini` is the catchment code, `Ano` is the calendar year, and the flow
+is in cubic metres per second. The model multiplies each matched flow by
+`model_timestep` to get the volume for that catchment and timestep. When
+`water_return_enable` is 1, it returns the difference between the amount
+actually withdrawn and the matched consumption volume to surface storage
+during the same water balance. Missing years or catchment-year pairs have zero
+flow in the corresponding series.
+
+Set `water_extraction_enabled = 1` in the `&model` group to load withdrawals.
+Set `water_return_enable = 1` to load consumption and return unused withdrawals
+to surface storage; this setting requires water extraction to be enabled. Both
+flags default to 0. The model reports an error when an enabled input file
+cannot be opened.
 
 Numeric text fields and row ordering are preserved. The descriptive HRU labels
 blc_01 through blc_09 replace the old labels without changing any numeric row
@@ -168,6 +188,10 @@ values in catchment index order, with no header. The values and units are:
 | subsurface_flux.bin | Subsurface flux depth, mm |
 | surface_flux.bin | Surface flux depth, mm |
 | flooded_area.bin | Flooded area, square kilometres |
+| water_use.bin | Three single-precision values per catchment and timestep: actual withdrawn, consumed, and returned volumes in m3, in that order |
+
+Each `water_use.bin` record contains a triplet for every catchment in
+catchment-code order. The file is written when `write_water_use = 1`.
 
 The model also writes model.log. Regression fixtures may contain
 model_performance.txt and soil_diagnostics.txt; these are descriptive fixture

@@ -198,6 +198,7 @@ contains
         use attributes, only: &
             & bankfull_depth, &
             & catchment_area, &
+            & catchment_code, &
             & catchment_order, &
             & catchment_subbasin, &
             & catchment_lon, &
@@ -217,7 +218,6 @@ contains
             & subbasin_outlet_catchment
 
         implicit none
-        integer(int32) :: catchment_id(catchment_count)
         integer(int32) :: i_hru_new
         integer(int32) :: enabled_outlet_index
         integer(int32) :: input_catchment_sequence
@@ -235,7 +235,7 @@ contains
 
         subbasin_outlet_catchment = -999999
         do i_catch = 1, catchment_count
-            read (io_unit_catchment_data, *) input_catchment_sequence, catchment_id(i_catch), &
+            read (io_unit_catchment_data, *) input_catchment_sequence, catchment_code(i_catch), &
                 & catchment_lon(i_catch), catchment_lat(i_catch), &
                 & catchment_subbasin(i_catch), catchment_area(i_catch), &
                 & drainage_area(i_catch), river_length(i_catch), &
@@ -265,9 +265,9 @@ contains
             ! Outlet equals catchment of larger ID code.
             i_sub = catchment_subbasin(i_catch)
             if (subbasin_outlet_catchment(i_sub) < &
-                & catchment_id(i_catch)) &
+                & catchment_code(i_catch)) &
                 & subbasin_outlet_catchment(i_sub) &
-                & = catchment_id(i_catch)
+                & = catchment_code(i_catch)
 
             ! Route catchments in disabled subbasins with the constant-slope outlet condition.
             if ((catchment_subbasin(i_catch) < first_subbasin) .or. &

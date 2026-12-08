@@ -17,6 +17,8 @@ module forcing
     real(real32), allocatable :: solar_input(:)
     real(real32), allocatable :: air_pressure(:)
     real(real32), allocatable :: precipitation(:)
+    real(real64), allocatable :: water_extraction_volume(:)
+    real(real64), allocatable :: water_consumption_volume(:)
     real(real32), allocatable :: substituted_q(:, :)
     real(real64), allocatable :: reservoir_outflow(:, :)
 
@@ -42,6 +44,8 @@ contains
         allocate (solar_input(catchment_count))
         allocate (air_pressure(catchment_count))
         allocate (precipitation(catchment_count))
+        allocate (water_extraction_volume(catchment_count))
+        allocate (water_consumption_volume(catchment_count))
         allocate (substituted_q(substitution_count, timestep_count))
     end subroutine allocate_forcing
 
@@ -49,6 +53,8 @@ contains
         if (allocated(reservoir_outflow)) deallocate (reservoir_outflow)
         if (allocated(substituted_q)) deallocate (substituted_q)
         if (allocated(precipitation)) deallocate (precipitation)
+        if (allocated(water_extraction_volume)) deallocate (water_extraction_volume)
+        if (allocated(water_consumption_volume)) deallocate (water_consumption_volume)
         if (allocated(air_pressure)) deallocate (air_pressure)
         if (allocated(solar_input)) deallocate (solar_input)
         if (allocated(wind_speed)) deallocate (wind_speed)

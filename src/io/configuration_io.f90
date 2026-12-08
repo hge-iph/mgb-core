@@ -40,6 +40,8 @@ contains
             & subbasin_count, &
             & thread_count, &
             & timestep_count, &
+            & water_extraction_enabled, &
+            & water_return_enable, &
             & courant_alpha, &
             & use_humidity_timeseries, &
             & use_pressure_timeseries, &
@@ -69,7 +71,8 @@ contains
             & write_surface_water, &
             & write_total_water_storage, &
             & write_water_hru_evaporation, &
-            & write_water_surface_elevation
+            & write_water_surface_elevation, &
+            & write_water_use
 
         implicit none
 
@@ -91,7 +94,8 @@ contains
 
         namelist /model/ simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
-            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count
+            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
+            & water_extraction_enabled, water_return_enable
 
         namelist /forcing/ use_temperature_timeseries, use_radiation_timeseries, &
             & use_humidity_timeseries, use_wind_timeseries, use_pressure_timeseries, &
@@ -106,10 +110,20 @@ contains
             & write_water_hru_evaporation, write_potential_open_water_evaporation, &
             & write_groundwater_storage, write_subsurface_storage, write_surface_storage, &
             & write_interception_storage, write_groundwater_flux, write_subsurface_flux, &
-            & write_surface_flux, write_flooded_area
+            & write_surface_flux, write_flooded_area, write_water_use
 
         open (io_unit_config, file=input_directory//'config.nml', status='old', action='read')
         read (io_unit_config, nml=model)
+
+        if (water_extraction_enabled /= 0 .and. water_extraction_enabled /= 1) then
+            error stop 'water_extraction_enabled must be 0 or 1'
+        end if
+        if (water_return_enable /= 0 .and. water_return_enable /= 1) then
+            error stop 'water_return_enable must be 0 or 1'
+        end if
+        if (water_return_enable == 1 .and. water_extraction_enabled == 0) then
+            error stop 'water_return_enable requires water_extraction_enabled = 1'
+        end if
 
         ! Parse start and end simulation dates from strings
         call parse_date_string( &
@@ -145,6 +159,13 @@ contains
         downstream_water_surface_slope = downstream_water_surface_slope*0.001
 
         read (io_unit_config, nml=output)
+
+        if (write_water_use /= 0 .and. write_water_use /= 1) then
+            error stop 'write_water_use must be 0 or 1'
+        end if
+        if (write_water_use == 1 .and. water_extraction_enabled == 0) then
+            error stop 'write_water_use requires water_extraction_enabled = 1'
+        end if
 
         close (io_unit_config)
 

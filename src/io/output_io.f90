@@ -47,6 +47,7 @@ contains
             & io_unit_total_water_storage_output, &
             & io_unit_water_hru_et_output, &
             & io_unit_water_surface_elevation_output, &
+            & io_unit_water_use_output, &
             & write_discharge, &
             & write_evapotranspiration, &
             & write_flooded_area, &
@@ -68,7 +69,8 @@ contains
             & write_surface_water, &
             & write_total_water_storage, &
             & write_water_hru_evaporation, &
-            & write_water_surface_elevation
+            & write_water_surface_elevation, &
+            & write_water_use
         use state, only: &
             & catchment_q_output, &
             & et_output, &
@@ -90,7 +92,10 @@ contains
             & surface_storage_depth_output, &
             & surface_water_output, &
             & total_water_storage_output, &
+            & water_consumed_output, &
             & water_hru_et_output, &
+            & water_returned_output, &
+            & water_withdrawn_output, &
             & water_surface_elevation_output
 
         implicit none
@@ -177,6 +182,11 @@ contains
         if (write_flooded_area == 1) &
             & write (io_unit_flooded_area_output, rec=i_step) (flooded_area_output(i_catch), i_catch=1, catchment_count)
 
+        if (write_water_use == 1) &
+            & write (io_unit_water_use_output, rec=i_step) &
+            & (water_withdrawn_output(i_catch), water_consumed_output(i_catch), &
+            & water_returned_output(i_catch), i_catch=1, catchment_count)
+
     end subroutine
 
     ! Open or close the configured output streams.
@@ -208,6 +218,7 @@ contains
             & io_unit_total_water_storage_output, &
             & io_unit_water_hru_et_output, &
             & io_unit_water_surface_elevation_output, &
+            & io_unit_water_use_output, &
             & write_discharge, &
             & write_evapotranspiration, &
             & write_flooded_area, &
@@ -229,15 +240,25 @@ contains
             & write_surface_water, &
             & write_total_water_storage, &
             & write_water_hru_evaporation, &
-            & write_water_surface_elevation
-        use state, only: q_river_output
+            & write_water_surface_elevation, &
+            & write_water_use
+        use state, only: &
+            & q_river_output, &
+            & water_consumed_output, &
+            & water_returned_output, &
+            & water_withdrawn_output
 
         implicit none
         integer(int32), intent(in) :: file_action
         integer(int32) :: record_length
+        integer(int32) :: water_use_record_length
 
         if (file_action == 1) then
             inquire (iolength=record_length) q_river_output(1:catchment_count)
+            if (write_water_use == 1) then
+                inquire (iolength=water_use_record_length) water_withdrawn_output(1:catchment_count), &
+                    & water_consumed_output(1:catchment_count), water_returned_output(1:catchment_count)
+            end if
             if (write_discharge == 1) open (io_unit_discharge_output, file= &
                 & output_directory//'discharge.bin', status='REPLACE', recl=record_length, form= &
                 & 'UNFORMATTED', access='DIRECT')
@@ -327,6 +348,10 @@ contains
                 & output_directory//'flooded_area.bin', status='REPLACE', recl=record_length, &
                 & form='UNFORMATTED', access='DIRECT')
 
+            if (write_water_use == 1) open (io_unit_water_use_output, file= &
+                & output_directory//'water_use.bin', status='REPLACE', recl=water_use_record_length, &
+                & form='UNFORMATTED', access='DIRECT')
+
         else
             ! output files are being closed
             close (io_unit_discharge_output)
@@ -351,6 +376,7 @@ contains
             close (io_unit_subsurface_flux_output)
             close (io_unit_surface_flux_output)
             close (io_unit_flooded_area_output)
+            if (write_water_use == 1) close (io_unit_water_use_output)
 
         end if
 

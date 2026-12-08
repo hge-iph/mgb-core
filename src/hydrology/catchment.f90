@@ -112,7 +112,8 @@ contains
             & last_subbasin, &
             & model_timestep, &
             & routing_method, &
-            & substitution_enabled
+            & substitution_enabled, &
+            & water_return_enable
         use forcing, only: &
             & air_pressure, &
             & air_temperature, &
@@ -120,6 +121,8 @@ contains
             & previous_air_temperature, &
             & relative_humidity, &
             & solar_input, &
+            & water_consumption_volume, &
+            & water_extraction_volume, &
             & wind_speed
         use attributes, only: &
             & catchment_area, &
@@ -181,7 +184,10 @@ contains
             & subsurface_storage_depth_output, &
             & surface_runoff_depth_output, &
             & surface_storage_depth_output, &
-            & water_hru_et_output
+            & water_hru_et_output, &
+            & water_consumed_output, &
+            & water_returned_output, &
+            & water_withdrawn_output
 
         implicit none
 
@@ -243,6 +249,11 @@ contains
         ! area_catch   catchment area [km2]
         ! linear_storage_total total terrestrial linear-reservoir volume [m3]
         ! rho_w        water density [kg/m3]
+        ! extraction_available positive linear-reservoir water volume [m3]
+        ! extraction_applied water removed during this timestep [m3]
+        ! extraction_fraction fraction of available reservoir water removed [1]
+        ! water_return_volume unused withdrawal returned to surface storage [m3]
+        ! water_consumed_volume water consumed from the actual withdrawal [m3]
         integer(int32) :: i_catch
         integer(int32) :: i_hru
         integer(int32) :: i_sub
@@ -299,6 +310,11 @@ contains
         real(real64) :: v_sup_next
         real(real64) :: area_catch
         real(real64) :: linear_storage_total
+        real(real64) :: extraction_available
+        real(real64) :: extraction_applied
+        real(real64) :: extraction_fraction
+        real(real64) :: water_return_volume
+        real(real64) :: water_consumed_volume
         real(real64), parameter :: rho_w = 1000.0
 
         ! Gets day of the year (day_of_year) for computing radiation
@@ -310,6 +326,9 @@ contains
 
         ! Initializes other variables to accumulate (are used to write output files)
         et_output = 0.0
+        water_withdrawn_output = 0.0
+        water_consumed_output = 0.0
+        water_returned_output = 0.0
         soil_water_output = 0.0
         interception_et_output = 0.0
         soil_vegetation_et_output = 0.0
@@ -509,6 +528,31 @@ contains
                 write (*, *) 'Capillarity very high! Vbas went dry. Please check CAP and WC.'
             end if
             groundwater_storage(i_catch) = max(groundwater_storage(i_catch) - q_cap_acc*model_timestep, 0.0)
+
+            ! Withdraw the year-matched volume from available catchment reservoirs.
+            extraction_available = groundwater_storage(i_catch) + subsurface_storage(i_catch) &
+                & + max(surface_storage(i_catch), 0.0)
+            extraction_applied = min(water_extraction_volume(i_catch), extraction_available)
+            water_consumed_volume = min(water_consumption_volume(i_catch), extraction_applied)
+            water_return_volume = 0.0_real64
+            water_withdrawn_output(i_catch) = real(extraction_applied, real32)
+            water_consumed_output(i_catch) = real(water_consumed_volume, real32)
+            if (extraction_available > 0.0) then
+                extraction_fraction = extraction_applied/extraction_available
+                groundwater_storage(i_catch) = groundwater_storage(i_catch) &
+                    & - extraction_fraction*groundwater_storage(i_catch)
+                subsurface_storage(i_catch) = subsurface_storage(i_catch) &
+                    & - extraction_fraction*subsurface_storage(i_catch)
+                if (surface_storage(i_catch) > 0.0) then
+                    surface_storage(i_catch) = surface_storage(i_catch) &
+                        & - extraction_fraction*surface_storage(i_catch)
+                end if
+            end if
+            if (water_return_enable == 1) then
+                water_return_volume = extraction_applied - water_consumed_volume
+                surface_storage(i_catch) = surface_storage(i_catch) + water_return_volume
+            end if
+            water_returned_output(i_catch) = real(water_return_volume, real32)
             ! Update volumes. Fernando & Paulo fixed in 25/01/2013 - limit negative volume in
             ! linear reservoir. FMF
 

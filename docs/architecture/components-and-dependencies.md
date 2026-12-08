@@ -74,11 +74,12 @@ namespaces without changing external formats.
 | `output_io` | Open, write, and close configured model-output streams |
 | `reservoir_io` | Read substitution-flow and reservoir input files |
 | `static_input_io` | Read fixed, calibrated, catchment, and floodplain inputs |
+| `withdrawal_io` | Read annual catchment withdrawal flows and provide timestep volumes |
 
 `configuration_io` and `log_io` are called directly by `main.f90`. The runner
-calls static, meteorological, reservoir, hotstart, and output I/O during
-preparation and the timestep sequence. I/O modules do not import hydrology
-behavior.
+calls static, meteorological, reservoir, withdrawal, hotstart, and output I/O
+during preparation and the timestep sequence. I/O modules do not import
+hydrology behavior.
 
 ## Simulation
 
