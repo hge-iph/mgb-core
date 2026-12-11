@@ -1,0 +1,608 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c295afd..6f07df0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -53,6 +53,7 @@ set(MGB_IO_SOURCES
+     src/io/meteorological_io.f90
+     src/io/hotstart_io.f90
+     src/io/output_io.f90
++    src/io/withdrawal_io.f90
+ )
+ 
+ add_executable(mgb_model
+diff --git a/docs/architecture/components-and-dependencies.md b/docs/architecture/components-and-dependencies.md
+index b4d345a..82250b5 100644
+--- a/docs/architecture/components-and-dependencies.md
++++ b/docs/architecture/components-and-dependencies.md
+@@ -74,11 +74,12 @@ namespaces without changing external formats.
+ | `output_io` | Open, write, and close configured model-output streams |
+ | `reservoir_io` | Read substitution-flow and reservoir input files |
+ | `static_input_io` | Read fixed, calibrated, catchment, and floodplain inputs |
++| `withdrawal_io` | Read annual catchment withdrawal flows and provide timestep volumes |
+ 
+ `configuration_io` and `log_io` are called directly by `main.f90`. The runner
+-calls static, meteorological, reservoir, hotstart, and output I/O during
+-preparation and the timestep sequence. I/O modules do not import hydrology
+-behavior.
++calls static, meteorological, reservoir, withdrawal, hotstart, and output I/O
++during preparation and the timestep sequence. I/O modules do not import
++hydrology behavior.
+ 
+ ## Simulation
+ 
+diff --git a/docs/architecture/io-reference.md b/docs/architecture/io-reference.md
+index f709353..275bce8 100644
+--- a/docs/architecture/io-reference.md
++++ b/docs/architecture/io-reference.md
+@@ -41,6 +41,8 @@ groups.
+ | climate_region_count | Number of climate regions |
+ | reservoir_substitution_enabled | Enables reservoir substitution |
+ | reservoir_count | Number of reservoir records |
++| water_extraction_enabled | Enables annual withdrawals from `retiradas_SA.csv` (0 or 1; default 0) |
++| water_return_enable | Enables return flow from `consumos_SA.csv`; requires water extraction (0 or 1; default 0) |
+ 
+ ### forcing
+ 
+@@ -73,8 +75,9 @@ write_interception_evaporation, write_soil_vegetation_evapotranspiration,
+ write_open_water_evaporation, write_water_hru_evaporation,
+ write_potential_open_water_evaporation, write_groundwater_storage,
+ write_subsurface_storage, write_surface_storage, write_interception_storage,
+-write_groundwater_flux, write_subsurface_flux, write_surface_flux, and
+-write_flooded_area are the complete output key set.
++write_groundwater_flux, write_subsurface_flux, write_surface_flux,
++write_flooded_area, and write_water_use are the complete output key set.
++`write_water_use` defaults to 0 and requires `water_extraction_enabled = 1`.
+ 
+ ## Input files
+ 
+@@ -94,6 +97,23 @@ write_flooded_area are the complete output key set.
+ | hotstart_schedule.txt | Hotstart timestep schedule read as integer records. |
+ | reservoir_config.txt | Reservoir-to-catchment and lake configuration records when reservoir substitution is enabled. |
+ | reservoir_outflow.txt | Time-indexed reservoir outflow records when reservoir substitution is enabled. |
++| retiradas_SA.csv | Annual withdrawal-flow records keyed by catchment code and year when water extraction is enabled. |
++| consumos_SA.csv | Annual consumption-flow records keyed by catchment code and year when water extraction is enabled. |
++
++Both CSV files use three comma-separated columns in the order `Mini`, flow,
++`Ano`. `Mini` is the catchment code, `Ano` is the calendar year, and the flow
++is in cubic metres per second. The model multiplies each matched flow by
++`model_timestep` to get the volume for that catchment and timestep. When
++`water_return_enable` is 1, it returns the difference between the amount
++actually withdrawn and the matched consumption volume to surface storage
++during the same water balance. Missing years or catchment-year pairs have zero
++flow in the corresponding series.
++
++Set `water_extraction_enabled = 1` in the `&model` group to load withdrawals.
++Set `water_return_enable = 1` to load consumption and return unused withdrawals
++to surface storage; this setting requires water extraction to be enabled. Both
++flags default to 0. The model reports an error when an enabled input file
++cannot be opened.
+ 
+ Numeric text fields and row ordering are preserved. The descriptive HRU labels
+ blc_01 through blc_09 replace the old labels without changing any numeric row
+@@ -168,6 +188,10 @@ values in catchment index order, with no header. The values and units are:
+ | subsurface_flux.bin | Subsurface flux depth, mm |
+ | surface_flux.bin | Surface flux depth, mm |
+ | flooded_area.bin | Flooded area, square kilometres |
++| water_use.bin | Three single-precision values per catchment and timestep: actual withdrawn, consumed, and returned volumes in m3, in that order |
++
++Each `water_use.bin` record contains a triplet for every catchment in
++catchment-code order. The file is written when `write_water_use = 1`.
+ 
+ The model also writes model.log. Regression fixtures may contain
+ model_performance.txt and soil_diagnostics.txt; these are descriptive fixture
+diff --git a/docs/model/model-processes.md b/docs/model/model-processes.md
+index 8369aac..4871aa9 100644
+--- a/docs/model/model-processes.md
++++ b/docs/model/model-processes.md
+@@ -52,6 +52,18 @@ updates include:
+ - capillary transfer from groundwater to soil; and
+ - surface, subsurface, and groundwater fluxes.
+ 
++After capillary transfer, when `water_extraction_enabled` is 1, annual
++withdrawal flows from `retiradas_SA.csv` are matched by catchment code and
++simulation year. The model multiplies each flow in cubic metres per second by
++`model_timestep` to get its volume per timestep and withdraws that volume
++proportionally across available groundwater, subsurface, and positive surface
++storage, limited by available water. When `water_return_enable` is 1, annual
++consumption flows from `consumos_SA.csv` are also matched, and the amount
++actually withdrawn minus the matched consumption is returned to surface
++storage during the same timestep. Return accounting requires water extraction
++to be enabled. Missing years and catchment-year pairs have zero flow in the
++corresponding series. Both flags default to 0.
++
+ The executable uses the groundwater threshold for both groundwater and
+ subsurface drainage. With inertial routing, the effective floodplain
+ infiltration rate is `min(Kint, 20 mm/day)`; the `Kinf` field read from
+diff --git a/scripts/check_fortran_architecture.py b/scripts/check_fortran_architecture.py
+index 9e5fbd4..f7d4b6a 100644
+--- a/scripts/check_fortran_architecture.py
++++ b/scripts/check_fortran_architecture.py
+@@ -27,6 +27,7 @@ CLASSIFICATION = {
+     "river_inertial": "hydrology", "reservoirs": "hydrology",
+     "configuration_io": "io", "log_io": "io", "static_input_io": "io",
+     "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
++    "withdrawal_io": "io",
+     "runner": "runner",
+ }
+ 
+diff --git a/src/hydrology/catchment.f90 b/src/hydrology/catchment.f90
+index 9ca990f..b62ac46 100644
+--- a/src/hydrology/catchment.f90
++++ b/src/hydrology/catchment.f90
+@@ -112,7 +112,8 @@ contains
+             & last_subbasin, &
+             & model_timestep, &
+             & routing_method, &
+-            & substitution_enabled
++            & substitution_enabled, &
++            & water_return_enable
+         use forcing, only: &
+             & air_pressure, &
+             & air_temperature, &
+@@ -120,6 +121,8 @@ contains
+             & previous_air_temperature, &
+             & relative_humidity, &
+             & solar_input, &
++            & water_consumption_volume, &
++            & water_extraction_volume, &
+             & wind_speed
+         use attributes, only: &
+             & catchment_area, &
+@@ -181,7 +184,10 @@ contains
+             & subsurface_storage_depth_output, &
+             & surface_runoff_depth_output, &
+             & surface_storage_depth_output, &
+-            & water_hru_et_output
++            & water_hru_et_output, &
++            & water_consumed_output, &
++            & water_returned_output, &
++            & water_withdrawn_output
+ 
+         implicit none
+ 
+@@ -243,6 +249,11 @@ contains
+         ! area_catch   catchment area [km2]
+         ! linear_storage_total total terrestrial linear-reservoir volume [m3]
+         ! rho_w        water density [kg/m3]
++        ! extraction_available positive linear-reservoir water volume [m3]
++        ! extraction_applied water removed during this timestep [m3]
++        ! extraction_fraction fraction of available reservoir water removed [1]
++        ! water_return_volume unused withdrawal returned to surface storage [m3]
++        ! water_consumed_volume water consumed from the actual withdrawal [m3]
+         integer(int32) :: i_catch
+         integer(int32) :: i_hru
+         integer(int32) :: i_sub
+@@ -299,6 +310,11 @@ contains
+         real(real64) :: v_sup_next
+         real(real64) :: area_catch
+         real(real64) :: linear_storage_total
++        real(real64) :: extraction_available
++        real(real64) :: extraction_applied
++        real(real64) :: extraction_fraction
++        real(real64) :: water_return_volume
++        real(real64) :: water_consumed_volume
+         real(real64), parameter :: rho_w = 1000.0
+ 
+         ! Gets day of the year (day_of_year) for computing radiation
+@@ -310,6 +326,9 @@ contains
+ 
+         ! Initializes other variables to accumulate (are used to write output files)
+         et_output = 0.0
++        water_withdrawn_output = 0.0
++        water_consumed_output = 0.0
++        water_returned_output = 0.0
+         soil_water_output = 0.0
+         interception_et_output = 0.0
+         soil_vegetation_et_output = 0.0
+@@ -509,6 +528,31 @@ contains
+                 write (*, *) 'Capillarity very high! Vbas went dry. Please check CAP and WC.'
+             end if
+             groundwater_storage(i_catch) = max(groundwater_storage(i_catch) - q_cap_acc*model_timestep, 0.0)
++
++            ! Withdraw the year-matched volume from available catchment reservoirs.
++            extraction_available = groundwater_storage(i_catch) + subsurface_storage(i_catch) &
++                & + max(surface_storage(i_catch), 0.0)
++            extraction_applied = min(water_extraction_volume(i_catch), extraction_available)
++            water_consumed_volume = min(water_consumption_volume(i_catch), extraction_applied)
++            water_return_volume = 0.0_real64
++            water_withdrawn_output(i_catch) = real(extraction_applied, real32)
++            water_consumed_output(i_catch) = real(water_consumed_volume, real32)
++            if (extraction_available > 0.0) then
++                extraction_fraction = extraction_applied/extraction_available
++                groundwater_storage(i_catch) = groundwater_storage(i_catch) &
++                    & - extraction_fraction*groundwater_storage(i_catch)
++                subsurface_storage(i_catch) = subsurface_storage(i_catch) &
++                    & - extraction_fraction*subsurface_storage(i_catch)
++                if (surface_storage(i_catch) > 0.0) then
++                    surface_storage(i_catch) = surface_storage(i_catch) &
++                        & - extraction_fraction*surface_storage(i_catch)
++                end if
++            end if
++            if (water_return_enable == 1) then
++                water_return_volume = extraction_applied - water_consumed_volume
++                surface_storage(i_catch) = surface_storage(i_catch) + water_return_volume
++            end if
++            water_returned_output(i_catch) = real(water_return_volume, real32)
+             ! Update volumes. Fernando & Paulo fixed in 25/01/2013 - limit negative volume in
+             ! linear reservoir. FMF
+ 
+diff --git a/src/io/configuration_io.f90 b/src/io/configuration_io.f90
+index ba8b729..ecb3547 100644
+--- a/src/io/configuration_io.f90
++++ b/src/io/configuration_io.f90
+@@ -40,6 +40,8 @@ contains
+             & subbasin_count, &
+             & thread_count, &
+             & timestep_count, &
++            & water_extraction_enabled, &
++            & water_return_enable, &
+             & courant_alpha, &
+             & use_humidity_timeseries, &
+             & use_pressure_timeseries, &
+@@ -69,7 +71,8 @@ contains
+             & write_surface_water, &
+             & write_total_water_storage, &
+             & write_water_hru_evaporation, &
+-            & write_water_surface_elevation
++            & write_water_surface_elevation, &
++            & write_water_use
+ 
+         implicit none
+ 
+@@ -91,7 +94,8 @@ contains
+ 
+         namelist /model/ simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
+             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
+-            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count
++            & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
++            & water_extraction_enabled, water_return_enable
+ 
+         namelist /forcing/ use_temperature_timeseries, use_radiation_timeseries, &
+             & use_humidity_timeseries, use_wind_timeseries, use_pressure_timeseries, &
+@@ -106,11 +110,21 @@ contains
+             & write_water_hru_evaporation, write_potential_open_water_evaporation, &
+             & write_groundwater_storage, write_subsurface_storage, write_surface_storage, &
+             & write_interception_storage, write_groundwater_flux, write_subsurface_flux, &
+-            & write_surface_flux, write_flooded_area
++            & write_surface_flux, write_flooded_area, write_water_use
+ 
+         open (io_unit_config, file=input_directory//'config.nml', status='old', action='read')
+         read (io_unit_config, nml=model)
+ 
++        if (water_extraction_enabled /= 0 .and. water_extraction_enabled /= 1) then
++            error stop 'water_extraction_enabled must be 0 or 1'
++        end if
++        if (water_return_enable /= 0 .and. water_return_enable /= 1) then
++            error stop 'water_return_enable must be 0 or 1'
++        end if
++        if (water_return_enable == 1 .and. water_extraction_enabled == 0) then
++            error stop 'water_return_enable requires water_extraction_enabled = 1'
++        end if
++
+         ! Parse start and end simulation dates from strings
+         call parse_date_string( &
+             & simulation_start, &
+@@ -146,6 +160,13 @@ contains
+ 
+         read (io_unit_config, nml=output)
+ 
++        if (write_water_use /= 0 .and. write_water_use /= 1) then
++            error stop 'write_water_use must be 0 or 1'
++        end if
++        if (write_water_use == 1 .and. water_extraction_enabled == 0) then
++            error stop 'write_water_use requires water_extraction_enabled = 1'
++        end if
++
+         close (io_unit_config)
+ 
+         return
+diff --git a/src/io/output_io.f90 b/src/io/output_io.f90
+index eaa1795..7c62dea 100644
+--- a/src/io/output_io.f90
++++ b/src/io/output_io.f90
+@@ -47,6 +47,7 @@ contains
+             & io_unit_total_water_storage_output, &
+             & io_unit_water_hru_et_output, &
+             & io_unit_water_surface_elevation_output, &
++            & io_unit_water_use_output, &
+             & write_discharge, &
+             & write_evapotranspiration, &
+             & write_flooded_area, &
+@@ -68,7 +69,8 @@ contains
+             & write_surface_water, &
+             & write_total_water_storage, &
+             & write_water_hru_evaporation, &
+-            & write_water_surface_elevation
++            & write_water_surface_elevation, &
++            & write_water_use
+         use state, only: &
+             & catchment_q_output, &
+             & et_output, &
+@@ -90,7 +92,10 @@ contains
+             & surface_storage_depth_output, &
+             & surface_water_output, &
+             & total_water_storage_output, &
++            & water_consumed_output, &
+             & water_hru_et_output, &
++            & water_returned_output, &
++            & water_withdrawn_output, &
+             & water_surface_elevation_output
+ 
+         implicit none
+@@ -177,6 +182,11 @@ contains
+         if (write_flooded_area == 1) &
+             & write (io_unit_flooded_area_output, rec=i_step) (flooded_area_output(i_catch), i_catch=1, catchment_count)
+ 
++        if (write_water_use == 1) &
++            & write (io_unit_water_use_output, rec=i_step) &
++            & (water_withdrawn_output(i_catch), water_consumed_output(i_catch), &
++            & water_returned_output(i_catch), i_catch=1, catchment_count)
++
+     end subroutine
+ 
+     ! Open or close the configured output streams.
+@@ -208,6 +218,7 @@ contains
+             & io_unit_total_water_storage_output, &
+             & io_unit_water_hru_et_output, &
+             & io_unit_water_surface_elevation_output, &
++            & io_unit_water_use_output, &
+             & write_discharge, &
+             & write_evapotranspiration, &
+             & write_flooded_area, &
+@@ -229,15 +240,25 @@ contains
+             & write_surface_water, &
+             & write_total_water_storage, &
+             & write_water_hru_evaporation, &
+-            & write_water_surface_elevation
+-        use state, only: q_river_output
++            & write_water_surface_elevation, &
++            & write_water_use
++        use state, only: &
++            & q_river_output, &
++            & water_consumed_output, &
++            & water_returned_output, &
++            & water_withdrawn_output
+ 
+         implicit none
+         integer(int32), intent(in) :: file_action
+         integer(int32) :: record_length
++        integer(int32) :: water_use_record_length
+ 
+         if (file_action == 1) then
+             inquire (iolength=record_length) q_river_output(1:catchment_count)
++            if (write_water_use == 1) then
++                inquire (iolength=water_use_record_length) water_withdrawn_output(1:catchment_count), &
++                    & water_consumed_output(1:catchment_count), water_returned_output(1:catchment_count)
++            end if
+             if (write_discharge == 1) open (io_unit_discharge_output, file= &
+                 & output_directory//'discharge.bin', status='REPLACE', recl=record_length, form= &
+                 & 'UNFORMATTED', access='DIRECT')
+@@ -327,6 +348,10 @@ contains
+                 & output_directory//'flooded_area.bin', status='REPLACE', recl=record_length, &
+                 & form='UNFORMATTED', access='DIRECT')
+ 
++            if (write_water_use == 1) open (io_unit_water_use_output, file= &
++                & output_directory//'water_use.bin', status='REPLACE', recl=water_use_record_length, &
++                & form='UNFORMATTED', access='DIRECT')
++
+         else
+             ! output files are being closed
+             close (io_unit_discharge_output)
+@@ -351,6 +376,7 @@ contains
+             close (io_unit_subsurface_flux_output)
+             close (io_unit_surface_flux_output)
+             close (io_unit_flooded_area_output)
++            if (write_water_use == 1) close (io_unit_water_use_output)
+ 
+         end if
+ 
+diff --git a/src/io/static_input_io.f90 b/src/io/static_input_io.f90
+index ab5210a..ca01a33 100644
+--- a/src/io/static_input_io.f90
++++ b/src/io/static_input_io.f90
+@@ -198,6 +198,7 @@ contains
+         use attributes, only: &
+             & bankfull_depth, &
+             & catchment_area, &
++            & catchment_code, &
+             & catchment_order, &
+             & catchment_subbasin, &
+             & catchment_lon, &
+@@ -217,7 +218,6 @@ contains
+             & subbasin_outlet_catchment
+ 
+         implicit none
+-        integer(int32) :: catchment_id(catchment_count)
+         integer(int32) :: i_hru_new
+         integer(int32) :: enabled_outlet_index
+         integer(int32) :: input_catchment_sequence
+@@ -235,7 +235,7 @@ contains
+ 
+         subbasin_outlet_catchment = -999999
+         do i_catch = 1, catchment_count
+-            read (io_unit_catchment_data, *) input_catchment_sequence, catchment_id(i_catch), &
++            read (io_unit_catchment_data, *) input_catchment_sequence, catchment_code(i_catch), &
+                 & catchment_lon(i_catch), catchment_lat(i_catch), &
+                 & catchment_subbasin(i_catch), catchment_area(i_catch), &
+                 & drainage_area(i_catch), river_length(i_catch), &
+@@ -265,9 +265,9 @@ contains
+             ! Outlet equals catchment of larger ID code.
+             i_sub = catchment_subbasin(i_catch)
+             if (subbasin_outlet_catchment(i_sub) < &
+-                & catchment_id(i_catch)) &
++                & catchment_code(i_catch)) &
+                 & subbasin_outlet_catchment(i_sub) &
+-                & = catchment_id(i_catch)
++                & = catchment_code(i_catch)
+ 
+             ! Route catchments in disabled subbasins with the constant-slope outlet condition.
+             if ((catchment_subbasin(i_catch) < first_subbasin) .or. &
+diff --git a/src/simulation/runner.f90 b/src/simulation/runner.f90
+index 9cfc560..4e90d71 100644
+--- a/src/simulation/runner.f90
++++ b/src/simulation/runner.f90
+@@ -13,6 +13,7 @@ contains
+             & open_meteorological_inputs, &
+             & read_climatology
+         use reservoir_io, only: read_substitution_flows
++        use withdrawal_io, only: read_water_extraction_data
+         use river_inertial, only: prepare_inertial_routing
+         use river_muskingum, only: calculate_muskingum_cunge_parameters
+         use static_input_io, only: &
+@@ -23,11 +24,18 @@ contains
+             & routing_mode, &
+             & io_unit_log, &
+             & routing_method, &
+-            & substitution_count
++            & substitution_count, &
++            & water_extraction_enabled, &
++            & water_return_enable, &
++            & write_water_use
+ 
+         implicit none
+ 
+         call read_catchment_inputs
++        if (water_extraction_enabled == 1) call read_water_extraction_data
++        write (io_unit_log, '(A,I1)') 'Water extraction enabled:', water_extraction_enabled
++        write (io_unit_log, '(A,I1)') 'Water return enabled:', water_return_enable
++        write (io_unit_log, '(A,I1)') 'Water-use output enabled:', write_water_use
+         if (substitution_count > 0) call read_substitution_flows
+         write (io_unit_log, *) 'Substitution flows loaded'
+         call read_climatology
+@@ -170,6 +178,7 @@ contains
+         use meteorological_io, only: read_meteorological_forcing
+         use river_muskingum, only: route_muskingum_cunge_network
+         use output_io, only: write_model_outputs
++        use withdrawal_io, only: update_water_extraction_for_year
+         use config, only: &
+             & catchment_count, &
+             & inertial_catchment_count, &
+@@ -249,6 +258,7 @@ contains
+                 & maximum_domain_q, completion_percentage
+ 
+             ! Reads climate data
++            call update_water_extraction_for_year(year)
+             previous_air_temperature = air_temperature
+             call read_meteorological_forcing( &
+                 & month, &
+diff --git a/src/vars/attributes.f90 b/src/vars/attributes.f90
+index 5aa2e37..53cef97 100644
+--- a/src/vars/attributes.f90
++++ b/src/vars/attributes.f90
+@@ -19,6 +19,7 @@ module attributes
+     real(real32), allocatable :: hru_percentage(:, :)
+     integer(int32), allocatable :: catchment_order(:)
+     real(real32), allocatable :: n_manning(:)
++    integer(int32), allocatable :: catchment_code(:)
+ 
+     integer(int32), allocatable :: floodplain_point_count(:)
+     integer(int32), allocatable :: floodplain_bottom_elevation(:)
+@@ -54,6 +55,7 @@ contains
+         allocate (hru_percentage(catchment_count, hru_count))
+         allocate (catchment_order(catchment_count))
+         allocate (n_manning(catchment_count))
++        allocate (catchment_code(catchment_count))
+ 
+         allocate (floodplain_point_count(catchment_count))
+         allocate (floodplain_bottom_elevation(catchment_count))
+@@ -80,6 +82,7 @@ contains
+         if (allocated(floodplain_point_count)) deallocate (floodplain_point_count)
+ 
+         if (allocated(n_manning)) deallocate (n_manning)
++        if (allocated(catchment_code)) deallocate (catchment_code)
+         if (allocated(catchment_order)) deallocate (catchment_order)
+         if (allocated(hru_percentage)) deallocate (hru_percentage)
+         if (allocated(river_slope)) deallocate (river_slope)
+diff --git a/src/vars/config.f90 b/src/vars/config.f90
+index b3b9068..b7a9cd2 100644
+--- a/src/vars/config.f90
++++ b/src/vars/config.f90
+@@ -17,6 +17,8 @@ module config
+     integer(int32) :: reservoir_count
+     integer(int32) :: timestep_count
+     real(real32) :: model_timestep
++    integer(int32) :: water_extraction_enabled = 0
++    integer(int32) :: water_return_enable = 0
+     integer(int32) :: first_subbasin
+     integer(int32) :: last_subbasin
+ 
+@@ -61,6 +63,7 @@ module config
+     integer(int32) :: write_subsurface_flux
+     integer(int32) :: write_surface_flux
+     integer(int32) :: write_potential_open_water_evaporation
++    integer(int32) :: write_water_use = 0
+     integer(int32) :: hotstart_write_mode
+     integer(int32) :: hotstart_read_mode
+     integer(int32), allocatable :: hotstart_write_schedule(:)
+@@ -111,6 +114,7 @@ module config
+     integer(int32), parameter :: io_unit_runoff_output = 1992
+     integer(int32), parameter :: io_unit_water_hru_et_output = 1993
+     integer(int32), parameter :: io_unit_potential_open_water_et_output = 1994
++    integer(int32), parameter :: io_unit_water_use_output = 1995
+     character(10) :: header_fields(max_subbasin_count)
+ 
+ contains
+diff --git a/src/vars/forcing.f90 b/src/vars/forcing.f90
+index 3d8a39a..a1b1ba2 100644
+--- a/src/vars/forcing.f90
++++ b/src/vars/forcing.f90
+@@ -17,6 +17,8 @@ module forcing
+     real(real32), allocatable :: solar_input(:)
+     real(real32), allocatable :: air_pressure(:)
+     real(real32), allocatable :: precipitation(:)
++    real(real64), allocatable :: water_extraction_volume(:)
++    real(real64), allocatable :: water_consumption_volume(:)
+     real(real32), allocatable :: substituted_q(:, :)
+     real(real64), allocatable :: reservoir_outflow(:, :)
+ 
+@@ -42,6 +44,8 @@ contains
+         allocate (solar_input(catchment_count))
+         allocate (air_pressure(catchment_count))
+         allocate (precipitation(catchment_count))
++        allocate (water_extraction_volume(catchment_count))
++        allocate (water_consumption_volume(catchment_count))
+         allocate (substituted_q(substitution_count, timestep_count))
+     end subroutine allocate_forcing
+ 
+@@ -49,6 +53,8 @@ contains
+         if (allocated(reservoir_outflow)) deallocate (reservoir_outflow)
+         if (allocated(substituted_q)) deallocate (substituted_q)
+         if (allocated(precipitation)) deallocate (precipitation)
++        if (allocated(water_extraction_volume)) deallocate (water_extraction_volume)
++        if (allocated(water_consumption_volume)) deallocate (water_consumption_volume)
+         if (allocated(air_pressure)) deallocate (air_pressure)
+         if (allocated(solar_input)) deallocate (solar_input)
+         if (allocated(wind_speed)) deallocate (wind_speed)
+diff --git a/src/vars/state.f90 b/src/vars/state.f90
+index 8718843..064ef96 100644
+--- a/src/vars/state.f90
++++ b/src/vars/state.f90
+@@ -92,6 +92,9 @@ module state
+     real(real32), allocatable :: groundwater_runoff_depth_output(:)
+     real(real32), allocatable :: surface_water_output(:)
+     real(real32), allocatable :: catchment_q_output(:)
++    real(real32), allocatable :: water_withdrawn_output(:)
++    real(real32), allocatable :: water_consumed_output(:)
++    real(real32), allocatable :: water_returned_output(:)
+ 
+ contains
+ 
+@@ -181,12 +184,18 @@ contains
+         allocate (surface_runoff_depth_output(catchment_count))
+         allocate (subsurface_runoff_depth_output(catchment_count))
+         allocate (catchment_q_output(catchment_count))
++        allocate (water_withdrawn_output(catchment_count))
++        allocate (water_consumed_output(catchment_count))
++        allocate (water_returned_output(catchment_count))
+         allocate (surface_water_output(catchment_count))
+         allocate (groundwater_q_output(catchment_count))
+         allocate (soil_saturation_output(catchment_count))
+     end subroutine allocate_state
+ 
+     subroutine deallocate_state
++        if (allocated(water_returned_output)) deallocate (water_returned_output)
++        if (allocated(water_consumed_output)) deallocate (water_consumed_output)
++        if (allocated(water_withdrawn_output)) deallocate (water_withdrawn_output)
+         if (allocated(soil_saturation_output)) deallocate (soil_saturation_output)
+         if (allocated(groundwater_q_output)) deallocate (groundwater_q_output)
+         if (allocated(surface_water_output)) deallocate (surface_water_output)

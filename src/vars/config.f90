@@ -17,6 +17,15 @@ module config
     integer(int32) :: reservoir_count
     integer(int32) :: timestep_count
     real(real32) :: model_timestep
+    integer(int32) :: water_extraction_enabled = 0
+    integer(int32) :: water_return_enable = 0
+    integer(int32) :: reservoir_volume_extraction = 1
+    integer(int32) :: inertial_flow_extraction = 0
+    integer(int32) :: water_extraction_groundwater_only = 0
+    integer(int32) :: water_extraction_surface_only = 0
+    integer(int32) :: water_extraction_subsurface_only = 0
+    character(len=128) :: water_use_withdrawal_file = 'retiradas_SA.csv'
+    character(len=128) :: water_use_consumption_file = 'consumos_SA.csv'
     integer(int32) :: first_subbasin
     integer(int32) :: last_subbasin
 
@@ -61,6 +70,7 @@ module config
     integer(int32) :: write_subsurface_flux
     integer(int32) :: write_surface_flux
     integer(int32) :: write_potential_open_water_evaporation
+    integer(int32) :: write_water_use = 0
     integer(int32) :: hotstart_write_mode
     integer(int32) :: hotstart_read_mode
     integer(int32), allocatable :: hotstart_write_schedule(:)
@@ -111,6 +121,7 @@ module config
     integer(int32), parameter :: io_unit_runoff_output = 1992
     integer(int32), parameter :: io_unit_water_hru_et_output = 1993
     integer(int32), parameter :: io_unit_potential_open_water_et_output = 1994
+    integer(int32), parameter :: io_unit_water_use_output = 1995
     character(10) :: header_fields(max_subbasin_count)
 
 contains

@@ -19,6 +19,7 @@ module attributes
     real(real32), allocatable :: hru_percentage(:, :)
     integer(int32), allocatable :: catchment_order(:)
     real(real32), allocatable :: n_manning(:)
+    integer(int32), allocatable :: catchment_code(:)
 
     integer(int32), allocatable :: floodplain_point_count(:)
     integer(int32), allocatable :: floodplain_bottom_elevation(:)
@@ -54,6 +55,7 @@ contains
         allocate (hru_percentage(catchment_count, hru_count))
         allocate (catchment_order(catchment_count))
         allocate (n_manning(catchment_count))
+        allocate (catchment_code(catchment_count))
 
         allocate (floodplain_point_count(catchment_count))
         allocate (floodplain_bottom_elevation(catchment_count))
@@ -80,6 +82,7 @@ contains
         if (allocated(floodplain_point_count)) deallocate (floodplain_point_count)
 
         if (allocated(n_manning)) deallocate (n_manning)
+        if (allocated(catchment_code)) deallocate (catchment_code)
         if (allocated(catchment_order)) deallocate (catchment_order)
         if (allocated(hru_percentage)) deallocate (hru_percentage)
         if (allocated(river_slope)) deallocate (river_slope)

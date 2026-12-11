@@ -589,10 +589,15 @@ contains
         use config, only: &
             & catchment_count, &
             & first_subbasin, &
+            & inertial_flow_extraction, &
             & last_subbasin, &
             & model_timestep, &
+            & water_return_enable, &
             & thread_count
-        use forcing, only: precipitation
+        use forcing, only: &
+            & precipitation, &
+            & water_consumption_rate, &
+            & water_extraction_rate
         use attributes, only: &
             & catchment_area, &
             & catchment_subbasin, &
@@ -618,6 +623,9 @@ contains
             & stage_table_index, &
             & surface_water_output, &
             & total_water_storage, &
+            & water_consumed_output, &
+            & water_returned_output, &
+            & water_withdrawn_output, &
             & water_depth, &
             & water_surface_elevation
 
@@ -671,13 +679,20 @@ contains
         real(real64) :: v
         real(real64) :: d_et_output
         real(real64) :: d_storage
+        real(real64) :: extraction_requested
+        real(real64) :: extraction_applied
+        real(real64) :: consumption_requested
+        real(real64) :: consumption_applied
+        real(real64) :: return_volume
+        real(real64) :: available_volume
 
         surface_water_output = 0.0
 
         !$omp parallel num_threads(thread_count)
         !$omp do &
         !$omp& private(i_sub,n_up,r,q,q_up,q_neighbor,q_net,p,d_et,d_infil,d_vertical,a_flood,a_catch,v_prev,v, &
-        !$omp& d_et_output,d_storage,a,y)
+        !$omp& d_et_output,d_storage,a,y,extraction_requested,extraction_applied,consumption_requested, &
+        !$omp& consumption_applied,return_volume,available_volume)
         do i_catch = 1, catchment_count
 
             i_sub = catchment_subbasin(i_catch)
@@ -718,6 +733,27 @@ contains
                 ! max vol calha cheia
             end if
             !! SIN_RESERV
+
+            if (inertial_flow_extraction == 1) then
+                ! Input rates remain in [m3/s]; convert each rate to a substep volume [m3].
+                extraction_requested = max(water_extraction_rate(i_catch), 0.0_real64)
+                consumption_requested = max(water_consumption_rate(i_catch), 0.0_real64)
+                available_volume = max(current_water_volume(i_catch), 0.0_real64)
+                extraction_applied = min(extraction_requested*dt_route, available_volume)
+                consumption_applied = min(consumption_requested*dt_route, extraction_applied)
+                return_volume = 0.0_real64
+                if (water_return_enable == 1) return_volume = extraction_applied - consumption_applied
+
+                ! Apply withdrawal and return as flows within the inertial water balance.
+                current_water_volume(i_catch) = max( &
+                    & current_water_volume(i_catch) - extraction_applied + return_volume, 0.0_real64)
+                water_withdrawn_output(i_catch) = water_withdrawn_output(i_catch) &
+                    & + real(extraction_applied, real32)
+                water_consumed_output(i_catch) = water_consumed_output(i_catch) &
+                    & + real(consumption_applied, real32)
+                water_returned_output(i_catch) = water_returned_output(i_catch) &
+                    & + real(return_volume, real32)
+            end if
 
             !!Added to include evaporation of open waters from floodplain dynamics
             d_et_output = ((d_et*dt_route*a_flood*1000000.0/(model_timestep*1000.))/(a_catch*1000))

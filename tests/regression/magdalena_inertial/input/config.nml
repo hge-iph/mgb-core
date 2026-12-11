@@ -19,6 +19,11 @@
 
     reservoir_substitution_enabled           = 0                     ! Enable reservoir setup in reservoir_config.txt: (0) disabled, (1) enabled.
     reservoir_count                          = 0                     ! Number of reservoirs in reservoir_config.txt and reservoir_outflow.txt; requires reservoir_substitution_enabled = 1.
+    reservoir_volume_extraction              = 1                     ! Enable reservoir-volume withdrawal and storage selectors.
+    inertial_flow_extraction                 = 0                     ! Apply water-use rates in the inertial river water balance.
+    water_extraction_groundwater_only        = 0                     ! (0) use all storages, (1) use groundwater storage only.
+    water_extraction_surface_only            = 0                     ! (0) use configured storages, (1) use surface storage only.
+    water_extraction_subsurface_only         = 0                     ! (0) use configured storages, (1) use subsurface storage only.
 
 &end
 !**************************************************************************************

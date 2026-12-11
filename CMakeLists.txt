@@ -53,6 +53,7 @@ set(MGB_IO_SOURCES
     src/io/meteorological_io.f90
     src/io/hotstart_io.f90
     src/io/output_io.f90
+    src/io/withdrawal_io.f90
 )
 
 add_executable(mgb_model

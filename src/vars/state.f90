@@ -92,6 +92,9 @@ module state
     real(real32), allocatable :: groundwater_runoff_depth_output(:)
     real(real32), allocatable :: surface_water_output(:)
     real(real32), allocatable :: catchment_q_output(:)
+    real(real32), allocatable :: water_withdrawn_output(:)
+    real(real32), allocatable :: water_consumed_output(:)
+    real(real32), allocatable :: water_returned_output(:)
 
 contains
 
@@ -181,12 +184,18 @@ contains
         allocate (surface_runoff_depth_output(catchment_count))
         allocate (subsurface_runoff_depth_output(catchment_count))
         allocate (catchment_q_output(catchment_count))
+        allocate (water_withdrawn_output(catchment_count))
+        allocate (water_consumed_output(catchment_count))
+        allocate (water_returned_output(catchment_count))
         allocate (surface_water_output(catchment_count))
         allocate (groundwater_q_output(catchment_count))
         allocate (soil_saturation_output(catchment_count))
     end subroutine allocate_state
 
     subroutine deallocate_state
+        if (allocated(water_returned_output)) deallocate (water_returned_output)
+        if (allocated(water_consumed_output)) deallocate (water_consumed_output)
+        if (allocated(water_withdrawn_output)) deallocate (water_withdrawn_output)
         if (allocated(soil_saturation_output)) deallocate (soil_saturation_output)
         if (allocated(groundwater_q_output)) deallocate (groundwater_q_output)
         if (allocated(surface_water_output)) deallocate (surface_water_output)

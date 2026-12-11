@@ -13,6 +13,7 @@ contains
             & open_meteorological_inputs, &
             & read_climatology
         use reservoir_io, only: read_substitution_flows
+        use withdrawal_io, only: read_water_extraction_data
         use river_inertial, only: prepare_inertial_routing
         use river_muskingum, only: calculate_muskingum_cunge_parameters
         use static_input_io, only: &
@@ -23,11 +24,18 @@ contains
             & routing_mode, &
             & io_unit_log, &
             & routing_method, &
-            & substitution_count
+            & substitution_count, &
+            & water_extraction_enabled, &
+            & water_return_enable, &
+            & write_water_use
 
         implicit none
 
         call read_catchment_inputs
+        if (water_extraction_enabled == 1) call read_water_extraction_data
+        write (io_unit_log, '(A,I1)') 'Water extraction enabled:', water_extraction_enabled
+        write (io_unit_log, '(A,I1)') 'Water return enabled:', water_return_enable
+        write (io_unit_log, '(A,I1)') 'Water-use output enabled:', write_water_use
         if (substitution_count > 0) call read_substitution_flows
         write (io_unit_log, *) 'Substitution flows loaded'
         call read_climatology
@@ -170,6 +178,7 @@ contains
         use meteorological_io, only: read_meteorological_forcing
         use river_muskingum, only: route_muskingum_cunge_network
         use output_io, only: write_model_outputs
+        use withdrawal_io, only: update_water_extraction_for_year
         use config, only: &
             & catchment_count, &
             & inertial_catchment_count, &
@@ -249,6 +258,7 @@ contains
                 & maximum_domain_q, completion_percentage
 
             ! Reads climate data
+            call update_water_extraction_for_year(year)
             previous_air_temperature = air_temperature
             call read_meteorological_forcing( &
                 & month, &
