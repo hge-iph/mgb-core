@@ -19,6 +19,13 @@ module config
     real(real32) :: model_timestep
     integer(int32) :: water_extraction_enabled = 0
     integer(int32) :: water_return_enable = 0
+    integer(int32) :: reservoir_volume_extraction = 1
+    integer(int32) :: inertial_flow_extraction = 0
+    integer(int32) :: water_extraction_groundwater_only = 0
+    integer(int32) :: water_extraction_surface_only = 0
+    integer(int32) :: water_extraction_subsurface_only = 0
+    character(len=128) :: water_use_withdrawal_file = 'retiradas_SA.csv'
+    character(len=128) :: water_use_consumption_file = 'consumos_SA.csv'
     integer(int32) :: first_subbasin
     integer(int32) :: last_subbasin
 

@@ -41,8 +41,15 @@ groups.
 | climate_region_count | Number of climate regions |
 | reservoir_substitution_enabled | Enables reservoir substitution |
 | reservoir_count | Number of reservoir records |
-| water_extraction_enabled | Enables annual withdrawals from `retiradas_SA.csv` (0 or 1; default 0) |
-| water_return_enable | Enables return flow from `consumos_SA.csv`; requires water extraction (0 or 1; default 0) |
+| water_extraction_enabled | Enables annual withdrawals from the configured withdrawal file (0 or 1; default 0) |
+| water_return_enable | Enables return flow from the configured consumption file; requires water extraction (0 or 1; default 0) |
+| reservoir_volume_extraction | Enables withdrawals from reservoir volumes and activates the storage selectors (0 or 1; default 1) |
+| inertial_flow_extraction | Applies the configured withdrawal and consumption rates to inertial river flow; requires `routing_mode = 1` and `reservoir_volume_extraction = 0` (default 0) |
+| water_extraction_groundwater_only | Selects groundwater storage when reservoir-volume extraction is enabled (0 or 1; default 0) |
+| water_extraction_surface_only | Selects positive surface storage when reservoir-volume extraction is enabled (0 or 1; default 0) |
+| water_extraction_subsurface_only | Selects positive subsurface storage when reservoir-volume extraction is enabled (0 or 1; default 0) |
+| water_use_withdrawal_file | Withdrawal CSV filename, relative to the input directory (default `retiradas_SA.csv`) |
+| water_use_consumption_file | Consumption CSV filename, relative to the input directory (default `consumos_SA.csv`) |
 
 ### forcing
 
@@ -112,8 +119,16 @@ flow in the corresponding series.
 Set `water_extraction_enabled = 1` in the `&model` group to load withdrawals.
 Set `water_return_enable = 1` to load consumption and return unused withdrawals
 to surface storage; this setting requires water extraction to be enabled. Both
-flags default to 0. The model reports an error when an enabled input file
-cannot be opened.
+`reservoir_volume_extraction` defaults to 1. When enabled, set one storage
+selector to 1 to limit withdrawal to that storage. When all three selectors are
+0, withdrawals are distributed proportionally across groundwater, subsurface,
+and positive surface storage. The selectors are mutually exclusive. When
+`reservoir_volume_extraction` is 0, the model clears the selectors and skips
+reservoir-volume withdrawal. Set `inertial_flow_extraction = 1` to apply the
+same requested withdrawal and consumption rates as flow sinks and returns in
+the inertial river water balance. This mode requires `routing_mode = 1` and
+cannot be enabled with `reservoir_volume_extraction`. The model reports an
+error when an enabled input file cannot be opened.
 
 Numeric text fields and row ordering are preserved. The descriptive HRU labels
 blc_01 through blc_09 replace the old labels without changing any numeric row

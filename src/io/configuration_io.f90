@@ -42,6 +42,13 @@ contains
             & timestep_count, &
             & water_extraction_enabled, &
             & water_return_enable, &
+            & reservoir_volume_extraction, &
+            & inertial_flow_extraction, &
+            & water_extraction_groundwater_only, &
+            & water_extraction_surface_only, &
+            & water_extraction_subsurface_only, &
+            & water_use_withdrawal_file, &
+            & water_use_consumption_file, &
             & courant_alpha, &
             & use_humidity_timeseries, &
             & use_pressure_timeseries, &
@@ -95,7 +102,11 @@ contains
         namelist /model/ simulation_start, simulation_end, model_timestep, hotstart_read_mode, &
             & hotstart_write_mode, first_subbasin, last_subbasin, catchment_count, hru_count, &
             & subbasin_count, climate_region_count, reservoir_substitution_enabled, reservoir_count, &
-            & water_extraction_enabled, water_return_enable
+            & water_extraction_enabled, water_return_enable, reservoir_volume_extraction, &
+            & inertial_flow_extraction, &
+            & water_extraction_groundwater_only, &
+            & water_extraction_surface_only, water_extraction_subsurface_only, &
+            & water_use_withdrawal_file, water_use_consumption_file
 
         namelist /forcing/ use_temperature_timeseries, use_radiation_timeseries, &
             & use_humidity_timeseries, use_wind_timeseries, use_pressure_timeseries, &
@@ -120,6 +131,37 @@ contains
         end if
         if (water_return_enable /= 0 .and. water_return_enable /= 1) then
             error stop 'water_return_enable must be 0 or 1'
+        end if
+        if (reservoir_volume_extraction /= 0 .and. reservoir_volume_extraction /= 1) then
+            error stop 'reservoir_volume_extraction must be 0 or 1'
+        end if
+        if (inertial_flow_extraction /= 0 .and. inertial_flow_extraction /= 1) then
+            error stop 'inertial_flow_extraction must be 0 or 1'
+        end if
+        if (reservoir_volume_extraction == 1 .and. inertial_flow_extraction == 1) then
+            error stop 'Enable only one water extraction method'
+        end if
+        if (inertial_flow_extraction == 1 .and. water_extraction_enabled == 0) then
+            error stop 'inertial_flow_extraction requires water_extraction_enabled = 1'
+        end if
+        if (reservoir_volume_extraction == 0) then
+            water_extraction_groundwater_only = 0
+            water_extraction_surface_only = 0
+            water_extraction_subsurface_only = 0
+        else
+            if (water_extraction_groundwater_only /= 0 .and. water_extraction_groundwater_only /= 1) then
+                error stop 'water_extraction_groundwater_only must be 0 or 1'
+            end if
+            if (water_extraction_surface_only /= 0 .and. water_extraction_surface_only /= 1) then
+                error stop 'water_extraction_surface_only must be 0 or 1'
+            end if
+            if (water_extraction_subsurface_only /= 0 .and. water_extraction_subsurface_only /= 1) then
+                error stop 'water_extraction_subsurface_only must be 0 or 1'
+            end if
+            if (water_extraction_groundwater_only + water_extraction_surface_only &
+                & + water_extraction_subsurface_only > 1) then
+                error stop 'Only one water extraction storage option can be enabled'
+            end if
         end if
         if (water_return_enable == 1 .and. water_extraction_enabled == 0) then
             error stop 'water_return_enable requires water_extraction_enabled = 1'
@@ -154,6 +196,10 @@ contains
         overland_manning_n = 0.1
 
         read (io_unit_config, nml=routing)
+
+        if (inertial_flow_extraction == 1 .and. routing_mode /= 1) then
+            error stop 'inertial_flow_extraction requires routing_mode = 1'
+        end if
 
         downstream_water_surface_slope = downstream_boundary_slope
         downstream_water_surface_slope = downstream_water_surface_slope*0.001

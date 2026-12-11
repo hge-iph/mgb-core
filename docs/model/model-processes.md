@@ -52,17 +52,20 @@ updates include:
 - capillary transfer from groundwater to soil; and
 - surface, subsurface, and groundwater fluxes.
 
-After capillary transfer, when `water_extraction_enabled` is 1, annual
-withdrawal flows from `retiradas_SA.csv` are matched by catchment code and
-simulation year. The model multiplies each flow in cubic metres per second by
-`model_timestep` to get its volume per timestep and withdraws that volume
-proportionally across available groundwater, subsurface, and positive surface
-storage, limited by available water. When `water_return_enable` is 1, annual
-consumption flows from `consumos_SA.csv` are also matched, and the amount
-actually withdrawn minus the matched consumption is returned to surface
-storage during the same timestep. Return accounting requires water extraction
-to be enabled. Missing years and catchment-year pairs have zero flow in the
-corresponding series. Both flags default to 0.
+When `water_extraction_enabled` is 1, annual withdrawal and consumption flows
+are matched by catchment code and simulation year from the configured input
+files. The model retains each matched flow in cubic metres per second and uses
+`model_timestep` to derive the requested volume per model timestep for the
+`reservoir_volume_extraction` method. That method applies the volume to the selected
+groundwater, subsurface, or surface reservoir storage; when no storage selector
+is set, it distributes withdrawal proportionally across all three available
+storages. The `inertial_flow_extraction` method uses the retained rates directly
+as flow sinks during each inertial routing substep. It limits each substep's
+withdrawal volume to water available in the local channel and floodplain. When
+`water_return_enable` is 1, the difference between realized withdrawal and
+matched consumption returns to that channel and floodplain volume during the
+same substep. The two extraction methods are mutually exclusive. Missing years
+and catchment-year pairs have zero flow in the corresponding series.
 
 The executable uses the groundwater threshold for both groundwater and
 subsurface drainage. With inertial routing, the effective floodplain

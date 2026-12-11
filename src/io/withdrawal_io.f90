@@ -14,17 +14,21 @@ module withdrawal_io
 contains
 
     subroutine read_water_extraction_data
-        use config, only: water_return_enable, write_water_use
+        use config, only: &
+            & water_return_enable, &
+            & water_use_consumption_file, &
+            & water_use_withdrawal_file, &
+            & write_water_use
 
         implicit none
 
         call read_annual_flow_file( &
-            & 'retiradas_SA.csv', &
+            & trim(water_use_withdrawal_file), &
             & withdrawal_flow_by_catchment_year, &
             & first_withdrawal_year)
         if (water_return_enable == 1 .or. write_water_use == 1) then
             call read_annual_flow_file( &
-                & 'consumos_SA.csv', &
+                & trim(water_use_consumption_file), &
                 & consumption_flow_by_catchment_year, &
                 & first_consumption_year)
         end if
@@ -59,8 +63,8 @@ contains
         real(real64) :: input_year_value
         real(real64) :: input_flow
         character(len=512) :: line
-        character(len=64) :: input_filename
-        character(len=64) :: fallback_filename
+        character(len=256) :: input_filename
+        character(len=256) :: fallback_filename
 
         input_filename = input_directory//trim(filename)
         open (extraction_input_unit, file=trim(input_filename), status='old', action='read', &
@@ -154,7 +158,11 @@ contains
 
     subroutine update_water_extraction_for_year(current_year)
         use config, only: io_unit_log, model_timestep
-        use forcing, only: water_consumption_volume, water_extraction_volume
+        use forcing, only: &
+            & water_consumption_rate, &
+            & water_consumption_volume, &
+            & water_extraction_rate, &
+            & water_extraction_volume
 
         implicit none
 
@@ -165,18 +173,20 @@ contains
 
         water_extraction_volume = 0.0_real64
         water_consumption_volume = 0.0_real64
+        water_extraction_rate = 0.0_real64
+        water_consumption_rate = 0.0_real64
         if (allocated(withdrawal_flow_by_catchment_year)) then
             year_index = current_year - first_withdrawal_year + 1
             if (year_index >= 1 .and. year_index <= size(withdrawal_flow_by_catchment_year, 2)) then
-                water_extraction_volume = withdrawal_flow_by_catchment_year(:, year_index) &
-                    & * real(model_timestep, real64)
+                water_extraction_rate = withdrawal_flow_by_catchment_year(:, year_index)
+                water_extraction_volume = water_extraction_rate*real(model_timestep, real64)
             end if
         end if
         if (allocated(consumption_flow_by_catchment_year)) then
             year_index = current_year - first_consumption_year + 1
             if (year_index >= 1 .and. year_index <= size(consumption_flow_by_catchment_year, 2)) then
-                water_consumption_volume = consumption_flow_by_catchment_year(:, year_index) &
-                    & * real(model_timestep, real64)
+                water_consumption_rate = consumption_flow_by_catchment_year(:, year_index)
+                water_consumption_volume = water_consumption_rate*real(model_timestep, real64)
             end if
         end if
 

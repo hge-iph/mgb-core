@@ -111,8 +111,13 @@ contains
             & hru_count, &
             & last_subbasin, &
             & model_timestep, &
+            & inertial_flow_extraction, &
             & routing_method, &
+            & reservoir_volume_extraction, &
             & substitution_enabled, &
+            & water_extraction_groundwater_only, &
+            & water_extraction_surface_only, &
+            & water_extraction_subsurface_only, &
             & water_return_enable
         use forcing, only: &
             & air_pressure, &
@@ -529,30 +534,48 @@ contains
             end if
             groundwater_storage(i_catch) = max(groundwater_storage(i_catch) - q_cap_acc*model_timestep, 0.0)
 
-            ! Withdraw the year-matched volume from available catchment reservoirs.
-            extraction_available = groundwater_storage(i_catch) + subsurface_storage(i_catch) &
-                & + max(surface_storage(i_catch), 0.0)
-            extraction_applied = min(water_extraction_volume(i_catch), extraction_available)
-            water_consumed_volume = min(water_consumption_volume(i_catch), extraction_applied)
-            water_return_volume = 0.0_real64
-            water_withdrawn_output(i_catch) = real(extraction_applied, real32)
-            water_consumed_output(i_catch) = real(water_consumed_volume, real32)
-            if (extraction_available > 0.0) then
-                extraction_fraction = extraction_applied/extraction_available
-                groundwater_storage(i_catch) = groundwater_storage(i_catch) &
-                    & - extraction_fraction*groundwater_storage(i_catch)
-                subsurface_storage(i_catch) = subsurface_storage(i_catch) &
-                    & - extraction_fraction*subsurface_storage(i_catch)
-                if (surface_storage(i_catch) > 0.0) then
-                    surface_storage(i_catch) = surface_storage(i_catch) &
-                        & - extraction_fraction*surface_storage(i_catch)
+            if (reservoir_volume_extraction == 1 .and. inertial_flow_extraction == 0) then
+                ! Withdraw the year-matched volume from the selected storage pool.
+                if (water_extraction_groundwater_only == 1) then
+                    extraction_available = max(groundwater_storage(i_catch), 0.0_real64)
+                else if (water_extraction_surface_only == 1) then
+                    extraction_available = max(surface_storage(i_catch), 0.0_real64)
+                else if (water_extraction_subsurface_only == 1) then
+                    extraction_available = max(subsurface_storage(i_catch), 0.0_real64)
+                else
+                    extraction_available = groundwater_storage(i_catch) + subsurface_storage(i_catch) &
+                        & + max(surface_storage(i_catch), 0.0_real64)
                 end if
+                extraction_applied = min(water_extraction_volume(i_catch), extraction_available)
+                water_consumed_volume = min(water_consumption_volume(i_catch), extraction_applied)
+                water_return_volume = 0.0_real64
+                water_withdrawn_output(i_catch) = real(extraction_applied, real32)
+                water_consumed_output(i_catch) = real(water_consumed_volume, real32)
+                if (extraction_available > 0.0) then
+                    if (water_extraction_groundwater_only == 1) then
+                        groundwater_storage(i_catch) = groundwater_storage(i_catch) - extraction_applied
+                    else if (water_extraction_surface_only == 1) then
+                        surface_storage(i_catch) = surface_storage(i_catch) - extraction_applied
+                    else if (water_extraction_subsurface_only == 1) then
+                        subsurface_storage(i_catch) = subsurface_storage(i_catch) - extraction_applied
+                    else
+                        extraction_fraction = extraction_applied/extraction_available
+                        groundwater_storage(i_catch) = groundwater_storage(i_catch) &
+                            & - extraction_fraction*groundwater_storage(i_catch)
+                        subsurface_storage(i_catch) = subsurface_storage(i_catch) &
+                            & - extraction_fraction*subsurface_storage(i_catch)
+                        if (surface_storage(i_catch) > 0.0) then
+                            surface_storage(i_catch) = surface_storage(i_catch) &
+                                & - extraction_fraction*surface_storage(i_catch)
+                        end if
+                    end if
+                end if
+                if (water_return_enable == 1) then
+                    water_return_volume = extraction_applied - water_consumed_volume
+                    surface_storage(i_catch) = surface_storage(i_catch) + water_return_volume
+                end if
+                water_returned_output(i_catch) = real(water_return_volume, real32)
             end if
-            if (water_return_enable == 1) then
-                water_return_volume = extraction_applied - water_consumed_volume
-                surface_storage(i_catch) = surface_storage(i_catch) + water_return_volume
-            end if
-            water_returned_output(i_catch) = real(water_return_volume, real32)
             ! Update volumes. Fernando & Paulo fixed in 25/01/2013 - limit negative volume in
             ! linear reservoir. FMF
 
