@@ -33,8 +33,6 @@ module forcing
     integer(int32), allocatable :: outlet_index(:)
     real(real64), allocatable :: outlet_slope(:)
     real(real64), allocatable :: outlet_offset(:)
-    real(real64), allocatable :: outlet_rating_coefficient(:) ! m2/s
-    real(real64), allocatable :: outlet_rating_threshold(:) ! m in the geometry datum.
     integer(int32), allocatable :: boundary_catchment(:)
     integer(int32), allocatable :: boundary_condition(:)
     integer(int32), allocatable :: boundary_mode(:)
@@ -47,10 +45,6 @@ module forcing
     real(real64), allocatable :: boundary_series_value(:)
     real(real64), allocatable :: wind_series_time(:)
     real(real64), allocatable :: wind_series_value(:)
-    integer(int32), allocatable :: wind_speed_series_offset(:)
-    integer(int32), allocatable :: wind_speed_series_count(:)
-    real(real64), allocatable :: wind_speed_series_time(:)
-    real(real64), allocatable :: wind_speed_series_value(:)
 
 contains
 
@@ -83,7 +77,6 @@ contains
 
         if (allocated(outlet_slope)) deallocate (outlet_slope)
         if (allocated(outlet_offset)) deallocate (outlet_offset)
-        if (allocated(outlet_rating_coefficient)) deallocate (outlet_rating_coefficient, outlet_rating_threshold)
         if (allocated(assimilation_response_time)) deallocate (assimilation_response_time)
         if (allocated(assimilation_series_id)) deallocate (assimilation_series_id)
         if (allocated(assimilation_catchment)) deallocate (assimilation_catchment)
@@ -106,8 +99,6 @@ contains
         if (allocated(boundary_series_value)) deallocate (boundary_series_value)
         if (allocated(wind_series_time)) deallocate (wind_series_time)
         if (allocated(wind_series_value)) deallocate (wind_series_value)
-        if (allocated(wind_speed_series_offset)) deallocate (wind_speed_series_offset, wind_speed_series_count)
-        if (allocated(wind_speed_series_time)) deallocate (wind_speed_series_time, wind_speed_series_value)
         if (allocated(precipitation)) deallocate (precipitation)
         if (allocated(air_pressure)) deallocate (air_pressure)
         if (allocated(solar_input)) deallocate (solar_input)
@@ -128,7 +119,6 @@ contains
         integer, intent(in) :: count
         if (allocated(outlet_slope)) deallocate (outlet_slope)
         if (allocated(outlet_offset)) deallocate (outlet_offset)
-        if (allocated(outlet_rating_coefficient)) deallocate (outlet_rating_coefficient, outlet_rating_threshold)
         if (allocated(boundary_id)) deallocate (boundary_id)
         if (allocated(boundary_catchment)) deallocate (boundary_catchment)
         if (allocated(boundary_condition)) deallocate (boundary_condition)
@@ -141,10 +131,6 @@ contains
         outlet_index = 0
         allocate (outlet_slope(count))
         allocate (outlet_offset(count))
-        allocate (outlet_rating_coefficient(count))
-        allocate (outlet_rating_threshold(count))
-        outlet_rating_coefficient = 0
-        outlet_rating_threshold = 0
         outlet_offset = 0
         allocate (boundary_id(count))
         allocate (boundary_catchment(count))

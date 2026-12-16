@@ -1,8 +1,23 @@
 # Per-station instantaneous assimilation and RS comparison
 
+The final input simplification removes the earlier outlet Q(H) condition and
+the separate hydraulic wind-speed bank. The Rio Grande stage-to-flow conversion
+was misclassified as an outlet boundary in the earlier experiment. The revised
+May prototype uses physical stage/discharge boundaries, the ordinary default
+at Rio Grande, and binary meteorological speed shared by land and river stress.
+All twelve binary fields match the pre-removal executable under identical
+revised inputs. Both methods read prepared hot-starts, write final states and
+complete the gap/recovery restart replay with rainfall and wind records sliced
+at the checkpoint time. The new inputs and coverage evidence are recorded in
+the RS-hydro design; archived comparisons retain their original configuration.
+
 The assimilation table contains `series_id catchment_id condition f`. Discharge and level use the common weight `h/(f*model_timestep+h)`, with per-station response factors and immediate instantaneous observations. Gaps retain the inferred lateral rate. Assimilation companions use the first-version `series_id catchment_id condition flow` schema. Inputs and checkpoints use the new formats directly.
 
-A generic linear outlet rating and an optional independent hydraulic wind-speed bank permit the native RS outlet and wind setup without changing monthly land wind. Binary physical hotstart layouts and the eight inherited CTest registrations remain unchanged.
+Downstream inputs supply physical stage or discharge conditions and their
+fallbacks. Hydraulic wind uses the existing meteorological speed field and
+adds direction-only series. The RS fixture selects binary wind speed for
+both land evapotranspiration and river stress. Binary physical hotstart
+layouts and the eight inherited CTest registrations remain unchanged.
 
 Tests now retain the upstream `refactor/modularity` cases, with compatibility changes for moved module paths, forcing allocation and retired reservoir interfaces. The added feature tests and local RS verifier have been removed. Their earlier validation below is historical experiment evidence; a replacement RS-hydro regression is being designed.
 
@@ -15,7 +30,7 @@ uses both routing methods over seven days, with a 24-hour observation gap,
 sparse recovery, a 72-hour cutoff and a short restart replay. References
 remain pending condition coverage and tolerance review.
 
-The complete 2023–2024 experiment, scripts, source snapshots, input/output hashes, both ordinary simulations, every station hydrograph and all-catchment metrics are under:
+The historical 2023–2024 experiment used the earlier outlet and separate hydraulic wind-speed setup. Its scripts, source snapshots, input/output hashes, both ordinary simulations, station hydrographs and all-catchment metrics are under:
 
 ```text
 /home/rb/projs/scratch/mgb-core/assimilation-core-rs-2023-2024-20261216/

@@ -138,11 +138,11 @@ must be finite. Catchment numbers are one-based positions in the core input
 ordering, rather than external station identifiers. Boundary and connection IDs are unique within
 their table and at most 64 characters. Assimilation series IDs, boundary IDs and
 their series IDs contain only letters, digits, underscores, hyphens and dots.
-The names `.` and `..` are invalid. Wind-direction and hydraulic-speed series IDs contain letters,
+The names `.` and `..` are invalid. Wind-direction series IDs contain letters,
 digits, underscores and hyphens; dots are unsupported. Series references omit
 the `.txt` suffix.
 
-Boundary, assimilation, wind-direction and hydraulic-speed series use timestamped text records:
+Boundary, assimilation and wind-direction series use timestamped text records:
 
 ```text
 # year month day hour value
@@ -153,7 +153,7 @@ Boundary, assimilation, wind-direction and hydraulic-speed series use timestampe
 
 Dates are valid, hours range from 0 to 23, and timestamps increase strictly.
 The format expresses whole hours; minute and second columns are unsupported.
-Wind-direction and hydraulic-speed records require exactly five columns and finite numeric values.
+Wind-direction records require exactly five columns and finite numeric values.
 Boundary and assimilation records also accept a missing value written as `NA` (case-insensitive)
 or a timestamp-only row. Omitting a row also represents a missing sample.
 Inertial discharge targets can be negative; Muskingum-Cunge discharge
@@ -209,7 +209,6 @@ ocean 8529 downstream stage interpolated tide bankfull 0
 release 8649 downstream discharge instantaneous outlet_q slope 0.12
 lake 6422 downstream bankfull 0.25
 estuary 7475 downstream slope 0.05
-rio_grande 8529 downstream linear_rating 20000 20.75
 ```
 
 The `discharge` and `stage` conditions use the common time-series format. Equal interpolated
@@ -230,8 +229,6 @@ calculation. The unconfigured global outlet retains its local-depth rule;
 even `bankfull 0` can therefore change substeps while preserving the external
 head. See [boundary depth and timestep](../model/river-boundaries.md#boundary-depth-and-numerical-timestep).
 
-A `linear_rating` row has exactly six columns: ID, catchment, `downstream`, `linear_rating`, positive coefficient in m²/s, and finite threshold elevation in metres. At each substep it requests $Q=\max[C(H-H_0),0]$. Available-water limits bound accepted export; the boundary ledger includes any unmet demand. It uses no series or fallback.
-
 ### Lateral connection inputs
 
 With `lateral_connections_enabled=1` in `&routing`, read
@@ -251,9 +248,9 @@ describe signed transfers and momentum storage.
 `input/wind_parameters.txt` lists only catchments selected for wind stress:
 
 ```text
-# catchment river_azimuth_deg stress_coefficient direction_series [speed_series]
+# catchment river_azimuth_deg stress_coefficient direction_series
 42 90.0 2.0e-5 lake_wind
-43 110.0 2.0e-5 lake_wind hourly_speed
+43 110.0 2.0e-5 lake_wind
 ```
 
 | Field | Meaning |
@@ -262,7 +259,6 @@ describe signed transfers and momentum storage.
 | river_azimuth_deg | Downstream bearing clockwise from north, 0 to 360 degrees |
 | stress_coefficient | Actual nonnegative dimensionless coefficient; `2e-5` means 0.00002 |
 | direction_series | ID of `wind_direction/<id>.txt` |
-| speed_series | Optional ID of `wind_speed_series/<id>.txt`; otherwise uses core meteorological speed |
 
 Unlisted catchments have zero stress. A listed zero coefficient also loads no
 direction file. Referenced files are shared by ID and loaded only for nonzero
@@ -278,7 +274,12 @@ coefficients. For `lake_wind`, the file is `input/wind_direction/lake_wind.txt`:
 Direction is the meteorological **from** bearing clockwise from north, in
 0 to 360 degrees; 360 normalizes to zero. The latest direction sample at the
 outer model interval's start is held throughout its routing substeps. Speed
-comes from the selected core `wind_speed` field for four-column rows. The optional fifth column selects an independent hydraulic bank of `year month day hour speed_m_s` records. Both sources contain raw 10 m speed in m/s. Independent hydraulic speed leaves the land-evapotranspiration forcing unchanged. Speed samples are finite and nonnegative, follow the direction coverage requirements, and are held at each outer interval start.
+comes from the selected core `wind_speed` field and is shared with land
+evapotranspiration. Set `use_wind_timeseries=1` to read raw 10 m speed in m/s
+from `wind_speed.bin`; the existing monthly selector remains available.
+Wind parameter rows contain exactly four columns. Active stress requires
+finite nonnegative speed, and routing holds the selected source throughout
+each outer interval's substeps.
 
 ### Binary forcing inputs
 
@@ -333,6 +334,17 @@ A configured hotstart write with local observations also writes
 The [observation record format](#local-observation-inputs)
 preserves the retained lateral flow for matching series IDs, catchments and conditions. The two binary files retain their
 existing layouts.
+
+Enabled inertial connections also write `connection_state_DATE.txt`, which
+records connection identity, geometry and accepted discharge. A resumed run
+uses the same connection definitions and restores this companion with the
+two binary files and the assimilation companion.
+
+Binary forcing begins at record one on every execution. For a resumed run,
+each enabled meteorological binary, including `precipitation.bin` and
+`wind_speed.bin`, starts at the checkpoint time. Timestamped boundary,
+observation and direction series retain their calendar timestamps and cover
+the resumed interval. Wind inputs carry no checkpoint memory.
 
 ## Output files
 

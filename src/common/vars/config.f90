@@ -123,7 +123,6 @@ module config
 
     integer(int32), parameter :: boundary_discharge = 1
     integer(int32), parameter :: boundary_stage = 2
-    integer(int32), parameter :: boundary_linear_rating = 3
     integer(int32), parameter :: series_interpolated = 2
     integer(int32), parameter :: series_interval_mean = 3
     integer(int32), parameter :: series_instantaneous = 4

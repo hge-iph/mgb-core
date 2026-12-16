@@ -2,7 +2,6 @@ module boundary_io
     use config, only: &
         & boundary_discharge, &
         & boundary_stage, &
-        & boundary_linear_rating, &
         & catchment_count, &
         & first_subbasin, &
         & input_directory, &
@@ -39,9 +38,7 @@ module boundary_io
     use forcing, only: &
         & outlet_index, &
         & outlet_slope, &
-        & outlet_offset, &
-        & outlet_rating_coefficient, &
-        & outlet_rating_threshold
+        & outlet_offset
     implicit none
     private
     public :: read_boundary_data
@@ -103,14 +100,6 @@ contains
             do previous = 1, index - 1
                 if (boundary_id(previous) == fields(1)) error stop 'Duplicate boundary identifier'
             end do
-            if (fields(4) == 'linear_rating') then
-                if (field_count /= 6) error stop 'Linear rating requires coefficient and threshold elevation'
-                boundary_condition(index) = boundary_linear_rating
-                outlet_rating_coefficient(index) = numeric_setting(fields(5))
-                outlet_rating_threshold(index) = numeric_setting(fields(6))
-                if (outlet_rating_coefficient(index) <= 0) error stop 'Linear rating coefficient must be positive'
-                cycle
-            end if
             outlet_slope(index) = downstream_water_surface_slope
             if (field_count == 5 .or. field_count == 8) then
                 select case (trim(fields(field_count - 1)))

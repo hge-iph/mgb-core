@@ -92,6 +92,6 @@ hot-start companion. Stage relaxation uses the existing floodplain storage
 geometry. Each site's diagnostic record accounts for artificial water.
 
 Optional wind stress adds momentum to inertial routing using the current raw
-meteorological speed or an independent hydraulic speed, and a direction selected at outer-interval start. The
+meteorological speed and a direction selected at outer-interval start. The
 [assimilation](../model/river-assimilation.md), [downstream boundary](../model/river-boundaries.md) and [wind](../model/wind-stress.md)
 references specify these runtime contracts and their diagnostics.

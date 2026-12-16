@@ -1,7 +1,9 @@
 # RS-hydro regression fixture
 
-Status: design for both routing methods. Input curation, condition coverage,
-accepted references and CI integration remain pending. This supersedes the
+Status: proposal for both routing methods, with prepared hot-starts and a
+split replay. A May prototype exercises the boundary, wind and connection
+conditions below. Final observation controls, numerical acceptance limits,
+reference packaging and CI integration remain pending. This supersedes the
 earlier twelve-hour, inertial-only prototype.
 
 ## Seven-day trajectory and budget
@@ -14,19 +16,21 @@ on the measured environment. The curated case also needs a CI timing check.
 Routing substeps, Courant settings and scientific equations retain their
 model values.
 
-The current duration pilot runs 2-8 January 2023 from separate one-day
-core preparation runs. GNU Fortran 13.3 Release, Linux x64 and one thread
-give these local medians over three executions:
+The proposed window is 15-21 May 2024, following separate one-day core
+preparation runs on 14 May. Raw wind speed and direction are complete through
+the closing time on 22 May. GNU Fortran 13.3 Release, Linux x64 and one thread
+give these local prototype timings, with one execution per method:
 
 | Method | Model execution | Existing binary comparison |
 | --- | --- | --- |
-| Local inertial | 2.96 s | 2.44 s for eight fields |
-| Muskingum-Cunge | 1.75 s | 1.24 s for four fields |
+| Local inertial | 3.00 s | 2.40 s for eight fields |
+| Muskingum-Cunge | 1.75 s | 1.21 s for four fields |
 
-The pilot includes Q and H updates, per-station factors, shared observations,
-a 24-hour gap, sparse recovery and a final 72-hour cutoff. It establishes
-duration affordability. The hydraulic variations below still require curation
-and actual evidence that their conditions occur. No reference is accepted yet.
+The prototype includes Q and H updates, per-station factors, shared
+observations, a 24-hour gap, sparse recovery and a final 72-hour cutoff.
+The inertial prefix, resumed run and replay comparison add about 1.44 s;
+with staging, the measured case remains near seven seconds. Intel ifx
+2026.2 also completes both main runs. No reference is accepted yet.
 
 ## Shared data and separate prepared states
 
@@ -41,10 +45,10 @@ hashes. CI reads those prepared files directly. Assimilation checkpoints use
 MGB_ASSIMILATION_STATE_V1 with series_id catchment_id condition flow records.
 There is no converter or compatibility path for intermediate branch formats.
 
-The chosen window and seed must support active open and overbank transfers,
-nonzero channel flow and moderate observation differences. A wetter window
-can replace the January duration pilot if necessary; the final case is timed
-again after curation.
+The May prototype supports active open and overbank transfers, nonzero
+channel flow and moderate controlled level differences. The final observation
+controls below are added before references and initial states are frozen;
+the complete curated case is timed again.
 
 ## Observation history and forecast in both methods
 
@@ -62,10 +66,14 @@ At least one retained flow is nonzero in the prepared checkpoint. Both signs
 of accepted assimilation water and a bounded withdrawal must occur.
 
 Both methods receive natural-flow and reservoir-plant discharge observations.
-Muskingum includes a verified headwater, an ordinary recurrence reach and a
-confluence with upstream/downstream observations. Its observed Q is nonnegative.
-Inertial also receives level observations at Taquari and another suitable
-station, in the geometry datum. All observation tables have the four columns
+Catchment 1 is a verified headwater and catchment 2894 has two upstream
+contributors. Additional Q controls there exercise the Muskingum headwater
+and ordinary confluence paths. Their frozen targets use moderate perturbations
+of method-specific precursor flows. Site 8362 supplies an entirely missing
+cold series; site 7950 supplies one isolated reading. These four additional
+controls remain to be included in the final archive. Muskingum observed Q is
+nonnegative. Inertial also receives H at Taquari 8402, station 8465 and outlet
+8649, in the geometry datum. All observation tables have the four columns
 series_id catchment_id condition f and implicitly instantaneous timing.
 
 Controlled H observations may use a frozen precursor trajectory with small
@@ -74,8 +82,8 @@ executable never generates its own observations.
 
 ## Inertial downstream conditions
 
-These outlet locations are candidates from the earlier prototype. Final
-curation verifies each condition and its actual hydraulic effect.
+The May prototype uses eight configured outlets and retains the ordinary
+global outlet default at 8529. Its input conditions are:
 
 | Catchment | Condition | Required evidence |
 | --- | --- | --- |
@@ -86,14 +94,13 @@ curation verifies each condition and its actual hydraulic effect.
 | 7475 | Instantaneous signed Q | Import, export, a short donor-limited request and slope fallback. |
 | 7687 | Standalone bankfull fallback | Signed offset from bankfull. |
 | 8172 | Standalone slope fallback | Positive downstream slope. |
-| 8529 | Linear rating | Below-threshold zero and above-threshold export. |
+| 8529 | Unconfigured outlet | Ordinary model-wide slope/bankfull default. |
 | 8649 | Constant interpolated signed Q | A known constant import integral. |
 
-A local level observation at the rating outlet supplies modest target levels
-above and below its threshold. This exercises the coincident observation and
-physical boundary while keeping their water ledgers separate. Observation
-cutoff leaves physical boundaries active. Series retain their bracketing
-interpolation endpoints across the complete run.
+A local H observation at 8649 coincides with its prescribed physical import.
+The physical boundary and assimilation retain separate water ledgers.
+Observation cutoff leaves physical boundaries active. Series retain their
+bracketing interpolation endpoints across the complete run.
 
 Checks establish requested = accepted + unmet, boundary accepted = exported -
 imported, and assimilation accepted = added - withdrawn. Boundary integrals
@@ -101,22 +108,40 @@ have independently computed expectations from the supplied series.
 
 ## Wind and lateral exchange
 
-Selected inertial catchments use independent hydraulic wind speed; others use
-the four-column meteorological-speed path. Coverage includes calm conditions,
-nonzero stress, 180-degree reversal, transverse direction, shared series,
-360-degree direction, and zero coefficient with absent referenced files.
-Wind inputs are complete valid series. Any source-data filling occurs offline
-with provenance; runtime missing-value filling is not implemented.
+Both configurations set use_wind_timeseries=1. The existing wind_speed.bin
+contains one REAL32 value per catchment per hour and supplies the same speed
+to land evapotranspiration and hydraulic stress. Preparation extracts the
+native Input/wind.bin records for the chosen period into this canonical
+core file. Hydraulic wind input has exactly four columns: catchment,
+river_azimuth_deg, stress_coefficient and direction_series. Only direction
+has an additional hydraulic time series.
 
-Connections cover open and overbank modes, a controlled dry sill, both flow
-signs, reversal and competition between channel/connection withdrawals from
-a shared donor. Accepted pair transfers cancel at their endpoints. Saved
-connection flows reconstruct the neighbor-flow vector.
+The prototype freezes the native A801 speed/direction data, with controlled
+calm speed during hours 0-5 and opposite direction bearings during hours
+6-11 and 12-17. Remaining samples retain their source values. Final controls
+also cover transverse direction, 360-degree normalization, shared series,
+unlisted reaches and a zero coefficient referencing an absent direction
+file. All binary speed and text direction samples are finite. The complete
+May window needs no missing-data filling.
+
+The 1,031 prototype connections include open and overbank modes and one
+controlled high dry sill. At the end, 102 overbank connections carry water,
+both signs occur in both modes, and 153 connections have reversed since
+the prepared state. The dry connection carries exactly zero. Saved flows
+reconstruct the final neighbor vector exactly. Final curation also checks
+the selected shared-donor competition explicitly. Accepted pair transfers
+cancel at their endpoints.
 
 Muskingum disables boundaries, wind stress and lateral connections. It covers
 the supported discharge-assimilation path.
 
 ## Whole-network references and restart replay
+
+Both cases use hotstart_read_mode=1 and hotstart_write_mode=1. Each prepared
+bundle contains runoff_state_2024051500.bin, inertial_state_2024051500.bin
+and assimilation_state_2024051500.txt. The inertial bundle also contains
+connection_state_2024051500.txt. The core binary layouts remain unchanged.
+Wind speed and direction are forcing, so there is no wind-state companion.
 
 Every catchment and outer interval is compared. Initial reference selection:
 
@@ -131,14 +156,22 @@ runs use ordinary end-of-run checkpoints. The resumed output window and
 ledgers are compared with the corresponding continuous window. Controller
 identities, retained rates and inertial connection state are validated.
 The full seven-day reference independently covers the final 72-hour cutoff.
+The prefix writes its checkpoint at 16 May 02:00. The replay starts at that
+time and ends at 17 May 02:00, including the first returning observation at
+17 May 00:00. Every enabled binary is sliced at the restart time, including
+both precipitation.bin and wind_speed.bin. Timestamped text series retain
+their calendar dates. Final main-run checkpoints close at 22 May 00:00.
 
 Restart tolerances are fixed and reviewed with the REAL32 runoff-checkpoint
-precision and nonlinear land behavior in view. Bitwise equality is not
-assumed. A longer exploratory replay showed soil-water differences reaching
-about 0.11 mm and requires further cause assessment; it does not supply an
-automatically accepted tolerance. The short replay establishes the stated
-gap/recovery contract, rather than whole-week restart equivalence. Measured
-errors never become per-run acceptance thresholds.
+precision and nonlinear land behavior in view. The May replay has maximum
+discharge differences of 0.000122 m3/s in inertial routing and 0.000977 m3/s
+in Muskingum; its maximum soil-water difference is 0.0000611 mm. These are
+diagnostic values, not automatically accepted tolerances. The earlier
+January replay reached about 0.11 mm in dry soil and remains a separate
+investigation. The short replay establishes the stated gap/recovery
+contract. Broader equivalence of inherited Muskingum source-attribution
+components is outside this checkpoint contract. Measured errors never
+become per-run acceptance thresholds.
 
 Coverage curation identifies actual sites, times, signs and accepted volumes.
 Enabled switches alone do not establish coverage. Temporary tracing may
@@ -162,15 +195,13 @@ diagnostic context because its land and reservoir accounting differ.
 
 ## Investigation artifacts
 
-The current duration pilot is retained under:
+The current May prototype and paired removal checks are retained under:
 
-    /home/rb/projs/scratch/mgb-core/rs-hydro-week-candidate-20261216-7aqflf8g/
+    /home/rb/projs/scratch/mgb-core/river-final-inputs-20261216-2foa0cly/
 
-The timings.json and restart-probe-short.json files record execution and the
-proposed short replay. restart-probe.json retains the longer investigation.
-observed-pilot-coverage.json records observed pilot conditions. In particular,
-the operational pilot has only open connections and no nonzero rating-law
-export. The curated fixture must explicitly add active overbank transfers,
-a dry sill and rating-threshold crossings before references are accepted.
-The earlier report in runs/reports/rs-hydro-single-run.html is historical:
-its controller settings and absent runnable prototype are superseded.
+The timings.json, restart-probe-short.json and verification.json files record
+execution, hot-start differences and exercised conditions. All eight inertial
+and four Muskingum binary outputs match the pre-removal executable byte for
+byte under identical current-format inputs. The earlier January and September
+reports are historical; their old outlet/wind setup and controller settings
+are superseded.
