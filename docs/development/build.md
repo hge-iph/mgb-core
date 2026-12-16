@@ -122,9 +122,10 @@ Optional compiler diagnostics and failure-investigation workflows are in
 - The validated compilers are Intel `ifx` and GNU Fortran 13.3 on Linux.
 - OpenMP for Fortran is the required parallel runtime.
 
-With `BUILD_TESTING` enabled, CTest registers eight tests: three inherited scientific
+With `BUILD_TESTING` enabled, CTest registers ten tests: three inherited scientific
 contract executables, the architecture check, regression-harness unit tests,
-the model-settings contract, and the inertial and Muskingum-Cunge Magdalena regression cases. The
+the model-settings contract, and inertial and Muskingum-Cunge regression cases
+for both Magdalena and RS-hydro. The
 [scientific process contracts](testing.md#scientific-process-contracts) cover
 land processes, river coupling, and output independence.
 The regression cases resolve pinned release fixtures; the

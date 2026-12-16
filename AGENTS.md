@@ -28,7 +28,7 @@ Do not claim support for platforms or compilers that have not been validated. Th
 ## Validation
 
 - Focus test development on architecture enforcement and regression checks.
-- Keep this branch's CTest registrations limited to those inherited from `refactor/modularity`, with the retired reservoir test removed. Additional standalone scientific process and feature-contract suites are outside the current development scope.
+- Keep this branch's CTest registrations limited to those inherited from `refactor/modularity`, with the retired reservoir test removed, plus the requested RS-hydro inertial and Muskingum regression cases. Additional standalone scientific process and feature-contract suites are outside the current development scope.
 - For source or build changes, run the CMake build and both `regression_magdalena_inertial` and `regression_magdalena_muskingum` on the affected supported platform when available.
 - For portability work, document the exact OS, compiler, CMake command, and any known failing assumptions.
 - For refactors, provide regression evidence showing unchanged outputs or explicitly document output changes.

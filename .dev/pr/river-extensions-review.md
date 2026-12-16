@@ -1,10 +1,10 @@
 > Historical review record: the controller and validation below describe the earlier PR revision. The current per-station, instantaneous implementation and full 2023–2024 comparison are recorded in [assimilation-simplification.md](assimilation-simplification.md).
 >
-> Tests have since been restored to the upstream cases with required compatibility changes. The branch-added feature tests, local RS verifier and conversion utility described below have been removed. The extensions use new input files and one first-version assimilation checkpoint schema. RS-hydro regression design is pending; the historical test inventory and commands do not describe the current suite.
+> Tests have since been restored to the upstream cases with required compatibility changes. The branch-added feature tests, local RS verifier and conversion utility described below have been removed. The extensions use new input files and one first-version assimilation checkpoint schema. Two published RS-hydro regression cases now cover enabled features; the historical test inventory and commands below do not describe the current suite. See the [current PR description](description.md) and [fixture record](../plans/rs-hydro-regression.md).
 
 # River extensions: architecture, delta review and validation
 
-This is the current review record for PR 28. Its comparison base is PR 26,
+This historical review record concerns PR 28. Its comparison base is PR 26,
 `refactor/modularity` at `23f1a395d2c2c97baab744d8af814a53dedfdffe`.
 PR 26 continues to target `fix/explicit-model-settings`; PR 28 continues to
 target `refactor/modularity`. Both remain separate PRs.

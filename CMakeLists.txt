@@ -138,12 +138,18 @@ if(BUILD_TESTING)
 
     set(MGB_REGRESSION_FIXTURES_DIR "" CACHE PATH "Verified extracted regression fixtures (offline)")
     set(MGB_REGRESSION_CACHE_DIR "" CACHE PATH "Regression release archive cache")
+    set(MGB_RS_REGRESSION_FIXTURES_DIR "" CACHE PATH "Verified extracted RS-hydro fixtures (offline)")
     set(mgb_fixture_arguments)
+    set(mgb_rs_fixture_arguments)
+    if(MGB_RS_REGRESSION_FIXTURES_DIR)
+        list(APPEND mgb_rs_fixture_arguments --fixtures-dir "${MGB_RS_REGRESSION_FIXTURES_DIR}")
+    endif()
     if(MGB_REGRESSION_FIXTURES_DIR)
         list(APPEND mgb_fixture_arguments --fixtures-dir "${MGB_REGRESSION_FIXTURES_DIR}")
     endif()
     if(MGB_REGRESSION_CACHE_DIR)
         list(APPEND mgb_fixture_arguments --cache-dir "${MGB_REGRESSION_CACHE_DIR}")
+        list(APPEND mgb_rs_fixture_arguments --cache-dir "${MGB_REGRESSION_CACHE_DIR}")
     endif()
 
     add_test(
@@ -168,4 +174,15 @@ if(BUILD_TESTING)
                 --exe $<TARGET_FILE:mgb_model>
                 ${mgb_fixture_arguments}
     )
+
+    foreach(method IN ITEMS inertial muskingum)
+        add_test(
+            NAME regression_rs_hydro_${method}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tests/regression/run_regression.py
+                    --case-dir ${CMAKE_SOURCE_DIR}/tests/regression/rs_hydro_${method}
+                    --exe $<TARGET_FILE:mgb_model>
+                    ${mgb_rs_fixture_arguments}
+        )
+    endforeach()
 endif()

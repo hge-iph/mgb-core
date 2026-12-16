@@ -21,7 +21,8 @@ from compare_regression import (
     load_manifest,
 )
 from report_regression import select_catchments, validate_thresholds
-from run_regression import run_case
+from run_regression import prepare_results_dir, run_case, stage_case
+from river_regression import compare_ledgers, controllers, ledger, samples, set_setting, slice_binary
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -349,6 +350,84 @@ class RunnerDiagnosticsTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 run_case(self.case_dir, self.root / "mgb_model", self.root / "results")
         report.assert_not_called()
+
+
+class RiverFixtureHarnessTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def test_hotstart_staging_and_result_cleanup(self):
+        case = self.root/'case'
+        (case/'input').mkdir(parents=True)
+        (case/'input/config.nml').write_text('&model /')
+        (case/'seed').mkdir()
+        (case/'seed/assimilation_state.txt').write_text('retained state')
+        result = self.root/'result'
+        result.mkdir()
+        stage_case(case, {'input_dir':'input', 'hotstart_dir':'seed'}, result)
+        self.assertEqual((result/'hotstart/assimilation_state.txt').read_text(), 'retained state')
+        (result/'restart').mkdir()
+        prepare_results_dir(result)
+        for name in ('input','output','hotstart','restart'):
+            self.assertFalse((result/name).exists())
+        self.assertTrue((case/'seed/assimilation_state.txt').exists())
+
+    def test_binary_forcing_resume_offset_and_short_read(self):
+        source = self.root/'forcing.bin'
+        target = self.root/'tail.bin'
+        write_float32(source, list(map(float, range(12))))
+        slice_binary(source, target, 2, 3, 2)
+        values = array.array('f')
+        values.frombytes(target.read_bytes())
+        if sys.byteorder != 'little': values.byteswap()
+        self.assertEqual(list(values), list(map(float, range(4,10))))
+        with self.assertRaisesRegex(RegressionFailure, 'incomplete restart forcing'):
+            slice_binary(source, target, 5, 2, 2)
+
+    def test_ledger_rejects_mass_error_duplicate_and_nonfinite(self):
+        path = self.root/'ledger.txt'
+        valid = '1 river 42 10 7 3 9 2\n'
+        path.write_text(valid)
+        self.assertEqual(ledger(path, True)[(1,'river',42)], (10.,7.,3.,9.,2.))
+        for text in ('1 river 42 10 7 4 9 2\n', valid+valid,
+                     '1 river 42 NaN 7 3 9 2\n'):
+            with self.subTest(text=text):
+                path.write_text(text)
+                with self.assertRaises(RegressionFailure): ledger(path, True)
+
+    def test_checkpoint_preserves_shared_series_identity(self):
+        path = self.root/'state.txt'
+        header = 'MGB_ASSIMILATION_STATE_V1\n'
+        rows = 'shared 42 discharge 7\nshared 43 discharge 3\n'
+        path.write_text(header+rows)
+        self.assertEqual(len(controllers(path)),2)
+        for text in (header+rows+'shared 42 discharge 8\n', header+'shared 42 discharge NaN\n'):
+            path.write_text(text)
+            with self.assertRaises(RegressionFailure): controllers(path)
+
+    def test_ledger_reference_limit_is_an_absolute_average_rate(self):
+        key = (1,'river',42)
+        reference = {key:(1.e10,)*5}
+        compare_ledgers({key:(1.e10+36,)*5}, reference, 'hour', 3600)
+        with self.assertRaises(RegressionFailure):
+            compare_ledgers({key:(1.e10+37,)*5}, reference, 'hour', 3600)
+        with self.assertRaises(RegressionFailure):
+            compare_ledgers({key:(1.e10+1,)*5}, reference, 'second', 1)
+
+    def test_sample_availability_keeps_zero_and_skips_missing(self):
+        from datetime import datetime
+        path = self.root/'series.txt'
+        path.write_text('2024 05 15 00 0\n2024 05 15 01 NA\n2024 05 15 02\n2024 05 15 04 2\n')
+        self.assertEqual(samples(path,datetime(2024,5,15),3600), {0:0.,4:2.})
+
+    def test_restart_setting_requires_one_assignment(self):
+        text = ' simulation_start="2024-05-15 00:00"\n model_timestep=3600\n'
+        changed = set_setting(text,'simulation_start','"2024-05-16 02:00"')
+        self.assertIn('"2024-05-16 02:00"',changed)
+        self.assertIn('model_timestep=3600',changed)
+        with self.assertRaises(RegressionFailure): set_setting(text+text,'simulation_start','"x"')
 
 
 if __name__ == "__main__":
