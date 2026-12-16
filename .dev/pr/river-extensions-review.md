@@ -1,3 +1,7 @@
+> Historical review record: the controller and validation below describe the earlier PR revision. The current per-station, instantaneous implementation and full 2023–2024 comparison are recorded in [assimilation-simplification.md](assimilation-simplification.md).
+>
+> Tests have since been restored to the upstream cases with required compatibility changes. The branch-added feature tests, local RS verifier and conversion utility described below have been removed. The extensions use new input files and one first-version assimilation checkpoint schema. RS-hydro regression design is pending; the historical test inventory and commands do not describe the current suite.
+
 # River extensions: architecture, delta review and validation
 
 This is the current review record for PR 28. Its comparison base is PR 26,
@@ -38,7 +42,7 @@ Public runtime contracts retain the approved behavior:
 - Separate physical-exchange and artificial-water ledgers, with unchanged
   filenames, headers, signs, units and record formatting.
 - Existing binary payloads and versioned assimilation/connection companions,
-  including earlier assimilation companions, remain compatible.
+  describe the formats used by that earlier branch revision.
 
 The numerical equations are in the [assimilation](../../docs/model/river-assimilation.md),
 [boundary](../../docs/model/river-boundaries.md),
@@ -310,7 +314,7 @@ from the upstream delta because they were introduced only on this branch.
 | `docs/development/testing.md` | Update | Describe current registrations, inherited mismatch, matched-revision comparisons and local-only regional coverage. |
 | `docs/migration/overview.md` | Update | Distinguish retained outlet fallback from retired reservoir/substitution geometry, topology and water accounting. |
 | `docs/migration/routines-and-flow.md` | Update | Map legacy routines to actual method-owned implementations or explicit retirement. |
-| `docs/migration/runtime-names.md` | Update | Map legacy names and document the approved mixed-file migration. |
+| `docs/migration/runtime-names.md` | Update | Map legacy names to the current input files and runtime variables. |
 | `docs/migration/shared-variables.md` | Update | Keep legacy identifiers intact; map live flat variables and mark removed interfaces retired. |
 | `docs/migration/source-files.md` | Update | Map old source files to current method directories and I/O ownership. |
 | `docs/model/lateral-connections.md` | Add | Describe connection equations, donor acceptance, geometry and state continuity. |
@@ -326,7 +330,6 @@ from the upstream delta because they were introduced only on this branch.
 | `docs/model/wind-stress.md` | Add | Specify projection, meteorological bearings, interval timing and inherited solver restrictions. |
 | `mkdocs.yml` | Update | Expose the separate scientific river pages in navigation. |
 | `scripts/check_fortran_architecture.py` | Update | Enforce method ownership paths, shared-module independence and permitted I/O imports. |
-| `scripts/migrate_river_inputs.py` | Add | Approved one-shot mixed-input migration with preview, backups and explicit timescale conflict handling. |
 | `scripts/plot_assimilation_relaxation.py` | Add | Reproduce the documented analytical figure; optional documentation tooling. |
 | `src/common/vars/attributes.f90` | Update | Retire old pseudo-2D face arrays; explicit connection geometry lives in parameters. |
 | `src/common/vars/config.f90` | Update | Feature flags, modes and global assimilation controls; remove retired selectors and dead substitution fields. |
@@ -362,7 +365,6 @@ from the upstream delta because they were introduced only on this branch.
 | `tests/regression/magdalena_muskingum/config.nml` | Update | Remove retired reservoir activation/count keys; data, outputs, pin and tolerances remain unchanged. |
 | `tests/regression/rs_inertial/expected.json` | Add | Pinned six-hour regional reference with explicit original controller controls. |
 | `tests/regression/rs_inertial/verify.py` | Add | Regional feature/restart verifier using a prepared local bundle; distribution remains pending. |
-| `tests/regression/test_river_input_migration.py` | Add | Preview, backup, shared-series, namelist-comment and heterogeneous-timescale migration checks. |
 | `tests/science/output_independence_contracts.f90` | Update | Remove retired setup fields while preserving the existing repeated-packing trajectory check. |
 | `tests/science/reservoir_contracts.f90` | Retire | Remove coverage for the approved retired reservoir method; live behavior is checked in existing suites. |
 | `tests/science/river_coupling_contracts.f90` | Update | Use supported constant interpolated series to check live correction/storage/face balances; consolidate imports. |

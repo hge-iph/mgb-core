@@ -487,38 +487,33 @@ contains
         & writing)
         use config, only: &
             & assimilation_enabled, &
-            & hotstart_input_directory
+            & hotstart_input_directory, &
+            & boundary_discharge, &
+            & boundary_stage
         use forcing, only: &
-            & assimilation_id, &
+            & assimilation_series_id, &
             & assimilation_catchment, &
+            & assimilation_condition, &
             & assimilation_index_by_catchment
-        use state, only: &
-            & assimilation_flow, &
-            & assimilation_previous_error, &
-            & assimilation_observation_count, &
-            & assimilation_sample_time
+        use state, only: assimilation_flow
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use, intrinsic :: iso_fortran_env, only: iostat_end
         character(*), intent(in) :: timestamp
         logical, intent(in) :: writing
         character(:), allocatable :: path
         character(64) :: id
+        character(16) :: condition
         character(512) :: line
         character(64) :: extra
         real(real64) :: flow
-        real(real64) :: previous_error
-        real(real64) :: saved_count
-        real(real64) :: sample_time
         integer :: unit
         integer :: status
         integer :: site
         integer :: cell
+        integer :: condition_code
         logical :: exists
         logical :: has_sites
-        logical :: versioned
-        logical :: has_records
         logical, allocatable :: restored(:)
-
         path = hotstart_input_directory//'assimilation_state_'//timestamp//'.txt'
         inquire (file=path, exist=exists)
         has_sites = .false.
@@ -528,74 +523,48 @@ contains
             open (newunit=unit, file=path, status='replace', action='write')
             write (unit, '(a)') 'MGB_ASSIMILATION_STATE_V1'
             if (has_sites) then
-                do site = 1, size(assimilation_id)
+                do site = 1, size(assimilation_series_id)
                     cell = assimilation_catchment(site)
-                    if (assimilation_index_by_catchment(cell) /= site) cycle
-                    write (unit, '(a,1x,i0,2(1x,es25.17e3),1x,i0,1x,es25.17e3)') trim(assimilation_id(site)), cell, &
-                        & assimilation_flow(cell), assimilation_previous_error(cell), &
-                        & assimilation_observation_count(cell), assimilation_sample_time(cell)
+                    condition = 'discharge'
+                    if (assimilation_condition(site) == boundary_stage) condition = 'stage'
+                    write (unit, '(a,1x,i0,1x,a,1x,es25.17e3)') trim(assimilation_series_id(site)), &
+                        & cell, trim(condition), assimilation_flow(cell)
                 end do
             end if
         else
             assimilation_flow = 0
-            assimilation_previous_error = 0
-            assimilation_observation_count = 0
-            assimilation_sample_time = -1
             if (.not. exists .or. .not. has_sites) return
-            allocate (restored(size(assimilation_id)))
+            allocate (restored(size(assimilation_series_id)))
             restored = .false.
-            versioned = .false.
-            has_records = .false.
             open (newunit=unit, file=path, status='old', action='read')
+            read (unit, '(a)', iostat=status) line
+            if (status /= 0) error stop 'Cannot read assimilation restart header'
+            if (trim(line) /= 'MGB_ASSIMILATION_STATE_V1') error stop 'Invalid assimilation restart header'
             do
                 read (unit, '(a)', iostat=status) line
                 if (status == iostat_end) exit
-                if (status /= 0) error stop 'Cannot read assimilation hot start'
+                if (status /= 0) error stop 'Cannot read assimilation restart'
                 line = adjustl(line)
                 if (len_trim(line) == 0) cycle
-                if (trim(line) == 'MGB_ASSIMILATION_STATE_V1') then
-                    if (versioned .or. has_records) error stop 'Misplaced assimilation hot-start header'
-                    versioned = .true.
-                    cycle
-                end if
-                if (index(line, 'MGB_ASSIMILATION_STATE_') == 1) error stop 'Unknown assimilation hot-start version'
-                has_records = .true.
-                previous_error = 0
-                saved_count = 0
-                sample_time = -1
-                if (versioned) then
-                    read (line, *, iostat=status) id, cell, flow, previous_error, saved_count, sample_time
-                    if (status /= 0) error stop 'Invalid assimilation hot-start record'
-                    read (line, *, iostat=status) id, cell, flow, previous_error, saved_count, sample_time, extra
-                else
-                    read (line, *, iostat=status) id, cell, flow, previous_error
-                    ! Earlier companions retain flow and optional PI residual without an observation window.
-                    if (status == iostat_end) read (line, *, iostat=status) id, cell, flow
-                    if (status /= 0) error stop 'Invalid assimilation hot-start record'
-                    read (line, *, iostat=status) id, cell, flow, previous_error, extra
-                end if
-                if (status /= iostat_end) error stop 'Extra assimilation hot-start fields'
-                if (.not. ieee_is_finite(flow)) error stop 'Nonfinite assimilation hot-start flow'
-                if (.not. ieee_is_finite(previous_error)) error stop 'Nonfinite assimilation hot-start error'
-                if (.not. ieee_is_finite(saved_count) .or. .not. ieee_is_finite(sample_time)) &
-                    & error stop 'Nonfinite assimilation hot-start observation window'
-                if (saved_count < 0 .or. saved_count > real(huge(0_int32), real64)) &
-                    & error stop 'Invalid assimilation hot-start observation count'
-                if (saved_count /= real(int(saved_count), real64)) error stop 'Noninteger assimilation observation count'
-                if (sample_time < -1 .or. (sample_time < 0 .and. sample_time /= -1)) &
-                    & error stop 'Invalid assimilation hot-start sample time'
-                if (saved_count > 0 .and. sample_time < 0) error stop 'Missing assimilation hot-start sample time'
-                if (cell < 1 .or. cell > size(assimilation_flow)) cycle
+                if (line(1:1) == '#') cycle
+                read (line, *, iostat=status) id, cell, condition, flow
+                if (status /= 0) error stop 'Invalid assimilation restart record'
+                read (line, *, iostat=status) id, cell, condition, flow, extra
+                if (status /= iostat_end) error stop 'Extra assimilation restart fields'
+                if (.not. ieee_is_finite(flow)) error stop 'Nonfinite assimilation restart flow'
+                condition_code = boundary_discharge
+                if (condition == 'stage') condition_code = boundary_stage
+                if (condition /= 'stage' .and. condition /= 'discharge') error stop 'Unknown assimilation restart condition'
+                if (cell < 1 .or. cell > size(assimilation_flow)) error stop 'Assimilation restart catchment outside basin'
                 site = assimilation_index_by_catchment(cell)
                 if (site == 0) cycle
-                if (assimilation_id(site) /= id) cycle
-                if (restored(site)) error stop 'Duplicate assimilation hot-start record'
+                if (assimilation_series_id(site) /= id .or. assimilation_condition(site) /= condition_code) &
+                    & error stop 'Assimilation restart identity differs from station input'
+                if (restored(site)) error stop 'Duplicate assimilation restart record'
                 assimilation_flow(cell) = flow
-                assimilation_previous_error(cell) = previous_error
-                assimilation_observation_count(cell) = int(saved_count)
-                assimilation_sample_time(cell) = sample_time
                 restored(site) = .true.
             end do
+            if (.not. all(restored)) error stop 'Assimilation restart is missing configured sites'
         end if
         close (unit)
     end subroutine controller_checkpoint
@@ -676,7 +645,9 @@ contains
         end do
         close (input_unit)
         if (.not. all(seen)) error stop 'Connection restart is missing configured IDs'
-        call move_alloc(discharge, face_q)
+        call move_alloc( &
+            & discharge, &
+            & face_q)
     end subroutine read_connection_state
 
     subroutine write_connection_state( &

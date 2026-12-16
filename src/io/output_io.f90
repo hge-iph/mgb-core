@@ -431,7 +431,9 @@ contains
     use config, only: &
         & assimilation_enabled, &
         & output_directory
-    use forcing, only: assimilation_id
+    use forcing, only: &
+        & assimilation_series_id, &
+        & assimilation_catchment
     use state, only: &
         & assimilation_requested_volume, &
         & assimilation_accepted_volume, &
@@ -444,12 +446,13 @@ contains
         if (assimilation_enabled /= 1) return
         if (i_step == 1) then
             open (newunit=output_unit, file=trim(output_directory)//'assimilation_fluxes.txt', status='replace')
-            write (output_unit, '(a)') '# step site_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3'
+            write (output_unit, '(a)') '# step series_id catchment_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3'
         else
             open (newunit=output_unit, file=trim(output_directory)//'assimilation_fluxes.txt', status='old', position='append')
         end if
-        do index = 1, size(assimilation_id)
-            write (output_unit, '(i0,1x,a,5(1x,es25.17e3))') i_step, trim(assimilation_id(index)), &
+        do index = 1, size(assimilation_series_id)
+            write (output_unit, '(i0,1x,a,1x,i0,5(1x,es25.17e3))') i_step, trim(assimilation_series_id(index)), &
+                & assimilation_catchment(index), &
                 & assimilation_requested_volume(index), assimilation_accepted_volume(index), assimilation_unmet_volume(index), &
                 & assimilation_added_volume(index), assimilation_withdrawn_volume(index)
         end do

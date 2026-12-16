@@ -50,7 +50,7 @@ procedures can load or restore values in these namespaces.
 | `surface_evapotranspiration` | Supplies radiation, weather, soil moisture and the carried resistance factor to the selected ET method. |
 | `interception`, `radiation`, `runoff_routing` | Supply the canopy store, radiation options and terrestrial routing stores to their respective calculations. |
 | `river_inertial`, `river_muskingum` | Integrate the network with each method's substeps. Inertial routing also owns stage-to-storage relaxation and physical outlet conditions. |
-| `river_assimilation` | Gates observations, calculates shared discharge feedback, and accounts for artificial lateral water. |
+| `river_assimilation` | Samples instantaneous observations, calculates shared discharge feedback, and accounts for artificial lateral water. |
 | `river_inertial_boundary_conditions` | Evaluates downstream forcing and accounts for physical exchange at inertial outlets. |
 | `river_series` | Samples or integrates timestamped data using pure functions. |
 | `river_inertial_wind_stress` | Projects meteorological wind onto the downstream river bearing. |
@@ -79,7 +79,7 @@ Downstream hydraulic conditions, lateral connections and wind also belong to
 that method, with explicit `river_inertial_*` module names.
 
 The common `river_assimilation` module owns observation qualification,
-discharge PI feedback and artificial-water accounting used by both methods.
+discharge integral feedback and artificial-water accounting used by both methods.
 `river_series` supplies shared pure sampling and integration kernels. Shared
 modules cannot import method implementations, and the two routing methods
 cannot import one another. The architecture checker enforces these import

@@ -223,17 +223,12 @@ instantaneous hydraulic data use the configured slope or bankfull fallback.
 [Downstream hydraulic boundaries](../model/river-boundaries.md) describes the
 external head, discharge integral and fallback equations.
 
-Local discharge PI feedback and stage storage relaxation request artificial
-lateral water through continuity. Routing maps stage to target storage and
-applies the accepted correction. The global response fraction and
-consecutive-observation threshold govern local updates; an incomplete
-instantaneous window holds the preceding correction and PI residual.
+Local discharge integral feedback and stage storage relaxation request artificial lateral water through continuity. Routing maps stage to target storage and applies the accepted correction. Each station supplies its own response fraction. Both conditions use the routing-substep weight `h/(f*model_timestep+h)` and update on the first available instantaneous observation. Missing observations retain the preceding lateral rate.
 [Local observation assimilation](../model/river-assimilation.md) defines the
 updates and water-availability treatment.
 
 At each outer interval the runner resets the independent physical and
 artificial water ledgers. Routing accumulates substep volumes, and the output
 modules write `boundary_fluxes.txt` and `assimilation_fluxes.txt` before ordinary
-output packing. The assimilation companion preserves flow, proportional
-history, observation count and absolute sample time. Connection companions
+output packing. The assimilation companion preserves retained flow keyed to series, catchment and condition. Connection companions
 preserve accepted face momentum keyed to ID and geometry.

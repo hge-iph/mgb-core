@@ -70,8 +70,7 @@ For bankfull depth $d_{bf}$ and signed offset $\delta$, the fallback external he
 
 The [I/O reference](../architecture/io-reference.md#river-extension-text-conventions)
 defines whole-hour timestamps, timestep alignment and final-interval coverage.
-Hydraulic series take effect immediately; the consecutive-observation gate
-applies only to local assimilation.
+Hydraulic series take effect immediately; missing instantaneous intervals use their configured fallback.
 
 ## Boundary depth and numerical timestep
 
@@ -88,3 +87,15 @@ precision in the global and per-outlet readers, as recorded in the
 ## Exchange across the model boundary
 
 For every configured outlet, `output/boundary_fluxes.txt` sums the substep volumes over each outer interval. Accepted exchange equals gross export minus gross import. For prescribed discharge, requested exchange is the integral of the supplied hydrograph and signed unmet exchange is requested minus accepted. For a stage or fallback condition, routing determines the exchange and the ledger records that same volume as requested and accepted. The [I/O reference](../architecture/io-reference.md) gives the record layouts and units.
+
+## Linear outlet rating
+
+A `linear_rating` downstream condition specifies an algebraic outlet law:
+
+```text
+rio_grande 8529 downstream linear_rating 20000 20.75
+```
+
+At every hydraulic substep, the solver evaluates $Q=\max[C(H-H_0),0]$ from the current outlet elevation $H$. The coefficient $C$ has units m²/s; $H_0$ is an elevation in metres in the geometry datum. The example matches the native RS outlet law with $C=20000$ and $H_0=20.75$ m. The catchment ID remains ordinary input data.
+
+This condition prescribes the requested outlet discharge directly. Shared channel and lateral-transfer limits bound its accepted export by available water. The boundary ledger records requested, accepted and unmet volume. Its timestep calculation uses the current local depth. An algebraic rating has no time series or fallback.

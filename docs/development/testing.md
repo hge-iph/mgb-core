@@ -21,12 +21,9 @@ also runs the architecture check and regression-harness unit tests.
 configuration values, restart precedence, canopy timestep scaling, configurable
 subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
 and compiled production routines with bounds checking.
-Observation checks cover the response fraction, integer consecutive-sample
-threshold, once-per-outer-step counting, held flow and PI residual through
-incomplete windows, hydraulic/interpolated bypass, pre-start samples and
-versioned restart history with no pre-start data in the resumed file.
-The assimilation checks cover numeric proportional-gain columns, retained corrections,
-PI residual history, earlier checkpoint records, water shortages and both routing methods.
+The tests retain the upstream cases, with compatibility changes for moved
+modules and retired reservoir interfaces. Enabled river-extension coverage is
+part of the proposed RS-hydro regression fixture.
 
 The v2 parameter files supply final absolute resistance, WC, and Kinf values.
 The model reads these inputs directly. Tests stage the released inputs with
@@ -349,8 +346,8 @@ ordinary tests consume the pinned data.
 
 The three inherited scientific executables link the production model objects.
 `process_contracts` covers soil, interception and ET behavior.
-`river_coupling_contracts` checks momentum-driven discharge, lateral
-assimilation and local water balance through the inertial method's substep schedule.
+`river_coupling_contracts` checks current-step lateral inflow and the saved
+outer-step discharge history through the production routing caller.
 `output_independence_contracts` checks that repeated packing leaves physical
 trajectories and diagnostics unchanged.
 
@@ -376,14 +373,14 @@ The [extension guide](extending-processes.md) connects each test boundary to
 its implementation files. Method-level checks pass explicit numerical
 arguments to equation procedures. Configuration checks use the production
 namelist reader and process selection, so they expose IDs rejected before
-dispatch. Coupling checks exercise the actual caller and its accepted
-transfers, history and substeps.
+dispatch. Coupling checks exercise the actual caller, current lateral inflow
+and saved discharge history.
 
 A new method receives checks selecting that method within the existing test
 registrations. The two default Magdalena configurations exercise the existing
 selections, with optional river extensions and hotstarts disabled. They do
 not establish enabled-feature or uninterrupted/restarted equivalence. The
-standalone regional verifier below supplies separate enabled-feature coverage.
+proposed RS-hydro fixture will supply regional enabled-feature coverage.
 
 A refactor comparison can retain paired outputs from the same inputs, compiler
 and build configuration before and after a change. The pinned reference
@@ -393,27 +390,11 @@ records the inherited junction-width mismatch and its paired-output evidence.
 An extension records its own numerical effects and intentionally revised
 scientific behavior.
 
-## Standalone RS inertial regression
+## RS-hydro regression planning
 
-The regional regression uses the prepared RS input and hotstart bundle for
-20 February 2026 00:00. The full network contains 8,649 catchments, 22
-discharge observations, nine hydraulic outlets and 1,031 lateral connections.
-From the repository root, the following command uses the local comparison
-bundle and a GNU Release build.
-
-```bash
-python tests/regression/rs_inertial/verify.py build/gfortran/mgb_model runs/reports/sample-input-rs-hydraulics
-```
-
-The runner requires NumPy. It compares six hourly discharge and level fields
-at selected sites with the checked-in reference, checks finite output across
-the network, and compares a three-hour restart against continuous routing.
-It also checks flow reversal, discharge shortage, missing stage fallback and
-simultaneous hydraulic and observation records at the same outlet.
-The pinned field comparison explicitly selects its original response fraction
-1, single-observation threshold and zero proportional gain. Separate cases
-exercise the current 0.2 fraction and three-observation gate, a valid sequence
-crossing a restart without earlier input rows, held corrections after the next
-gap, and immediate instantaneous outlet forcing. The
-local six-hour bundle is `runs/rs-hydraulics/rs-inertial-fixture.tar.gz`. Its
-`manifest.json` records SHA-256 digests for the prepared inputs and checkpoint.
+The inherited suite runs the two published Magdalena cases. A regional fixture
+covering enabled river extensions in both routing methods is being designed.
+The candidate advances seven days, including a 24-hour observation gap,
+sparse recovery and a final 72-hour observation cutoff. RS investigation runs
+remain separate from CTest while its inputs, condition coverage and numerical
+references are reviewed.

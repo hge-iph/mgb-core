@@ -2,6 +2,7 @@ module boundary_io
     use config, only: &
         & boundary_discharge, &
         & boundary_stage, &
+        & boundary_linear_rating, &
         & catchment_count, &
         & first_subbasin, &
         & input_directory, &
@@ -38,7 +39,9 @@ module boundary_io
     use forcing, only: &
         & outlet_index, &
         & outlet_slope, &
-        & outlet_offset
+        & outlet_offset, &
+        & outlet_rating_coefficient, &
+        & outlet_rating_threshold
     implicit none
     private
     public :: read_boundary_data
@@ -78,7 +81,7 @@ contains
                 & found)
             field_count = count_tokens(line)
             if (field_count /= 5 .and. field_count /= 6 .and. field_count /= 8) &
-                & error stop 'Boundary records require downstream role; migrate mixed inputs with migrate_river_inputs.py'
+                & error stop 'Boundary records require downstream role and a supported condition'
             call split_record( &
                 & line, &
                 & fields)
@@ -90,7 +93,7 @@ contains
             if (catchment_subbasin(i_catch) < first_subbasin .or. catchment_subbasin(i_catch) > last_subbasin) &
                 & error stop 'River catchment is outside the active subbasins'
             if (fields(3) /= 'downstream') &
-                & error stop 'Boundaries are downstream only; migrate mixed inputs with migrate_river_inputs.py'
+                & error stop 'Boundary role must be downstream'
             if (routing_downstream_catchment(i_catch) >= 0 .or. routing_method(i_catch) /= 1) &
                 & error stop 'Downstream condition requires an active inertial outlet'
             if (outlet_index(i_catch) /= 0) error stop 'Duplicate downstream condition'
@@ -100,6 +103,14 @@ contains
             do previous = 1, index - 1
                 if (boundary_id(previous) == fields(1)) error stop 'Duplicate boundary identifier'
             end do
+            if (fields(4) == 'linear_rating') then
+                if (field_count /= 6) error stop 'Linear rating requires coefficient and threshold elevation'
+                boundary_condition(index) = boundary_linear_rating
+                outlet_rating_coefficient(index) = numeric_setting(fields(5))
+                outlet_rating_threshold(index) = numeric_setting(fields(6))
+                if (outlet_rating_coefficient(index) <= 0) error stop 'Linear rating coefficient must be positive'
+                cycle
+            end if
             outlet_slope(index) = downstream_water_surface_slope
             if (field_count == 5 .or. field_count == 8) then
                 select case (trim(fields(field_count - 1)))

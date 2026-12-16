@@ -74,14 +74,9 @@ keys and leaves the new extension switches at zero. A run that previously used
 the reservoir process requires a review of observations, outlet conditions,
 geometry and topology; feedback is a deliberate scientific change.
 
-Earlier revisions of this feature branch combined local prescriptions and
-downstream conditions in one boundary table. The current files separate
-hydraulics from assimilation. The
-[migration tool](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/scripts/migrate_river_inputs.py)
-previews that split and applies it with `--apply`. Its scope is the mixed table;
-it does not reproduce the retired reservoir geometry or storage-cap process.
-The [I/O reference](../architecture/io-reference.md) defines the current
-records, and the [routing capability table](../model/river-routing.md#river-observations-and-external-forcing)
+The river extensions use new input files for hydraulic conditions and local
+observations. The [I/O reference](../architecture/io-reference.md) defines
+their records, and the [routing capability table](../model/river-routing.md#river-observations-and-external-forcing)
 defines support by method.
 
 ## How to use the tables

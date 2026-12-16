@@ -180,14 +180,3 @@ This correspondence describes the fixture row order. The `Bare*` to
 `Grassland*` label change is not a universal semantic equivalence: verify the
 HRU definition and parameter row order for each dataset before relabeling it.
 The current fixture's nine-HRU list is authoritative for that fixture.
-
-## Mixed river input migration
-
-Earlier river-extension inputs combined downstream hydraulic conditions and local observations in `boundaries.txt`. The current runtime loads the two tables independently. The converter previews the split for an input directory and writes changes with `--apply`.
-
-```bash
-python scripts/migrate_river_inputs.py input
-python scripts/migrate_river_inputs.py input --apply
-```
-
-The converter backs up replaced originals, preserves site IDs, modes and gains, and copies referenced series to the appropriate directory. A shared effective site timescale becomes the global `assimilation_timescale_fraction`. When old effective timescales differ, conversion requires an explicit `--assimilation-timescale-fraction` and reports the affected sites. The [I/O reference](../architecture/io-reference.md) describes the current tables and diagnostic names.

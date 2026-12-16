@@ -16,10 +16,10 @@ contains
             & routing_method
         use forcing, only: &
             & assimilation_catchment, &
-            & assimilation_id
+            & assimilation_series_id
         integer :: index
         if (assimilation_enabled /= 1) return
-        do index = 1, size(assimilation_id)
+        do index = 1, size(assimilation_series_id)
             if (routing_method(assimilation_catchment(index)) /= 0) cycle
             call validate_mc_observation( &
                 & index)

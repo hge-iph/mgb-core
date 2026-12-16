@@ -50,6 +50,7 @@ module parameters
     real(real64), allocatable :: wind_azimuth(:)
     real(real64), allocatable :: wind_stress_coefficient(:)
     integer(int32), allocatable :: wind_direction_series_index(:)
+    integer(int32), allocatable :: wind_speed_series_index(:)
 
 contains
 
@@ -110,6 +111,7 @@ contains
         if (allocated(wind_azimuth)) deallocate (wind_azimuth)
         if (allocated(wind_stress_coefficient)) deallocate (wind_stress_coefficient)
         if (allocated(wind_direction_series_index)) deallocate (wind_direction_series_index)
+        if (allocated(wind_speed_series_index)) deallocate (wind_speed_series_index)
         if (allocated(routing_downstream_catchment)) deallocate (routing_downstream_catchment)
         if (allocated(area_table)) deallocate (area_table)
         if (allocated(volume_table)) deallocate (volume_table)

@@ -70,8 +70,6 @@ groups.
 | muskingum_substep_count | Positive integer substeps per model timestep; default 24. Sets routing timestep, reach discretization, and boundary-array size. The existing maximum reach count still applies. |
 | boundaries_enabled | 0 default, 1 loads per-outlet downstream hydraulic conditions for active inertial outlets |
 | assimilation_enabled | 0 default, 1 loads local observation assimilation |
-| assimilation_timescale_fraction | Positive finite factor `f`; default 0.2. All local observations use a response time of `f * model_timestep` seconds. |
-| assimilation_min_consecutive_observations | Positive integer; default 3. Consecutive instantaneous observations required for a new local correction. One permits every available observation. |
 | lateral_connections_enabled | 0 default, 1 enables inertial floodplain connections |
 | wind_stress_enabled | 0 default, 1 enables directional wind momentum |
 
@@ -112,7 +110,7 @@ write_flooded_area are the complete output key set.
 | soil.par | HRU calibration rows use A10 identifiers and the existing fixed F8.3, F8.1, and F8.6 numeric fields, followed by subbasin routing parameter rows. |
 | floodplain_stage_area.txt | Text stage-area records: catchment index, bottom/elevation value, stage/elevation, and area. |
 | boundaries.txt | Downstream hydraulic conditions and fallbacks for active inertial outlets. |
-| assimilation.txt | Local observation sites, series and optional discharge gains. |
+| assimilation.txt | Local observation series, catchments, conditions and station response factors. |
 | floodplain_connections.txt | Inertial lateral connection endpoints and hydraulic geometry. |
 | wind_parameters.txt | Sparse catchment wind coefficients and direction references; layout below. |
 | observed_discharge.dat | Observed discharge fixture used by regression and performance tooling; the Fortran model reader does not open it. |
@@ -135,16 +133,16 @@ data.
 ### River extension text conventions
 
 The new files use whitespace-separated tokens. Blank lines and `#` comments
-are ignored except for column headers that declare an optional assimilation gain. Numeric values
+are ignored. Numeric values
 must be finite. Catchment numbers are one-based positions in the core input
-ordering, rather than external station identifiers. IDs are unique within
-their table and at most 64 characters. Assimilation site IDs, boundary IDs and
+ordering, rather than external station identifiers. Boundary and connection IDs are unique within
+their table and at most 64 characters. Assimilation series IDs, boundary IDs and
 their series IDs contain only letters, digits, underscores, hyphens and dots.
-The names `.` and `..` are invalid. Wind-direction series IDs contain letters,
+The names `.` and `..` are invalid. Wind-direction and hydraulic-speed series IDs contain letters,
 digits, underscores and hyphens; dots are unsupported. Series references omit
 the `.txt` suffix.
 
-Boundary, assimilation and wind-direction series use timestamped text records:
+Boundary, assimilation, wind-direction and hydraulic-speed series use timestamped text records:
 
 ```text
 # year month day hour value
@@ -155,14 +153,14 @@ Boundary, assimilation and wind-direction series use timestamped text records:
 
 Dates are valid, hours range from 0 to 23, and timestamps increase strictly.
 The format expresses whole hours; minute and second columns are unsupported.
-Wind-direction records require exactly five columns and finite numeric values.
+Wind-direction and hydraulic-speed records require exactly five columns and finite numeric values.
 Boundary and assimilation records also accept a missing value written as `NA` (case-insensitive)
 or a timestamp-only row. Omitting a row also represents a missing sample.
 Inertial discharge targets can be negative; Muskingum-Cunge discharge
 observations are nonnegative. Zero is valid. Artificial lateral corrections
 can have either sign in both routing methods.
 
-Interpolated boundary and assimilation series require two valid samples and coverage through
+Interpolated boundary series require two valid samples and coverage through
 `timestep_count * model_timestep` seconds after simulation start. The core
 advances the interval labeled by `simulation_end` as well. An hourly run labeled
 00:00 through 01:00 requires closing coverage through 02:00. Instantaneous
@@ -176,50 +174,26 @@ coverage follows its separate requirements below.
 
 ### Local observation inputs
 
-`assimilation_enabled=1` loads `input/assimilation.txt`. Each active catchment accepts one site. The series ID selects `input/assimilation_series/<id>.txt`. Sites can share a series. An inertial site accepts stage in metres in the geometry datum or signed outgoing discharge in m³/s. A Muskingum–Cunge site accepts nonnegative discharge in m³/s.
+`assimilation_enabled=1` loads `input/assimilation.txt`. Each active catchment accepts one condition. A series can serve several catchments with independent response factors. The identifier selects `input/assimilation_series/<series_id>.txt`.
 
 ```text
-# site_id catchment condition mode series_id kp
-release 42 discharge interpolated release 0.25
-tributary 87 discharge instantaneous tributary
-lake 120 stage interpolated lake
+# series_id catchment_id condition f
+release 42 discharge 0.2
+tributary 87 discharge 2
+lake 120 stage 3
 ```
 
-A row with a numeric gain requires the six-column header shown above. A five-column header ends the gain declaration. A finite, nonnegative discharge gain defaults to four. Zero selects integral-only feedback. A stage row accepts an omitted gain or zero. The global `assimilation_timescale_fraction` sets the response time for every site.
+Every row has exactly four columns. The condition is `discharge` or `stage`; `f` and the resulting response time $\tau=f\Delta t$ are finite and positive. Stage is water-surface elevation in metres in the geometry datum. Inertial discharge is signed m³/s; Muskingum–Cunge discharge is nonnegative m³/s. Assimilation is implicitly instantaneous: the first valid sample at an outer timestep start applies immediately and remains the target during that interval. Missing records, `NA` and omitted values preserve the retained lateral rate. There is no global response factor, proportional gain or observation gate.
 
-The `assimilation_state_<timestamp>.txt` companion begins with
-`MGB_ASSIMILATION_STATE_V1`. Its records contain:
+The `assimilation_state_<timestamp>.txt` companion begins with `MGB_ASSIMILATION_STATE_V1`. Its records contain:
 
 ```text
-site_id catchment flow previous_error consecutive_count sample_time
+series_id catchment_id condition flow
 ```
 
-Flow and preceding discharge residual are in m³/s. The count stores the current
-instantaneous observation sequence. Sample time is the absolute Julian time in
-seconds of the last checked outer timestep, or -1 before any check. This memory
-preserves the gate when restarted input begins at the new simulation start.
-The reader accepts earlier `site_id catchment flow [previous_error]` records.
-Their count starts at zero; supplied pre-start observations can reconstruct a
-complete window. Unknown versions, malformed counts and nonfinite state produce
-an input error.
+`flow` is the finite retained signed lateral rate in m³/s. Identity includes series, catchment and condition. A present companion contains every configured station exactly once; extra records for unconfigured catchments are ignored. A missing companion starts a cold controller. The reader validates the header, record fields and configured station identities.
 
-With the default three-observation gate, this instantaneous series first updates
-at 02:00, holds its correction from 03:00 through 06:00, and updates again at
-07:00. Supplied pre-start observations can qualify the first model timestep.
-
-```text
-1979 1 1 0 120.0
-1979 1 1 1 125.0
-1979 1 1 2 130.0
-1979 1 1 3 NA
-1979 1 1 4
-1979 1 1 5 135.0
-1979 1 1 6 138.0
-1979 1 1 7 140.0
-```
-
-The [assimilation formulation](../model/river-assimilation.md) describes
-the controller, storage relaxation and treatment of intermittent observations.
+The [assimilation formulation](../model/river-assimilation.md) describes the common response weight, discharge feedback, storage relaxation and observation gaps.
 
 ### Downstream hydraulic inputs
 
@@ -235,9 +209,10 @@ ocean 8529 downstream stage interpolated tide bankfull 0
 release 8649 downstream discharge instantaneous outlet_q slope 0.12
 lake 6422 downstream bankfull 0.25
 estuary 7475 downstream slope 0.05
+rio_grande 8529 downstream linear_rating 20000 20.75
 ```
 
-Both hydraulic variables use the common time-series format. Equal interpolated
+The `discharge` and `stage` conditions use the common time-series format. Equal interpolated
 endpoints give a constant value. The optional final pair supplies the fallback
 during missing instantaneous intervals. `bankfull` takes a signed offset in
 metres above bankfull elevation. `slope` takes a positive slope in m/km.
@@ -249,12 +224,13 @@ numeric fields are `real64`. Equal decimal slopes can therefore produce small
 rounding differences between the global and per-outlet forms. Both use the
 [inherited fallback cutoff](../model/river-boundaries.md#sampling-and-fallback).
 Hydraulic instantaneous values take effect immediately and missing intervals
-use fallback. The assimilation observation gate and held correction apply
-only to `assimilation.txt`.
+use fallback. Local assimilation has its own retained correction.
 An explicit stage or bankfull definition also supplies depth to the CFL
 calculation. The unconfigured global outlet retains its local-depth rule;
 even `bankfull 0` can therefore change substeps while preserving the external
 head. See [boundary depth and timestep](../model/river-boundaries.md#boundary-depth-and-numerical-timestep).
+
+A `linear_rating` row has exactly six columns: ID, catchment, `downstream`, `linear_rating`, positive coefficient in m²/s, and finite threshold elevation in metres. At each substep it requests $Q=\max[C(H-H_0),0]$. Available-water limits bound accepted export; the boundary ledger includes any unmet demand. It uses no series or fallback.
 
 ### Lateral connection inputs
 
@@ -275,9 +251,9 @@ describe signed transfers and momentum storage.
 `input/wind_parameters.txt` lists only catchments selected for wind stress:
 
 ```text
-# catchment river_azimuth_deg stress_coefficient direction_series
+# catchment river_azimuth_deg stress_coefficient direction_series [speed_series]
 42 90.0 2.0e-5 lake_wind
-43 110.0 2.0e-5 lake_wind
+43 110.0 2.0e-5 lake_wind hourly_speed
 ```
 
 | Field | Meaning |
@@ -286,6 +262,7 @@ describe signed transfers and momentum storage.
 | river_azimuth_deg | Downstream bearing clockwise from north, 0 to 360 degrees |
 | stress_coefficient | Actual nonnegative dimensionless coefficient; `2e-5` means 0.00002 |
 | direction_series | ID of `wind_direction/<id>.txt` |
+| speed_series | Optional ID of `wind_speed_series/<id>.txt`; otherwise uses core meteorological speed |
 
 Unlisted catchments have zero stress. A listed zero coefficient also loads no
 direction file. Referenced files are shared by ID and loaded only for nonzero
@@ -301,13 +278,7 @@ coefficients. For `lake_wind`, the file is `input/wind_direction/lake_wind.txt`:
 Direction is the meteorological **from** bearing clockwise from north, in
 0 to 360 degrees; 360 normalizes to zero. The latest direction sample at the
 outer model interval's start is held throughout its routing substeps. Speed
-comes from the existing core `wind_speed` field, selected by
-`use_wind_timeseries` or monthly climatology. This common input is the raw
-10 m wind speed in m/s. The same meteorology also drives land evapotranspiration,
-which applies its existing wind transformations. River wind stress uses the raw
-speed and holds the resulting source at the outer-interval start. Active stress requires
-finite nonnegative speed. There is no additional direction binary stream.
-The [wind formulation](../model/wind-stress.md) defines projection and units.
+comes from the selected core `wind_speed` field for four-column rows. The optional fifth column selects an independent hydraulic bank of `year month day hour speed_m_s` records. Both sources contain raw 10 m speed in m/s. Independent hydraulic speed leaves the land-evapotranspiration forcing unchanged. Speed samples are finite and nonnegative, follow the direction coverage requirements, and are held at each outer interval start.
 
 ### Binary forcing inputs
 
@@ -360,8 +331,7 @@ the validated Intel and Linux GNU builds.
 A configured hotstart write with local observations also writes
 `assimilation_state_DATE.txt`.
 The [observation record format](#local-observation-inputs)
-preserves the retained lateral flow, PI residual and consecutive-observation
-window for matching site IDs and catchments. The two binary files retain their
+preserves the retained lateral flow for matching series IDs, catchments and conditions. The two binary files retain their
 existing layouts.
 
 ## Output files
@@ -408,13 +378,13 @@ With assimilation enabled, `output/assimilation_fluxes.txt` contains one record
 per site and outer timestep. Volumes are artificial lateral water in m³.
 
 ```text
-# step site_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3
-1 release 86400.0 80000.0 6400.0 82000.0 2000.0
+# step series_id catchment_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3
+1 release 42 86400.0 80000.0 6400.0 82000.0 2000.0
 ```
 
 Requested is the raw controller or relaxation request. Accepted is the volume
 applied to routing and unmet is their signed difference. Gross additions and
-withdrawals are nonnegative. Missing observations and incomplete windows retain
+withdrawals are nonnegative. Missing observations retain
 the previous flow estimate and continue recording its requested and applied water.
 
 With downstream boundaries enabled, `output/boundary_fluxes.txt` records physical exchange per configured outlet and outer interval. Positive accepted volume represents net export. Gross export and import are nonnegative.

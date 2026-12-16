@@ -105,9 +105,6 @@ module state
     real(real64), allocatable :: channel_reverse_volume(:)
     ! Last applied discharge assimilation rate per catchment [m3/s], carried across timesteps.
     real(real64), allocatable :: assimilation_flow(:) ! Retained artificial lateral-flow estimate [m3/s].
-    real(real64), allocatable :: assimilation_previous_error(:) ! Last observed discharge residual [m3/s].
-    integer(int32), allocatable :: assimilation_observation_count(:) ! Consecutive instantaneous observations.
-    real(real64), allocatable :: assimilation_sample_time(:) ! Last checked outer-step time [absolute seconds], or -1.
     real(real64), allocatable :: assimilation_requested_volume(:)
     real(real64), allocatable :: assimilation_accepted_volume(:)
     real(real64), allocatable :: assimilation_unmet_volume(:)
@@ -177,12 +174,6 @@ contains
 
         allocate (assimilation_flow(catchment_count))
         assimilation_flow = 0.0_real64
-        allocate (assimilation_previous_error(catchment_count))
-        assimilation_previous_error = 0.0_real64
-        allocate (assimilation_observation_count(catchment_count))
-        assimilation_observation_count = 0
-        allocate (assimilation_sample_time(catchment_count))
-        assimilation_sample_time = -1
         allocate (inertial_q(catchment_count))
         allocate (upstream_q(3))
         allocate (current_water_volume(catchment_count))
@@ -278,9 +269,6 @@ contains
         if (allocated(current_water_volume)) deallocate (current_water_volume)
         if (allocated(upstream_q)) deallocate (upstream_q)
         if (allocated(assimilation_flow)) deallocate (assimilation_flow)
-        if (allocated(assimilation_previous_error)) deallocate (assimilation_previous_error)
-        if (allocated(assimilation_observation_count)) deallocate (assimilation_observation_count)
-        if (allocated(assimilation_sample_time)) deallocate (assimilation_sample_time)
         if (allocated(boundary_exported_volume)) deallocate (boundary_exported_volume, boundary_imported_volume)
         if (allocated(inertial_q)) deallocate (inertial_q)
         if (allocated(outgoing_surface_fraction_previous)) &

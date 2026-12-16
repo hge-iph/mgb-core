@@ -5,7 +5,7 @@ module runner
         & wind_stress_enabled
     use forcing, only: &
         & boundary_id, &
-        & assimilation_id
+        & assimilation_series_id
     use parameters, only: routing_downstream_catchment
     use attributes, only: downstream_catchment
     use state, only: reset_river_interval_diagnostics
@@ -423,7 +423,7 @@ contains
         boundary_count = 0
         assimilation_count = 0
         if (boundaries_enabled == 1) boundary_count = size(boundary_id)
-        if (assimilation_enabled == 1) assimilation_count = size(assimilation_id)
+        if (assimilation_enabled == 1) assimilation_count = size(assimilation_series_id)
         call reset_river_interval_diagnostics( &
             & catchment_count, &
             & boundary_count, &

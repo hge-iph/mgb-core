@@ -8,7 +8,9 @@ module river_inertial_boundary_conditions
         & boundary_series_index, &
         & boundary_series_offset, &
         & boundary_series_time, &
-        & boundary_series_value
+        & boundary_series_value, &
+        & outlet_rating_coefficient, &
+        & outlet_rating_threshold
     use state, only: &
         & boundary_requested_volume, &
         & boundary_accepted_volume, &
@@ -22,9 +24,20 @@ module river_inertial_boundary_conditions
         & series_integral
     implicit none
     private
-    public :: boundary_value, boundary_integral, boundary_is_active, record_boundary_exchange
+    public :: boundary_value, boundary_integral, boundary_is_active, record_boundary_exchange, linear_rating_discharge
 contains
-    pure integer function boundary_sample(index, time) result(sample)
+    pure function linear_rating_discharge( &
+        & index, &
+        & elevation) result(discharge)
+        integer, intent(in) :: index
+        real(real64), intent(in) :: elevation
+        real(real64) :: discharge
+        discharge = max(outlet_rating_coefficient(index)*(elevation - outlet_rating_threshold(index)), 0._real64)
+    end function linear_rating_discharge
+
+    pure integer function boundary_sample( &
+        & index, &
+        & time) result(sample)
         integer, intent(in) :: index
         real(real64), intent(in) :: time
         integer :: first
@@ -37,7 +50,9 @@ contains
         if (sample > 0) sample = first + sample - 1
     end function boundary_sample
 
-    pure logical function boundary_is_active(index, time) result(active)
+    pure logical function boundary_is_active( &
+        & index, &
+        & time) result(active)
         integer, intent(in) :: index
         real(real64), intent(in) :: time
 

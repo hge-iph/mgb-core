@@ -2,8 +2,6 @@ module configuration_io
     use config, only: &
         & boundaries_enabled, &
         & assimilation_enabled, &
-        & assimilation_timescale_fraction, &
-        & configured_assimilation_min_consecutive => assimilation_min_consecutive_observations, &
         & lateral_connections_enabled, &
         & wind_stress_enabled
 
@@ -107,7 +105,6 @@ contains
         ! Parse as real to detect fractional values even on compilers that coerce
         ! a real namelist token into an integer. Routing stores the validated integer.
         real(real64) :: muskingum_substep_count
-        real(real64) :: assimilation_min_consecutive_observations
         real(real32) :: downstream_boundary_slope
         namelist /model/ &
             & et_method, &
@@ -144,8 +141,6 @@ contains
             & muskingum_substep_count, &
             & boundaries_enabled, &
             & assimilation_enabled, &
-            & assimilation_timescale_fraction, &
-            & assimilation_min_consecutive_observations, &
             & lateral_connections_enabled, &
             & wind_stress_enabled
         namelist /output/ &
@@ -173,7 +168,6 @@ contains
             & write_flooded_area
 
         muskingum_substep_count = real(configured_muskingum_substep_count, real64)
-        assimilation_min_consecutive_observations = real(configured_assimilation_min_consecutive, real64)
 
         open (io_unit_config, file=input_directory//'config.nml', status='old', action='read')
         do
@@ -233,19 +227,6 @@ contains
         read (io_unit_config, nml=forcing)
 
         read (io_unit_config, nml=routing)
-
-        if (.not. ieee_is_finite(assimilation_timescale_fraction) .or. assimilation_timescale_fraction <= 0) &
-            & error stop 'assimilation_timescale_fraction must be finite and positive'
-        if (.not. ieee_is_finite(assimilation_timescale_fraction*real(model_timestep, real64))) &
-            & error stop 'assimilation_timescale_fraction produces a nonfinite response time'
-        if (.not. ieee_is_finite(assimilation_min_consecutive_observations)) &
-            & error stop 'assimilation_min_consecutive_observations must be a positive integer'
-        if (assimilation_min_consecutive_observations < 1 .or. &
-            & assimilation_min_consecutive_observations > real(huge(configured_assimilation_min_consecutive), real64)) &
-            & error stop 'assimilation_min_consecutive_observations must be a positive integer'
-        configured_assimilation_min_consecutive = int(assimilation_min_consecutive_observations, int32)
-        if (real(configured_assimilation_min_consecutive, real64) /= assimilation_min_consecutive_observations) &
-            & error stop 'assimilation_min_consecutive_observations must be an integer'
 
         if (.not. ieee_is_finite(reference_discharge_coefficient) .or. reference_discharge_coefficient <= 0.0) &
             & error stop 'reference_discharge_coefficient must be finite and positive'

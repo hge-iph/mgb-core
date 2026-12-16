@@ -8,10 +8,11 @@ module river_inertial
         & boundary_value, &
         & boundary_integral, &
         & boundary_is_active, &
+        & linear_rating_discharge, &
         & record_boundary_exchange
     use river_assimilation, only: &
         & assimilation_value, &
-        & assimilation_is_active, &
+        & observation_is_available, &
         & discharge_correction_volume, &
         & record_assimilation_correction
     use river_inertial_wind_stress, only: compute_wind_source
@@ -26,6 +27,7 @@ contains
         use config, only: &
             & lateral_connections_enabled, &
             & boundary_discharge, &
+            & boundary_linear_rating, &
             & boundaries_enabled, &
             & catchment_count, &
             & courant_alpha, &
@@ -34,6 +36,7 @@ contains
         use parameters, only: &
             & wind_azimuth, &
             & wind_direction_series_index, &
+            & wind_speed_series_index, &
             & wind_stress_coefficient
         use state, only: &
             & water_surface_elevation
@@ -44,6 +47,10 @@ contains
             & wind_series_offset, &
             & wind_series_time, &
             & wind_series_value, &
+            & wind_speed_series_offset, &
+            & wind_speed_series_count, &
+            & wind_speed_series_time, &
+            & wind_speed_series_value, &
             & wind_speed
         ! Symbols:
         ! i_step        current model timestep index [1]
@@ -65,23 +72,43 @@ contains
         if (boundaries_enabled == 1) then
             do site = 1, catchment_count
                 if (outlet_index(site) == 0) cycle
-                if (boundary_condition(outlet_index(site)) == boundary_discharge) limit_transfers = .true.
+                if (boundary_condition(outlet_index(site)) == boundary_discharge .or. &
+                    & boundary_condition(outlet_index(site)) == boundary_linear_rating) limit_transfers = .true.
             end do
         end if
         outer_start = real(i_step - 1, real64)*real(model_timestep, real64)
         wind_source = 0
         if (wind_stress_enabled == 1) then
-            call compute_wind_source( &
-                & wind_azimuth, &
-                & wind_stress_coefficient, &
-                & wind_direction_series_index, &
-                & wind_series_offset, &
-                & wind_series_count, &
-                & wind_series_time, &
-                & wind_series_value, &
-                & wind_speed, &
-                & outer_start, &
-                & wind_source)
+            if (allocated(wind_speed_series_index)) then
+                call compute_wind_source( &
+                    & wind_azimuth, &
+                    & wind_stress_coefficient, &
+                    & wind_direction_series_index, &
+                    & wind_series_offset, &
+                    & wind_series_count, &
+                    & wind_series_time, &
+                    & wind_series_value, &
+                    & wind_speed, &
+                    & outer_start, &
+                    & wind_source, &
+                    & wind_speed_series_index, &
+                    & wind_speed_series_offset, &
+                    & wind_speed_series_count, &
+                    & wind_speed_series_time, &
+                    & wind_speed_series_value)
+            else
+                call compute_wind_source( &
+                    & wind_azimuth, &
+                    & wind_stress_coefficient, &
+                    & wind_direction_series_index, &
+                    & wind_series_offset, &
+                    & wind_series_count, &
+                    & wind_series_time, &
+                    & wind_series_value, &
+                    & wind_speed, &
+                    & outer_start, &
+                    & wind_source)
+            end if
         end if
         dt_elapsed = 0
         dt_remaining = real(model_timestep, real64)
@@ -117,6 +144,7 @@ contains
         use config, only: &
             & lateral_connections_enabled, &
             & boundary_discharge, &
+            & boundary_linear_rating, &
             & catchment_count, &
             & first_subbasin, &
             & last_subbasin, &
@@ -184,7 +212,9 @@ contains
             if (lateral_connections_enabled == 0) then
                 site = outlet_index(cell)
                 if (site == 0) cycle
-                if (boundary_condition(site) /= boundary_discharge .or. .not. boundary_is_active(site, start_time)) cycle
+                if (boundary_condition(site) /= boundary_discharge .and. &
+                    & boundary_condition(site) /= boundary_linear_rating) cycle
+                if (.not. boundary_is_active(site, start_time)) cycle
             end if
             available = previous_water_volume(cell)/dt + catchment_q_current(cell) - &
                 & (potential_open_water_et(cell) + floodplain_infiltration(cell) - throughfall(cell))* &
@@ -218,6 +248,7 @@ contains
         & duration)
         use config, only: &
             & boundary_discharge, &
+            & boundary_linear_rating, &
             & boundaries_enabled, &
             & catchment_count, &
             & first_subbasin, &
@@ -225,7 +256,8 @@ contains
         use state, only: &
             & channel_forward_volume, &
             & channel_reverse_volume, &
-            & inertial_q
+            & inertial_q, &
+            & water_surface_elevation
         use forcing, only: &
             & outlet_index, &
             & boundary_condition
@@ -248,6 +280,8 @@ contains
                     requested = volume
                     if (boundary_condition(site) == boundary_discharge .and. boundary_is_active(site, start_time)) &
                         & requested = boundary_integral(site, start_time, start_time + duration)
+                    if (boundary_condition(site) == boundary_linear_rating) &
+                        & requested = duration*linear_rating_discharge(site, water_surface_elevation(i_catch))
                     call record_boundary_exchange( &
                         & site, &
                         & requested, &
@@ -435,6 +469,7 @@ contains
         use config, only: &
             & boundaries_enabled, &
             & boundary_stage, &
+            & boundary_linear_rating, &
             & catchment_count, &
             & courant_alpha, &
             & first_subbasin, &
@@ -493,7 +528,8 @@ contains
                 if (site /= 0) then
                     if (boundary_condition(site) == boundary_stage .and. boundary_is_active(site, start_time)) then
                         h_max = max(h_max, boundary_value(site, start_time) - stage_table(1, i_catch))
-                    elseif (outlet_slope(site) <= 1.e-12_real64) then
+                    elseif (boundary_condition(site) /= boundary_linear_rating .and. &
+                        & outlet_slope(site) <= 1.e-12_real64) then
                         h_max = max(h_max, bankfull_depth(i_catch) + outlet_offset(site))
                     end if
                 end if
@@ -517,6 +553,7 @@ contains
         use config, only: &
             & thread_count, &
             & boundary_discharge, &
+            & boundary_linear_rating, &
             & boundaries_enabled, &
             & boundary_stage, &
             & catchment_count, &
@@ -714,6 +751,7 @@ contains
                     target = boundary_integral(site, start_time, start_time + dt_route)/dt_route
                     q = target
                 end if
+                if (boundary_condition(site) == boundary_linear_rating) q = linear_rating_discharge(site, y_up)
             end if
             ! Updates variable flow inertial:
             inertial_q(i_catch) = q
@@ -940,7 +978,7 @@ contains
         if (index == 0) return
         if (assimilation_condition(index) == boundary_stage) then
             target = volume
-            if (assimilation_is_active(index, start_time)) then
+            if (observation_is_available(index, start_time)) then
                 level = assimilation_value(index, start_time)
                 last = floodplain_point_count(i_catch) + 2
                 if (level <= stage_table(1, i_catch)) then
@@ -965,13 +1003,11 @@ contains
         & duration, &
         & target, &
         & available_volume) result(applied)
-        use config, only: &
-            & model_timestep, &
-            & assimilation_timescale_fraction
         use state, only: &
             & assimilation_flow
         use forcing, only: &
-            & assimilation_catchment
+            & assimilation_catchment, &
+            & assimilation_response_time
         integer, intent(in) :: index
         real(real64), intent(in) :: start_time
         real(real64), intent(in) :: duration
@@ -982,10 +1018,9 @@ contains
         integer :: cell
         logical :: observed
         cell = assimilation_catchment(index)
-        observed = assimilation_is_active(index, start_time)
+        observed = observation_is_available(index, start_time)
         if (observed) then
-            requested = duration/(assimilation_timescale_fraction*real(model_timestep, real64) + duration) &
-                & *(target - available_volume)
+            requested = duration/(assimilation_response_time(index) + duration)*(target - available_volume)
         else
             requested = duration*assimilation_flow(cell)
         end if

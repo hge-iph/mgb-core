@@ -395,7 +395,7 @@ route. The [assimilation](../model/river-assimilation.md) and
 [boundary](../model/river-boundaries.md) references define these exchanges,
 series interpretations and accounting. Corrections enter continuity as signed
 lateral water. The local controller retains accepted flow during observed
-updates and holds its estimate through incomplete observation windows.
+updates and holds its estimate through missing observations.
 
 A new operating rule may need incoming discharge, head, evaporation, target
 storage, withdrawals or feedback about accepted release. The process supplies
@@ -427,8 +427,7 @@ the restart payload. The [I/O reference](../architecture/io-reference.md#hotstar
 describes the current records.
 
 ET resistance carry and retained outer discharge history are currently omitted
-from the binary hotstarts. Local assimilation retains flow, PI residual,
-observation count and absolute sample time in its text companion. Lateral
+from the binary hotstarts. Local assimilation retains its lateral flow keyed to series, catchment and condition in its text companion. Lateral
 connections retain accepted discharge in a companion matched by ID and
 geometry. A new method's restart equivalence includes its own history as well
 as its physical stores.
@@ -446,8 +445,8 @@ packing between physical steps.
 | --- | --- |
 | Equation method | `process_contracts` checks wet, dry, saturated and subdaily soil balances, canopy storage/energy sharing and ET carry. An additional method supplies corresponding limiting cases and accepted-flux checks. |
 | Configuration and preparation | `model_settings` checks defaults, invalid values, coefficient effects, raw HRU data, redistribution and active-soil validation. A new selector is exercised through the actual namelist reader and dispatch. |
-| River inputs and state | `model_settings` checks independent hydraulic/assimilation inputs, observation windows, available-water response and controller restart. The regression harness checks input migration. |
-| Coupled timing | `river_coupling_contracts` exercises production inertial routing, local correction volumes and water balance. New exchanges receive a same-interval transfer check in the existing coverage. |
+| River inputs and state | The planned RS-hydro regression covers hydraulic and assimilation inputs, observation gaps, accepted water and controller state for the supported routing methods. |
+| Coupled timing | `river_coupling_contracts` checks current-step lateral inflow and discharge history through the production caller. Regional extension coverage is planned in the RS-hydro fixture. |
 | Serialization independence | `output_independence_contracts` compares two three-step trajectories with repeated output packing in one run. |
 | Basin behavior | Both Magdalena cases and paired same-compiler outputs exercise the selected existing methods. Optional river extensions and hotstarts are disabled in those fixtures. |
 

@@ -56,8 +56,7 @@ routing in principle.
 The [assimilation formulation](river-assimilation.md) defines feedback and its
 water budget for both methods. At an inertial outlet, a
 [downstream hydraulic boundary](river-boundaries.md) supplies an external head
-or signed exchange. Each table accepts both instantaneous and interpolated
-series. A constant uses two equal interpolated endpoints. Missing hydraulic
+or signed exchange. Boundary inputs accept instantaneous and interpolated series. Assimilation uses instantaneous observations with a station response factor. A constant hydraulic boundary uses two equal interpolated endpoints. Missing hydraulic
 forcing selects the outlet fallback; missing observations retain the last
 artificial lateral correction. Optional [wind stress](wind-stress.md) and
 [lateral connections](lateral-connections.md) belong to inertial routing.
