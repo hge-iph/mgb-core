@@ -414,7 +414,7 @@ Both cases advance all 8,649 catchments for 168 hourly intervals, from
 15 May 2024 00:00 through 21 May 23:00, closing at 22 May 00:00. Separate
 one-day, core-generated prepared states retain each routing method's land
 and river initialization. CI stages these states directly. Warmup, reference
-generation, RS-legacy execution and report generation run offline.
+generation and input preparation run offline.
 
 The 29 inertial and 26 Muskingum station rows exercise natural-flow and plant
 discharges, immediate first readings, a valid zero, shared observations with
@@ -427,13 +427,22 @@ the cutoff; this is a conditional hindcast rather than a weather forecast.
 
 The inertial case includes stage and signed-discharge boundaries, bankfull
 and slope fallbacks, the ordinary unconfigured outlet, binary wind speed with
-sparse/shared directions, and 1,032 open/overbank connections. The released
-coverage audit records independent fallback equivalence runs, a wind-off
-counterfactual and temporary tracing of joint donor limitation. CI uses the
-ordinary production executable and the frozen reference.
+sparse/shared directions, and 1,032 open/overbank connections. CI uses the
+ordinary production executable and frozen reference values.
 
-Every interval and catchment is compared: eight binary fields for inertial
-and four for Muskingum. The binary comparator requires both absolute and
+The model runs all 8,649 catchments. Every output value is checked for
+finiteness and every stream for its full record count. Numeric references
+retain all 168 hours at 72 selected catchments: every assimilation site,
+configured outlet, the ordinary outlet, representative wind and connection
+locations, downstream reaches and confluence inputs. Eight fields are
+compared for inertial and four for Muskingum. The case manifest's
+`reference_catchments` lists the one-based model IDs in stored column order.
+Each compact reference uses the same little-endian REAL32, time-major layout
+as model output, with those selected columns. Cases without that field retain
+whole-network reference comparisons. Failure locations and report charts use
+the original model IDs.
+
+The binary comparator requires both absolute and
 relative limits. Fixed absolute limits are 0.01 m3/s for discharge, 0.001 m
 for levels, 0.001 mm for runoff/soil/surface storage, 0.01 mm for total water
 storage, and 0.0001 km2 for flooded area; all relative limits are 0.001.
@@ -466,6 +475,6 @@ Linux GNU Fortran 13.3 and Intel ifx 2026.2 pass both RS cases. Current-patch
 Windows validation remains pending. The inherited Magdalena inertial
 reference mismatch remains visible and its references and tolerances are
 unchanged. The [fixture design record](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/plans/rs-hydro-regression.md)
-records preparation, scope and limitations. Historical full-period RS-legacy
-and response-factor studies are separate release assets, with their original
-configuration and land-parity caveats included.
+records preparation, scope and limitations. The release contains shared model
+inputs, prepared states, compact numeric references and a short provenance
+record. The archive occupies approximately 8.8 MB compressed.

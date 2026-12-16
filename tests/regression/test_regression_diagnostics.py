@@ -22,7 +22,7 @@ from compare_regression import (
 )
 from report_regression import select_catchments, validate_thresholds
 from run_regression import prepare_results_dir, run_case, stage_case
-from river_regression import compare_ledgers, controllers, ledger, samples, set_setting, slice_binary
+from river_regression import compare_ledgers, controllers, ledger, set_setting, slice_binary
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -169,6 +169,36 @@ class RegressionDiagnosticsTests(unittest.TestCase):
         write_float32(self.actual, [1.0, float("inf"), 3.0, 4.0])
         with self.assertRaisesRegex(RegressionFailure, r"Non-finite.*actual.bin"):
             compare_files(self.expected, self.actual, {"dtype": "float32", "atol": 0, "rtol": 0}, shape_for())
+
+    def test_compact_reference_order_and_original_locations(self) -> None:
+        write_float32(self.expected, [3., 1., 6., 4.])
+        write_float32(self.actual, [1., 2., 3., 4., 5., 7.])
+        result = compare_files(self.expected, self.actual,
+                               {"dtype": "float32", "atol": 0, "rtol": 0}, shape_for(3), [3, 1])
+        self.assertEqual(list(result["actual_values"]), [3., 1., 7., 4.])
+        self.assertEqual(result["outside_tolerance"], 1)
+        self.assertEqual(result["max_abs_location"]["catchment"], 3)
+        self.assertEqual(result["max_abs_location"]["timestep"], 2)
+        self.assertEqual(result["max_abs_location"]["index"], 5)
+
+    def test_compact_references_check_unselected_values_and_shapes(self) -> None:
+        entry = {"dtype": "float32", "atol": 0, "rtol": 0}
+        write_float32(self.expected, [1., 4.])
+        write_float32(self.actual, [1., float('nan'), 3., 4., 5., 6.])
+        with self.assertRaisesRegex(RegressionFailure, r"actual.bin.*index 1.*catchment 2"):
+            compare_files(self.expected, self.actual, entry, shape_for(3), [1])
+        write_float32(self.actual, [1., 2., 3.])
+        with self.assertRaisesRegex(RegressionFailure, 'Wrong record count'):
+            compare_files(self.expected, self.actual, entry, shape_for(3), [1])
+        write_float32(self.actual, [1., 2., 3., 4., 5., 6.])
+        write_float32(self.expected, [1.])
+        with self.assertRaisesRegex(RegressionFailure, 'Wrong record count'):
+            compare_files(self.expected, self.actual, entry, shape_for(3), [1])
+
+    def test_compact_reference_ids_are_validated(self) -> None:
+        for ids in ([], [1, 1], [0], [4], [True], [1.5], '1'):
+            with self.subTest(ids=ids), self.assertRaisesRegex(RegressionFailure, 'reference_catchments'):
+                compare_files(self.expected, self.actual, {"dtype": "float32"}, shape_for(3), ids)
 
     def test_both_fixtures_read_effective_config_shape(self) -> None:
         for case_name in ("magdalena_inertial", "magdalena_muskingum"):
@@ -415,12 +445,6 @@ class RiverFixtureHarnessTests(unittest.TestCase):
             compare_ledgers({key:(1.e10+37,)*5}, reference, 'hour', 3600)
         with self.assertRaises(RegressionFailure):
             compare_ledgers({key:(1.e10+1,)*5}, reference, 'second', 1)
-
-    def test_sample_availability_keeps_zero_and_skips_missing(self):
-        from datetime import datetime
-        path = self.root/'series.txt'
-        path.write_text('2024 05 15 00 0\n2024 05 15 01 NA\n2024 05 15 02\n2024 05 15 04 2\n')
-        self.assertEqual(samples(path,datetime(2024,5,15),3600), {0:0.,4:2.})
 
     def test_restart_setting_requires_one_assignment(self):
         text = ' simulation_start="2024-05-15 00:00"\n model_timestep=3600\n'

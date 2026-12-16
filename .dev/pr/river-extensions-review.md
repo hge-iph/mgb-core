@@ -1,4 +1,4 @@
-> Historical review record: the controller and validation below describe the earlier PR revision. The current per-station, instantaneous implementation and full 2023–2024 comparison are recorded in [assimilation-simplification.md](assimilation-simplification.md).
+> Historical architecture review: the controller and validation below describe an earlier PR revision. Current behavior and regression coverage are recorded in the [PR description](description.md).
 >
 > Tests have since been restored to the upstream cases with required compatibility changes. The branch-added feature tests, local RS verifier and conversion utility described below have been removed. The extensions use new input files and one first-version assimilation checkpoint schema. Two published RS-hydro regression cases now cover enabled features; the historical test inventory and commands below do not describe the current suite. See the [current PR description](description.md) and [fixture record](../plans/rs-hydro-regression.md).
 
@@ -56,8 +56,7 @@ and record layouts.
 
 The architecture preservation check uses frozen feature revision `7d57288`,
 not upstream. It verifies that reorganizing accepted features preserves their
-outputs. It does not establish equivalence of the new features to upstream or
-to RS-legacy, nor does it establish observational accuracy for the defaults.
+outputs. Observational accuracy requires separate scientific evaluation.
 
 The following upstream differences are deliberate feature integration:
 
@@ -187,9 +186,8 @@ precision as the cause of those small differences.
 
 ### Scope and historical assumptions
 
-This comparison covers cold starts with reservoir substitution disabled,
-rather than the retired reservoir release/storage-cap process or feature-on
-agreement with RS-legacy. Restart and feature-on preservation against the
+This comparison covers cold starts with reservoir substitution disabled.
+Restart and feature-on preservation against the
 preceding feature revision remain separate checks below. Upstream logs report
 zero general substitution gauges. Its unused general-substitution scalar and
 allocated flags lack explicit initialization in that source revision; measured

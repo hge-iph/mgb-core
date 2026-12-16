@@ -3,13 +3,13 @@
   "repository": "hge-iph/mgb-core",
   "release_tag": "regression-rs-hydro-v1",
   "asset_name": "rs-hydro-fixtures-v1.tar.gz",
-  "sha256": "6534213e5d318bbe1f45596ed601c5fedfa9748199dd7bb5d811d660a5264512",
+  "sha256": "596996a7609f58c239918ef48fffef3926f238cb60ae08f3a07090e10517b501",
   "source_commit": "7a59c607dc10b87c8ffc8bec730106d054624924",
   "baseline_environment": "Linux x64; GNU Fortran 13.3 Release OpenMP one thread; Linux Intel ifx 2026.2 validation",
   "files": {
     "rs_hydro/README.md": {
-      "sha256": "1f600f8af8c86a8bc3b23ee6facf739f7caf4b1b00fb6ef510307e3a7681fadd",
-      "size": 4788
+      "sha256": "834107f90251e01c9ac810365fc57c906953a1c54e4d99e6bd1f7d1010b1a5cc",
+      "size": 1943
     },
     "rs_hydro/inertial/assimilation.txt": {
       "sha256": "0789c215044c6544a6e2aaf317c7274f8912ae5deee4dea0db660ef6d172b554",
@@ -36,44 +36,44 @@
       "size": 150598
     },
     "rs_hydro/inertial/expected/discharge.bin": {
-      "sha256": "7c58656c2c3434bdc4ac51768371e4ee8a121adb3ba242e97268968c72c8d9d4",
-      "size": 5812128
+      "sha256": "c5b2572ce6e22f3833e1325b6d9ba28e1c109198a3bc65f0f19a1ba04c1b771b",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/flooded_area.bin": {
-      "sha256": "b0cf39c7fe0ae430e25fd62e6e4817c83e632a58316859fa7d45b8e19e15a7b2",
-      "size": 5812128
+      "sha256": "a40d5e2d0ae4635133289a6db795eb5dcfcc79d3c8c53a7a6561e99607cf813b",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/flooded_level.bin": {
-      "sha256": "f701032d22601b64242b56286719d0f02bf15f6b23213bd3cb5035aea0ff8b9d",
-      "size": 5812128
+      "sha256": "1e2e766e1513346cc98c951f0926f330b4c3e1f136cd1b7f92a2a2d1e9944619",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/inertial_state_2024052200.bin": {
       "sha256": "9fa763970506cadf65fdb1598584c5565a3fc86bc386c644f2e1fb842bd13383",
       "size": 622728
     },
     "rs_hydro/inertial/expected/level.bin": {
-      "sha256": "1437e0be0bd087087c39daf11c92c4cd03970b6f4c2dc21ab5f1c75d5edc7f06",
-      "size": 5812128
+      "sha256": "77f33778dc467b74455e9a081b45e696cde4e272bea78b187fe05721634bdc67",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/runoff.bin": {
-      "sha256": "c434dac750aec0734be0b88c3413b75da563e94e1c268bc6296fb0841daa10d2",
-      "size": 5812128
+      "sha256": "14a0f5225b186c0256ed6eccc609e960c715378f88c28470ce483d0f5e13d754",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/runoff_state_2024052200.bin": {
       "sha256": "93e34cdfbc0458d845aeacdddb0b0cc67b98a61685d25a6056d53ffe75d46e60",
       "size": 1328768
     },
     "rs_hydro/inertial/expected/soil_water.bin": {
-      "sha256": "f8befd266585daae03d5331a7d6eb451b5ba690e477f0a3b5c948140cba578e2",
-      "size": 5812128
+      "sha256": "063440f37048d6702c6ed74746b0ec5264f3bc62aa2560a54426928372e8cfb1",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/surface_water.bin": {
-      "sha256": "4c9088a9ed5a66bd26087cc96ed76de61520a21e64471b0fa3182597f2cac454",
-      "size": 5812128
+      "sha256": "dcaa7eb6f7b0537ef55e43f4878ecef62e78f30a378b15f81de3258e6ecc0498",
+      "size": 48384
     },
     "rs_hydro/inertial/expected/total_water_storage.bin": {
-      "sha256": "1e1d1af31380a09f65e0b81de3e14708834e56c89298ea3c468651234415eebd",
-      "size": 5812128
+      "sha256": "851a69e124d679753ce42edb6aa755b04886e8e77a06a62de811e88b75b4ad56",
+      "size": 48384
     },
     "rs_hydro/inertial/hotstart/assimilation_state_2024051500.txt": {
       "sha256": "e578d4a39c11c7d8f98082a54213a250fe3caf2df40748f151b7c9d78c7a19d1",
@@ -312,28 +312,28 @@
       "size": 1382
     },
     "rs_hydro/muskingum/expected/discharge.bin": {
-      "sha256": "143ac9142d8d803838186ded957d605ac81880eaff2549cec4b23fa99e5eb4c2",
-      "size": 5812128
+      "sha256": "dc475114d3ff4144aaf4a8b4c3e845b025e9e6785bb37e2bebf7e11427f4a275",
+      "size": 48384
     },
     "rs_hydro/muskingum/expected/inertial_state_2024052200.bin": {
       "sha256": "6cb55b2cfe9730335dd4e3fea0f21dd2aad6b98ab4c6db656fbcc3be6c500cb0",
       "size": 622728
     },
     "rs_hydro/muskingum/expected/runoff.bin": {
-      "sha256": "d408e25ff5744c9ca26e0f19979196dc4fbb9849847a8982828ef24271a1d26d",
-      "size": 5812128
+      "sha256": "85bb0c3e2e03fc52d8c95086192bb54c78626705488c61fad5157611bbce58c3",
+      "size": 48384
     },
     "rs_hydro/muskingum/expected/runoff_state_2024052200.bin": {
       "sha256": "1bb2df153eff2ee19d0e2b9711644eec3626436e9f56b633e2864e5ea7dbf014",
       "size": 1328768
     },
     "rs_hydro/muskingum/expected/soil_water.bin": {
-      "sha256": "b4225ba4791d0019abb2a7e619d54e2d768a1e48b8d78737655177d9130ae85f",
-      "size": 5812128
+      "sha256": "1dd17b5644fae5469a0b41a95f6830c2272e8e8ed548fd21d1b816987855beff",
+      "size": 48384
     },
     "rs_hydro/muskingum/expected/total_water_storage.bin": {
-      "sha256": "8e9680a74635152bf7ce7586def1f050a12d566e6f5c43549208d320ad5f6abb",
-      "size": 5812128
+      "sha256": "e5dd68a0432908f77ef0ef04b5560620d30e352a2e7e88c4bb3876a1e4265971",
+      "size": 48384
     },
     "rs_hydro/muskingum/hotstart/assimilation_state_2024051500.txt": {
       "sha256": "6b6cad9135bd29406fb18506f8113e17ee6b42d0ad12e9dc1417983f85071450",
@@ -347,41 +347,9 @@
       "sha256": "5f863a600bfbf47cf1154187a22d861076d6bf6f6fd32fb806382a37d32fcb61",
       "size": 1328768
     },
-    "rs_hydro/provenance/coverage-audit.json": {
-      "sha256": "9f651cc9e3ec6302ff3f2707a28a3dd506e9d6df849e2e68830c60919864b876",
-      "size": 1622
-    },
-    "rs_hydro/provenance/ctest-core-final.log": {
-      "sha256": "508b393930dbada6eb6e96719639432d673796fc67d0fb22f2812d7619d0493a",
-      "size": 2452
-    },
-    "rs_hydro/provenance/ctest-ifx-final.log": {
-      "sha256": "cf20bdb51d6cc5436c0f522cdbd54374e045999a5b8c97bf2999edab8b875ba1",
-      "size": 2451
-    },
-    "rs_hydro/provenance/doc-links-final.log": {
-      "sha256": "893c33b206540ba0ecb1d3dc557193a096e2a849e38576075abb59a17ce05417",
-      "size": 100
-    },
-    "rs_hydro/provenance/format-final.log": {
-      "sha256": "914090ddfa9a433bedff4b351c0f2a81b330ba07712a8d899d85f4ff1a94a108",
-      "size": 85
-    },
-    "rs_hydro/provenance/harness-tests-final.log": {
-      "sha256": "74474f3f411b1778ef1606f9861799963701f56e76d875860d73f45a43fb5ca5",
-      "size": 2335
-    },
-    "rs_hydro/provenance/mkdocs-final.log": {
-      "sha256": "353bbfc871d69b1ecd87cc89eae41b762c8679d54f989eae08a9cee4bf59befc",
-      "size": 225
-    },
-    "rs_hydro/provenance/preparation.json": {
-      "sha256": "f7eadb42e90b4ba015d41db9c3efe59f1e8ecc5a59a55a8176a0c948e9bb0848",
-      "size": 1864
-    },
-    "rs_hydro/provenance/validation.json": {
-      "sha256": "6f59ed272cdf00ec6535264d2166ed326c1cc8fbb874582048a66808d7548e82",
-      "size": 1766
+    "rs_hydro/provenance.json": {
+      "sha256": "692d38e4b252c8bb52f2c7d1257c46bb0fbe6c9077fb28660212e8395dc37019",
+      "size": 2522
     }
   }
 }

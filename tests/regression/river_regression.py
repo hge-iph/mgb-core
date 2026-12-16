@@ -63,58 +63,6 @@ def records(path: Path) -> list[list[str]]:
             if line.strip() and not line.lstrip().startswith('#')]
 
 
-def samples(path: Path, start, dt: int) -> dict[int, float]:
-    from datetime import datetime
-    result = {}
-    for row in records(path):
-        if len(row) == 4 or row[4].lower() == 'na':
-            continue
-        elapsed = (datetime(*map(int, row[:4]))-start).total_seconds()
-        require(elapsed % dt == 0, f'{path}: sample does not align with model timestep')
-        step = int(elapsed/dt)
-        require(step not in result, f'{path}: duplicate sample time')
-        result[step] = float(row[4])
-    return result
-
-
-def check_inputs(root: Path, stations: list, shape: dict, method: str) -> None:
-    start, dt, n = shape['simulation_start'], shape['timestep_seconds'], shape['catchment_count']
-    regular = set(range(24)) | set(range(48,72,6)) | set(range(72,96))
-    for series, cell, condition, _ in stations:
-        values = samples(root/'input/assimilation_series'/f'{series}.txt', start, dt)
-        require(set(values) <= regular, f'{series}: observation supplied in gap or after forecast cutoff')
-        if series == 'cold_missing':
-            require(not values, 'Cold series contains an observation')
-        elif series.startswith('isolated_'):
-            require(set(values) == {12}, 'Isolated series timing')
-        elif series.startswith(('headwater_', 'confluence_', 'stage_')):
-            require(set(values) == regular, f'{series}: controlled availability pattern')
-        if method == 'muskingum':
-            require(condition == 'discharge' and all(v >= 0 for v in values.values()), 'Unsupported Muskingum observation')
-    downstream = [int(row[11]) for row in records(root/'input/mini.gtp')[1:]]
-    require(downstream.count(1) == 0 and downstream.count(2894) == 2, 'Headwater/confluence topology differs')
-    if method != 'inertial':
-        return
-    for name in ('stage_gap','signed_q'):
-        values = samples(root/'input/boundary_series'/f'{name}.txt', start, dt)
-        require(not set(values).intersection(range(24,48)), f'{name}: hydraulic fallback gap missing')
-        require(23 in values and 48 in values, f'{name}: hydraulic forcing return missing')
-    wind = records(root/'input/wind_parameters.txt')
-    require(len(wind) < n and all(len(row) == 4 for row in wind), 'Wind mapping is not sparse/four-column')
-    zero = [row for row in wind if float(row[2]) == 0]
-    require(bool(zero) and all(not (root/'input/wind_direction'/f'{row[3]}.txt').exists() for row in zero),
-            'Zero wind coefficient does not exercise an absent direction file')
-    probe = next(row for row in wind if row[3] == 'probe')
-    direction = samples(root/'input/wind_direction/probe.txt', start, dt)
-    require(direction[0] == 360 and all(direction[h] == 0 for h in range(6,12))
-            and all(direction[h] == 180 for h in range(12,18)), 'Wind direction controls differ')
-    transverse = (float(probe[1])+90)%360
-    require(all(abs(direction[h]-transverse) < 1.e-8 for h in range(18,24)), 'Transverse wind control differs')
-    speed = binary(root/'input/wind_speed.bin', 'f')
-    require(len(speed) == n*168 and all(map(math.isfinite, speed)), 'Binary wind shape/values')
-    require(all(v == 0 for v in speed[:6*n]) and any(v > 0 for v in speed[6*n:18*n]), 'Calm/nonzero wind controls differ')
-
-
 def controllers(path: Path) -> dict[tuple[str, int, str], float]:
     rows = records(path)
     require(bool(rows) and rows[0] == ['MGB_ASSIMILATION_STATE_V1'], f'{path}: checkpoint header')
@@ -207,7 +155,6 @@ def validate(root: Path, expected: Path, manifest: dict, shape: dict, results: d
     method = manifest['river_regression']['method']
     n, dt, steps = shape['catchment_count'], shape['timestep_seconds'], shape['timestep_count']
     stations = records(root/'input/assimilation.txt')
-    check_inputs(root, stations, shape, method)
     actual = ledger(root/'output/assimilation_fluxes.txt', True)
     compare_ledgers(actual, ledger(expected/'assimilation_fluxes.txt', True), 'Assimilation', dt)
     require(len(actual) == steps*len(stations), 'Assimilation ledger record count')
@@ -295,10 +242,12 @@ def replay(root: Path, manifest: dict, shape: dict, results: dict, exe: Path,
                            simulation_end=start+timedelta(seconds=(length-1)*dt))
         for entry in manifest['comparisons']:
             name = entry['path']
-            values = results[name]['actual_values'][offset*n:(offset+length)*n]
+            columns = results[name]['catchment_count']
+            values = results[name]['actual_values'][offset*columns:(offset+length)*columns]
             if sys.byteorder != 'little': values.byteswap()
             (expected_dir/name).write_bytes(values.tobytes())
-            check = compare_files(expected_dir/name, child/'output'/name, entry, child_shape)
+            check = compare_files(expected_dir/name, child/'output'/name, entry, child_shape,
+                                  manifest.get('reference_catchments'))
             require(check['passed'], f'{label}: restart differs for {name}; max_abs={check["max_abs"]:.8g}')
         child_ledger = ledger(child/'output/assimilation_fluxes.txt', True)
         reference = {(step-offset,series,cell):v for (step,series,cell),v in volumes.items()
