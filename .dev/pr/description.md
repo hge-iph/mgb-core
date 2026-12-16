@@ -23,6 +23,8 @@ Two new CTest cases run all 8,649 catchments for 15–21 May 2024: 168 hourly in
 
 Linux x64 GNU Fortran 13.3 and Intel ifx 2026.2 Release builds pass both RS cases and their replays. Nine of ten CTests pass on both compilers. The existing Magdalena Muskingum reference passes; the inertial reference retains its documented inherited junction-width mismatch. Its references and tolerances are unchanged. Paired disabled-feature outputs against upstream `23f1a39` are byte-identical under the recorded GNU conditions. Architecture, layout, harness and strict MkDocs checks pass. Current-patch Windows validation remains pending.
 
+An anonymous fresh release download verified all 94 files, and both Linux compilers passed the cases using the published archive. [GitHub CI](https://github.com/hge-iph/mgb-core/actions/runs/49832166067) independently passed both RS cases with every main-run binary identical to its reference; complete case times were 12.04 s inertial and 6.95 s Muskingum, including extraction, comparisons and replay. The inertial whole-case cost exceeds the approximate ten-second target on that runner; local complete-case times are 7.21/4.04 s GNU and 6.35/4.13 s Intel. CI documentation builds pass; the regression workflow remains red solely for the inherited Magdalena mismatch.
+
 Inherited tests retain required compatibility changes for moved modules and retired interfaces. New harness tests cover prepared-state staging, binary forcing offsets, ledger rejection/bounds, missing/zero input and checkpoint identity. There are no new standalone process-contract suites.
 
 ## Attached investigations

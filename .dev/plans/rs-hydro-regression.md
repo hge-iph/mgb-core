@@ -150,6 +150,15 @@ Muskingum with Intel. Host contention and CI hardware affect wall times; the
 logs retain actual timings. There is no timing assertion that changes
 hydrological integration or causes runner-load failures.
 
+The [published-fixture CI run](https://github.com/hge-iph/mgb-core/actions/runs/49832166067)
+on Ubuntu 24.04 passed both RS cases with every main-run binary identical to
+the reference. Complete case times were 12.04 s inertial and 6.95 s Muskingum,
+including archive extraction, comparisons and restart replay. This exceeds
+the approximate ten-second whole-case target on that runner; the local
+model execution and the complete local case remain below ten seconds.
+An anonymous fresh download verified the archive and all 94 files, and both
+Linux compilers passed both cases using that published archive.
+
 Both Linux compiler suites pass nine of ten registrations. The inherited
 Magdalena inertial reference mismatch remains visible with its original
 reference and tolerances. Current-patch Windows validation remains pending.
