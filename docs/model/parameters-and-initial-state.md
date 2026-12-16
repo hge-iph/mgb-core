@@ -130,10 +130,18 @@ radiation according to `monthly_radiation_option`. A direct solar-radiation
 series bypasses that climatological conversion. Exact filenames and units are
 listed in the [I/O reference](../architecture/io-reference.md).
 
-The local-inertial downstream boundary is controlled by
-`downstream_boundary_slope`, except for its fixed-level and reservoir-dam
-special cases. Those conditions are detailed in
-[Local-inertial routing](local-inertial-routing.md).
+## River boundary conditions
+
+The local-inertial outlet uses `downstream_boundary_slope` even when optional
+boundary inputs are disabled. After conversion to m/m, a slope at or below
+$10^{-12}$ selects a fixed external head at bankfull elevation; greater values
+project the bed and water surface downstream. With `boundaries_enabled=1`,
+an active inertial outlet can use its own external stage, discharge or fallback.
+Muskingum-Cunge computes downstream discharge from its inflow recurrence and
+does not use this slope. Local discharge assimilation has an independent
+switch and supports both methods. See
+[Downstream hydraulic boundaries](river-boundaries.md) and
+[Local observation assimilation](river-assimilation.md).
 
 ## Default initial state
 

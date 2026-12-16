@@ -5,7 +5,6 @@ program output_independence_contracts
         & catchment_count, &
         & courant_alpha, &
         & downstream_water_surface_slope, &
-        & face_count, &
         & first_subbasin, &
         & hru_count, &
         & inertial_catchment_count, &
@@ -16,11 +15,7 @@ program output_independence_contracts
         & model_timestep, &
         & monthly_radiation_option, &
         & muskingum_substep_count, &
-        & overland_flow_width, &
-        & overland_manning_n, &
-        & pseudo_2d_enabled, &
         & routing_method, &
-        & substitution_enabled, &
         & thread_count, &
         & use_radiation_timeseries
     use attributes, only: &
@@ -103,7 +98,6 @@ program output_independence_contracts
     use catchment, only: initialize_catchment
     use runner, only: run_hydrology_step
     use output_io, only: pack_model_outputs
-    use reservoirs, only: initialize_reservoir_state
     implicit none
     integer :: run
     integer :: i_step
@@ -136,13 +130,8 @@ program output_independence_contracts
         & max_muskingum_reach_count)
     call allocate_forcing( &
         & 1, &
-        & 0, &
         & 3)
-    face_count = 0
-    pseudo_2d_enabled = 0
     downstream_water_surface_slope = 0.001
-    overland_flow_width = 1
-    overland_manning_n = 0.03
     year = 2001
     month = 1
     day = 1
@@ -206,8 +195,6 @@ program output_independence_contracts
         previous_water_volume = 10000
         current_flooded_area = 0.01_real64
         stage_table_index = 1
-        substitution_enabled = 0
-        call initialize_reservoir_state
         do i_step = 1, 3
             call run_hydrology_step( &
                 & i_step)

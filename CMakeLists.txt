@@ -48,10 +48,13 @@ set(MGB_HYDROLOGY_SOURCES
     src/hydrology/catchment/surface_energy/penman_monteith.f90
     src/hydrology/catchment/surface_energy/radiation.f90
     src/hydrology/catchment/surface_energy/surface_radiation_balance.f90
-    src/hydrology/river/local_inertial.f90
-    src/hydrology/river/muskingum_cunge.f90
-    src/hydrology/river/reservoir/operation.f90
-    src/hydrology/river/reservoir/prescribed_release.f90
+    src/hydrology/river/local_inertial/routing.f90
+    src/hydrology/river/muskingum_cunge/routing.f90
+    src/hydrology/river/series.f90
+    src/hydrology/river/local_inertial/lateral_connections.f90
+    src/hydrology/river/local_inertial/boundary_conditions.f90
+    src/hydrology/river/assimilation.f90
+    src/hydrology/river/local_inertial/wind_stress.f90
 )
 
 set(MGB_IO_SOURCES
@@ -60,7 +63,11 @@ set(MGB_IO_SOURCES
     src/io/log_io.f90
     src/io/meteorological_io.f90
     src/io/output_io.f90
-    src/io/reservoir_io.f90
+    src/io/series_io.f90
+    src/io/connection_io.f90
+    src/io/boundary_io.f90
+    src/io/assimilation_io.f90
+    src/io/wind_io.f90
     src/io/static_input_io.f90
 )
 
@@ -94,11 +101,6 @@ if(BUILD_TESTING)
     target_link_libraries(process_contracts PRIVATE mgb_core)
     mgb_configure_fortran_target(process_contracts)
     add_test(NAME process_contracts COMMAND process_contracts)
-
-    add_executable(reservoir_contracts tests/science/reservoir_contracts.f90)
-    target_link_libraries(reservoir_contracts PRIVATE mgb_core)
-    mgb_configure_fortran_target(reservoir_contracts)
-    add_test(NAME reservoir_contracts COMMAND reservoir_contracts)
 
     add_executable(river_coupling_contracts tests/science/river_coupling_contracts.f90)
     target_link_libraries(river_coupling_contracts PRIVATE mgb_core)
@@ -136,12 +138,18 @@ if(BUILD_TESTING)
 
     set(MGB_REGRESSION_FIXTURES_DIR "" CACHE PATH "Verified extracted regression fixtures (offline)")
     set(MGB_REGRESSION_CACHE_DIR "" CACHE PATH "Regression release archive cache")
+    set(MGB_RS_REGRESSION_FIXTURES_DIR "" CACHE PATH "Verified extracted RS-hydro fixtures (offline)")
     set(mgb_fixture_arguments)
+    set(mgb_rs_fixture_arguments)
+    if(MGB_RS_REGRESSION_FIXTURES_DIR)
+        list(APPEND mgb_rs_fixture_arguments --fixtures-dir "${MGB_RS_REGRESSION_FIXTURES_DIR}")
+    endif()
     if(MGB_REGRESSION_FIXTURES_DIR)
         list(APPEND mgb_fixture_arguments --fixtures-dir "${MGB_REGRESSION_FIXTURES_DIR}")
     endif()
     if(MGB_REGRESSION_CACHE_DIR)
         list(APPEND mgb_fixture_arguments --cache-dir "${MGB_REGRESSION_CACHE_DIR}")
+        list(APPEND mgb_rs_fixture_arguments --cache-dir "${MGB_REGRESSION_CACHE_DIR}")
     endif()
 
     add_test(
@@ -166,4 +174,15 @@ if(BUILD_TESTING)
                 --exe $<TARGET_FILE:mgb_model>
                 ${mgb_fixture_arguments}
     )
+
+    foreach(method IN ITEMS inertial muskingum)
+        add_test(
+            NAME regression_rs_hydro_${method}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tests/regression/run_regression.py
+                    --case-dir ${CMAKE_SOURCE_DIR}/tests/regression/rs_hydro_${method}
+                    --exe $<TARGET_FILE:mgb_model>
+                    ${mgb_rs_fixture_arguments}
+        )
+    endforeach()
 endif()

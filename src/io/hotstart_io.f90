@@ -1,9 +1,16 @@
 module hotstart_io
+    use config, only: lateral_connections_enabled
+    use state, only: connection_q
 
-    use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+    use, intrinsic :: iso_fortran_env, only: int32, real32, real64, iostat_end, iostat_eor
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     implicit none
     private
     public :: read_hotstart, read_hotstart_schedule, write_hotstart
+
+    character(*), parameter :: state_version = 'MGB_CONNECTION_STATE_V1'
+    character(*), parameter :: state_header = &
+        & 'connection_id from to mode width_m distance_m manning_n sill_elevation_m discharge_m3_s'
 
 contains
 
@@ -96,8 +103,8 @@ contains
         write (*, *)
         write (*, *) 'Reading Water Balance State Variables for: ', hotstart_filename
 
-        open (io_unit_water_balance_hotstart, file= hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-            & status= 'old', recl=record_length, form='UNFORMATTED', access='DIRECT')
+        open (io_unit_water_balance_hotstart, file=hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
+            & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
         read (io_unit_water_balance_hotstart, rec=1) (hotstart_water_balance_vector(state_index), &
             & state_index=1, state_variable_count)
@@ -172,7 +179,7 @@ contains
         write (*, *) 'Reading Hydraulic State Variables for: ', hotstart_filename
         write (*, *)
 
-        open (io_unit_inertial_hotstart, file= hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
+        open (io_unit_inertial_hotstart, file=hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
             & status='old', recl=record_length, form='UNFORMATTED', access='DIRECT')
         read (io_unit_inertial_hotstart, rec=1) (inertial_state_vector(state_index), state_index=1, state_variable_count)
         ! Reading state variables:
@@ -235,8 +242,12 @@ contains
         deallocate (inertial_state_vector)
         close (io_unit_inertial_hotstart)
 
-        return
-    end
+        call controller_checkpoint( &
+            & hotstart_filename, &
+            & .false.)
+        if (lateral_connections_enabled == 1) call read_connection_state( &
+            & hotstart_input_directory, hotstart_filename, connection_q)
+    end subroutine read_hotstart
 
     subroutine write_hotstart
         use date_time, only: &
@@ -323,8 +334,8 @@ contains
         allocate (hotstart_water_balance_vector(state_variable_count))
         inquire (iolength=record_length) hotstart_water_balance_vector
 
-        open (io_unit_water_balance_hotstart, file= hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
-            & status= 'unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
+        open (io_unit_water_balance_hotstart, file=hotstart_input_directory//'runoff_state_'//trim(hotstart_filename)//'.bin', &
+            & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
         write (*, *) 'Writing Water Balance State Variables for: ', hotstart_filename
 
@@ -401,7 +412,7 @@ contains
         allocate (inertial_state_vector(state_variable_count))
         inquire (iolength=record_length) inertial_state_vector
 
-        open (io_unit_inertial_hotstart, file= hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
+        open (io_unit_inertial_hotstart, file=hotstart_input_directory//'inertial_state_'//trim(hotstart_filename)//'.bin', &
             & status='unknown', recl=record_length, form='UNFORMATTED', access='DIRECT')
 
         state_index = 0
@@ -464,7 +475,259 @@ contains
         deallocate (inertial_state_vector)
         close (io_unit_inertial_hotstart)
 
-        return
-    end
+        call controller_checkpoint( &
+            & hotstart_filename, &
+            & .true.)
+        if (lateral_connections_enabled == 1) call write_connection_state( &
+            & hotstart_input_directory, hotstart_filename, connection_q)
+    end subroutine write_hotstart
+
+    subroutine controller_checkpoint( &
+        & timestamp, &
+        & writing)
+        use config, only: &
+            & assimilation_enabled, &
+            & hotstart_input_directory, &
+            & boundary_discharge, &
+            & boundary_stage
+        use forcing, only: &
+            & assimilation_series_id, &
+            & assimilation_catchment, &
+            & assimilation_condition, &
+            & assimilation_index_by_catchment
+        use state, only: assimilation_flow
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+        use, intrinsic :: iso_fortran_env, only: iostat_end
+        character(*), intent(in) :: timestamp
+        logical, intent(in) :: writing
+        character(:), allocatable :: path
+        character(64) :: id
+        character(16) :: condition
+        character(512) :: line
+        character(64) :: extra
+        real(real64) :: flow
+        integer :: unit
+        integer :: status
+        integer :: site
+        integer :: cell
+        integer :: condition_code
+        logical :: exists
+        logical :: has_sites
+        logical, allocatable :: restored(:)
+        path = hotstart_input_directory//'assimilation_state_'//timestamp//'.txt'
+        inquire (file=path, exist=exists)
+        has_sites = .false.
+        if (assimilation_enabled == 1) has_sites = any(assimilation_index_by_catchment > 0)
+        if (writing) then
+            if (.not. has_sites .and. .not. exists) return
+            open (newunit=unit, file=path, status='replace', action='write')
+            write (unit, '(a)') 'MGB_ASSIMILATION_STATE_V1'
+            if (has_sites) then
+                do site = 1, size(assimilation_series_id)
+                    cell = assimilation_catchment(site)
+                    condition = 'discharge'
+                    if (assimilation_condition(site) == boundary_stage) condition = 'stage'
+                    write (unit, '(a,1x,i0,1x,a,1x,es25.17e3)') trim(assimilation_series_id(site)), &
+                        & cell, trim(condition), assimilation_flow(cell)
+                end do
+            end if
+        else
+            assimilation_flow = 0
+            if (.not. exists .or. .not. has_sites) return
+            allocate (restored(size(assimilation_series_id)))
+            restored = .false.
+            open (newunit=unit, file=path, status='old', action='read')
+            read (unit, '(a)', iostat=status) line
+            if (status /= 0) error stop 'Cannot read assimilation restart header'
+            if (trim(line) /= 'MGB_ASSIMILATION_STATE_V1') error stop 'Invalid assimilation restart header'
+            do
+                read (unit, '(a)', iostat=status) line
+                if (status == iostat_end) exit
+                if (status /= 0) error stop 'Cannot read assimilation restart'
+                line = adjustl(line)
+                if (len_trim(line) == 0) cycle
+                if (line(1:1) == '#') cycle
+                read (line, *, iostat=status) id, cell, condition, flow
+                if (status /= 0) error stop 'Invalid assimilation restart record'
+                read (line, *, iostat=status) id, cell, condition, flow, extra
+                if (status /= iostat_end) error stop 'Extra assimilation restart fields'
+                if (.not. ieee_is_finite(flow)) error stop 'Nonfinite assimilation restart flow'
+                condition_code = boundary_discharge
+                if (condition == 'stage') condition_code = boundary_stage
+                if (condition /= 'stage' .and. condition /= 'discharge') error stop 'Unknown assimilation restart condition'
+                if (cell < 1 .or. cell > size(assimilation_flow)) error stop 'Assimilation restart catchment outside basin'
+                site = assimilation_index_by_catchment(cell)
+                if (site == 0) cycle
+                if (assimilation_series_id(site) /= id .or. assimilation_condition(site) /= condition_code) &
+                    & error stop 'Assimilation restart identity differs from station input'
+                if (restored(site)) error stop 'Duplicate assimilation restart record'
+                assimilation_flow(cell) = flow
+                restored(site) = .true.
+            end do
+            if (.not. all(restored)) error stop 'Assimilation restart is missing configured sites'
+        end if
+        close (unit)
+    end subroutine controller_checkpoint
+
+    subroutine read_connection_state( &
+        & directory, &
+        & date_text, &
+        & face_q)
+        use parameters, only: &
+            & connection_count, &
+            & connection_id, &
+            & connection_from_catchment, &
+            & connection_to_catchment, &
+            & connection_mode, &
+            & connection_width, &
+            & connection_distance, &
+            & connection_manning_n, &
+            & connection_sill_elevation
+        use series_io, only: count_tokens
+        character(*), intent(in) :: directory
+        character(*), intent(in) :: date_text
+        real(real64), allocatable, intent(inout) :: face_q(:)
+        integer :: input_unit
+        integer :: status
+        integer :: i_face
+        integer :: from_catchment
+        integer :: to_catchment
+        integer :: mode
+        character(4096) :: line
+        character(4096) :: id_text
+        real(real64) :: q
+        real(real64) :: width
+        real(real64) :: distance
+        real(real64) :: manning_n
+        real(real64) :: sill_elevation
+        real(real64), allocatable :: discharge(:)
+        logical, allocatable :: seen(:)
+        logical :: found
+
+        if (connection_count == 0) return
+        open (newunit=input_unit, file=directory//'connection_state_'//trim(date_text)//'.txt', &
+            & status='old', action='read', iostat=status)
+        if (status /= 0) error stop 'Missing lateral connection restart companion'
+        allocate (discharge(connection_count))
+        allocate (seen(connection_count))
+        seen = .false.
+        call read_connection_state_line( &
+            & input_unit, &
+            & line, &
+            & found)
+        if (.not. found) error stop 'Missing connection restart version'
+        if (trim(line) /= state_version) error stop 'Unsupported connection restart version'
+        do
+            call read_connection_state_line( &
+                & input_unit, &
+                & line, &
+                & found)
+            if (.not. found) exit
+            if (count_tokens(line) /= 9) error stop 'Connection restart records require nine columns'
+            if (scan(line, ',/*!''"') > 0) error stop 'Connection restart columns use unquoted whitespace-separated tokens'
+            read (line, *, iostat=status) id_text, from_catchment, to_catchment, mode, &
+                & width, distance, manning_n, sill_elevation, q
+            if (status /= 0) error stop 'Invalid connection restart record'
+            if (.not. all(ieee_is_finite([width, distance, manning_n, sill_elevation, q]))) &
+                & error stop 'Nonfinite connection restart record'
+            i_face = find_connection(id_text)
+            if (i_face == 0) error stop 'Connection restart ID does not match configured connections'
+            if (seen(i_face)) error stop 'Duplicate connection restart ID'
+            ! Exact comparison is intentional: ES25.17E3 round-trips every real64 geometry value.
+            ! Ordered endpoints bind the sign and momentum history to the configured orientation.
+            if (from_catchment /= connection_from_catchment(i_face) .or. &
+                & to_catchment /= connection_to_catchment(i_face) .or. mode /= connection_mode(i_face) .or. &
+                & width /= connection_width(i_face) .or. distance /= connection_distance(i_face) .or. &
+                & manning_n /= connection_manning_n(i_face) .or. sill_elevation /= connection_sill_elevation(i_face)) &
+                & error stop 'Connection restart geometry does not match configured connection'
+            seen(i_face) = .true.
+            discharge(i_face) = q
+        end do
+        close (input_unit)
+        if (.not. all(seen)) error stop 'Connection restart is missing configured IDs'
+        call move_alloc( &
+            & discharge, &
+            & face_q)
+    end subroutine read_connection_state
+
+    subroutine write_connection_state( &
+        & directory, &
+        & date_text, &
+        & face_q)
+        use parameters, only: &
+            & connection_count, &
+            & connection_id, &
+            & connection_from_catchment, &
+            & connection_to_catchment, &
+            & connection_mode, &
+            & connection_width, &
+            & connection_distance, &
+            & connection_manning_n, &
+            & connection_sill_elevation
+        character(*), intent(in) :: directory
+        character(*), intent(in) :: date_text
+        real(real64), allocatable, intent(in) :: face_q(:)
+        integer :: output_unit
+        integer :: status
+        integer :: i_face
+
+        if (connection_count == 0) return
+        if (.not. allocated(face_q)) error stop 'Connection restart state is not allocated'
+        if (size(face_q) /= connection_count) error stop 'Connection restart state size mismatch'
+        if (.not. all(ieee_is_finite(face_q))) error stop 'Nonfinite connection restart discharge'
+        open (newunit=output_unit, file=directory//'connection_state_'//trim(date_text)//'.txt', &
+            & status='replace', action='write', iostat=status)
+        if (status /= 0) error stop 'Cannot write lateral connection restart companion'
+        write (output_unit, '(a)') state_version
+        write (output_unit, '(a)') '# '//state_header
+        do i_face = 1, connection_count
+            write (output_unit, '(a,3(1x,i0),5(1x,es25.17e3))', iostat=status) &
+                & trim(connection_id(i_face)), connection_from_catchment(i_face), connection_to_catchment(i_face), &
+                & connection_mode(i_face), connection_width(i_face), connection_distance(i_face), &
+                & connection_manning_n(i_face), connection_sill_elevation(i_face), face_q(i_face)
+            if (status /= 0) error stop 'Cannot write lateral connection restart record'
+        end do
+        close (output_unit, iostat=status)
+        if (status /= 0) error stop 'Cannot close lateral connection restart companion'
+    end subroutine write_connection_state
+
+    subroutine read_connection_state_line( &
+        & input_unit, &
+        & line, &
+        & found)
+        integer, intent(in) :: input_unit
+        character(*), intent(out) :: line
+        logical, intent(out) :: found
+        integer :: status
+
+        found = .false.
+        do
+            ! A complete physical record must fit; advancing reads would hide trailing fields.
+            read (input_unit, '(a)', advance='no', iostat=status) line
+            if (status == iostat_end) return
+            if (status /= iostat_eor) error stop 'Invalid or overlong connection restart record'
+            line = adjustl(line)
+            if (len_trim(line) == 0) cycle
+            if (line(1:1) == '#') cycle
+            found = .true.
+            return
+        end do
+    end subroutine read_connection_state_line
+
+    pure integer function find_connection( &
+        & id_text) result(connection_index)
+        use parameters, only: &
+            & connection_count, &
+            & connection_id
+        character(*), intent(in) :: id_text
+        integer :: i_face
+
+        connection_index = 0
+        do i_face = 1, connection_count
+            if (connection_id(i_face) /= id_text) cycle
+            connection_index = i_face
+            return
+        end do
+    end function find_connection
 
 end module hotstart_io

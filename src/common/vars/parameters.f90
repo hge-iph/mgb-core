@@ -3,6 +3,17 @@ module parameters
     use, intrinsic :: iso_fortran_env, only: int32, real32, real64
     implicit none
     save
+    integer, parameter :: connection_open = 1
+    integer, parameter :: connection_overbank = 2
+    integer(int32) :: connection_count = 0
+    character(64), allocatable :: connection_id(:)
+    integer(int32), allocatable :: connection_from_catchment(:)
+    integer(int32), allocatable :: connection_to_catchment(:)
+    integer(int32), allocatable :: connection_mode(:)
+    real(real64), allocatable :: connection_width(:)          ! m
+    real(real64), allocatable :: connection_distance(:)       ! m
+    real(real64), allocatable :: connection_manning_n(:)      ! s/m**(1/3)
+    real(real64), allocatable :: connection_sill_elevation(:) ! m in the geometry datum.
 
     integer(int32), allocatable :: catchments_per_subbasin(:)
     character(10), allocatable :: hru_name(:)
@@ -34,11 +45,11 @@ module parameters
     real(real64), allocatable :: stage_table(:, :)
     real(real64), allocatable :: volume_table(:, :)
     real(real64), allocatable :: area_table(:, :)
-
-    integer(int32), allocatable :: reservoir_index_by_catchment(:)
     integer(int32), allocatable :: routing_downstream_catchment(:)
-    integer(int32), allocatable :: reservoir_start_timestep(:)
-    integer(int32), allocatable :: substitution_catchment(:)
+
+    real(real64), allocatable :: wind_azimuth(:)
+    real(real64), allocatable :: wind_stress_coefficient(:)
+    integer(int32), allocatable :: wind_direction_series_index(:)
 
 contains
 
@@ -88,18 +99,18 @@ contains
         allocate (stage_table(102, catchment_count))
         allocate (volume_table(102, catchment_count))
         allocate (area_table(102, catchment_count))
-
-        allocate (reservoir_index_by_catchment(catchment_count))
         allocate (routing_downstream_catchment(catchment_count))
-        allocate (reservoir_start_timestep(catchment_count))
-        allocate (substitution_catchment(max_subbasin_count))
     end subroutine allocate_parameters
 
     subroutine deallocate_parameters
-        if (allocated(substitution_catchment)) deallocate (substitution_catchment)
-        if (allocated(reservoir_start_timestep)) deallocate (reservoir_start_timestep)
+        if (allocated(connection_id)) deallocate (connection_id, connection_mode, connection_from_catchment, &
+            & connection_to_catchment, connection_width, connection_distance, connection_manning_n, connection_sill_elevation)
+        connection_count = 0
+
+        if (allocated(wind_azimuth)) deallocate (wind_azimuth)
+        if (allocated(wind_stress_coefficient)) deallocate (wind_stress_coefficient)
+        if (allocated(wind_direction_series_index)) deallocate (wind_direction_series_index)
         if (allocated(routing_downstream_catchment)) deallocate (routing_downstream_catchment)
-        if (allocated(reservoir_index_by_catchment)) deallocate (reservoir_index_by_catchment)
         if (allocated(area_table)) deallocate (area_table)
         if (allocated(volume_table)) deallocate (volume_table)
         if (allocated(stage_table)) deallocate (stage_table)
