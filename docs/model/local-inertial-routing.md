@@ -85,11 +85,21 @@ The explicit solver selects a candidate timestep independently for each
 enabled catchment:
 
 $$
-\Delta t_i=\alpha\frac{1000L_i}{\sqrt{g\max(h_i,0.001)}},
+\Delta t_i=\alpha\frac{1000L_i}{\sqrt{g\max(h_{eff,i},0.001)}},
 $$
 
-where $L_i$ is in kilometres, $h_i$ is in metres, and $\alpha$ is the
-configured Courant factor. The routing timestep is
+where $L_i$ is in kilometres, $h_{eff,i}$ is in metres, and $\alpha$ is the
+configured Courant factor. Ordinary cells and outlets without an explicit
+boundary definition use their local water depth, $h_{eff,i}=h_i$.
+Configured outlets use:
+
+- $\max(h_i,H_b-z_i)$ for an available stage boundary;
+- $\max(h_i,d_{bf,i}+\delta_i)$ otherwise when their fallback selects bankfull
+  external head; and
+- $h_i$ for a slope fallback above the bankfull cutoff.
+
+Here $z_i$ is bed elevation, $d_{bf,i}$ is bankfull depth and $\delta_i$ is
+the bankfull offset. The routing timestep is
 
 $$
 \Delta t_r=\min\left(\Delta t_{model},\min_i\Delta t_i\right),
@@ -98,6 +108,50 @@ $$
 then shortened on the final substep so the sum of routing intervals equals
 the meteorological timestep exactly. The current code therefore takes the
 minimum of catchment-specific length/depth criteria.
+
+Including an explicitly configured external head can shorten the common
+timestep. In particular, a `bankfull 0` record can select different substeps
+from the inherited unconfigured zero-slope default even though both supply
+the same head. Physical-head equivalence therefore does not guarantee
+byte-identical trajectories after adding an explicit record. The unconfigured
+path retains its inherited timestep rule. A shortened common timestep applies
+throughout the active river network. This distinction concerns numerical
+discretization; it does not establish which trajectory is more accurate.
+Enabled [lateral connections](lateral-connections.md) can further shorten the
+substep through their own Courant constraint.
+
+## Order of hydraulic updates
+
+The model samples [wind speed and direction](wind-stress.md) once at the
+start of the outer interval. During that interval the solver repeats the
+following sequence until it has advanced the full model timestep.
+
+```mermaid
+flowchart TD
+    A["Evaluate boundary depth and select the substep"] --> B["Propose channel and outlet flows"]
+    B --> C["Propose lateral transfers and apply shared donor limits where enabled"]
+    C --> D["Record physical exchange and update storage by continuity"]
+    D --> E["Clip negative storage to zero"]
+    E --> F["Apply local observation correction and record artificial water"]
+    F --> G["Reconstruct stage, depth and flooded area"]
+    G -->|Time remains| A
+```
+
+An external stage affects the momentum gradient. A prescribed outlet
+discharge supplies an integrated transfer request. When lateral connections
+or discharge boundaries activate the shared limiter, the solver scales
+competing outgoing transfers using each donor's available water. With
+connections disabled, this limit applies only at outlets with an active
+discharge prescription. Incoming
+routed transfers become available through continuity at the end of the
+substep.
+
+At a catchment with both an outlet and a gauge, the discharge controller
+compares the observation with the accepted outlet flow. A stage controller
+compares target storage with the volume left after physical exchanges.
+The correction changes storage, so its hydraulic effect enters the next
+substep through the reconstructed water surface. The physical transfer
+already recorded for the current substep retains its accepted value.
 
 ## River and floodplain continuity
 
@@ -123,13 +177,14 @@ V_i'=V_i+\Delta t_rQ_{net}
 \frac{10^6A_f}{1000}.
 $$
 
-Volume is constrained to be nonnegative. The factor $10^6/1000$ converts a
-millimetre over a square kilometre to cubic metres. The resulting volume is
-converted back to stage and flooded area before the next inertial substep.
-
-`Q_face` belongs to the pseudo-two-dimensional lateral-connection path. That
-path remains in the source, but the current configuration reader always
-disables it, so $Q_{face}=0$ for runs exposed through `config.nml`.
+Continuity clips negative volume to zero. An active observation then adds or
+withdraws an estimated lateral volume. The factor $10^6/1000$ converts a
+millimetre over a square kilometre to cubic metres. The resulting volume
+determines stage and flooded area before the next hydraulic substep.
+The accepted [lateral connection](lateral-connections.md) flows supply the
+net neighbor exchange. The legacy face-discharge slot remains in the binary
+restart layout; active connection momentum lives in the separate connection
+state and its companion file.
 
 ## Stage-area-volume representation
 
@@ -162,6 +217,32 @@ $$
 This extrapolation is intentional and is also used for reservoir-like water
 bodies represented by these tables.
 
+## Accounting for exchanged water
+
+For a group of catchments, let $V$ denote total river and floodplain storage.
+Over one model interval, all terms below are volumes in cubic metres.
+
+$$
+\Delta V = V_{\rm runoff} + V_{\rm surface} + V_{\rm links}
+          - V_{\rm outlets} + V_{\rm assimilation} + V_{\rm clip}.
+$$
+
+- Runoff includes the terrestrial flow delivered to the river. Surface
+  exchange includes rainfall less evaporation and infiltration over flooded area.
+- Links include net channel and lateral inflow across the group's perimeter.
+  Each internal transfer cancels between its two endpoints.
+- Outlets contribute accepted export less import. The boundary ledger
+  covers configured outlets only. A domain budget also includes ordinary
+  outlets, with each exchange counted once.
+- Assimilation contributes accepted additions less withdrawals. Clipping
+  contributes the volume needed to raise a negative provisional storage to zero.
+
+The two [output ledgers](../architecture/io-reference.md#output-files)
+describe separate terms in this balance. For example, an accepted outlet
+export of 3,600 m³ and an accepted observation addition of 900 m³ together
+reduce storage by 2,700 m³. A complete storage check also needs the other
+terms, including any clipping, at the solver's temporal resolution.
+
 ## Initial and downstream boundary conditions
 
 Local-inertial discharge is initialized to $Q_0$, not to zero. For channel
@@ -193,14 +274,19 @@ state, including the flooded-area state.
 
 At an ordinary local-inertial outlet:
 
-- a positive configured `downstream_boundary_slope` is converted from metres
-  per kilometre to metres per metre and used to extend bed and water-surface
-  elevation downstream;
-- a zero or negligible configured slope uses a fixed downstream water level at
-  the upstream catchment's bankfull elevation; and
-- a reservoir-dam marker uses a fixed fall of $0.1\ \mathrm{m\,km^{-1}}$.
+- `downstream_boundary_slope` is converted from metres per kilometre to metres
+  per metre; a converted value above $10^{-12}$ m/m extends bed and
+  water-surface elevation downstream;
+- a converted slope at or below that cutoff, including zero and negative
+  values, uses a fixed downstream head at the outlet catchment's bankfull
+  elevation. The cell's own stage remains free to evolve.
 
-When reservoir outflow substitution is active, target discharge is interpolated
-over the inertial substeps at the existing routing point, and reservoir volume
-may be capped at the bankfull-channel table volume after its configured start
-timestep.
+An explicit [downstream hydraulic boundary](river-boundaries.md) overrides the default at its outlet. Physical lateral
+connections contribute signed transfers between storage cells.
+The [migration reference](../migration/overview.md#river-boundary-and-substitution-migration)
+distinguishes this retained global fallback from the retired dam marker,
+release replacement and storage cap.
+
+[Stage observations](river-assimilation.md#stage-and-storage) target the local catchment storage.
+[Wind stress](wind-stress.md) adds a projected source to the main-channel
+momentum numerator and is held fixed through the outer interval.

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from check_fortran_architecture import check_tree  # noqa: E402
+from check_fortran_architecture import RIVER_PATHS, check_tree  # noqa: E402
 
 
 class ArchitectureCheckerTests(unittest.TestCase):
@@ -19,6 +19,9 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.temporary_directory.cleanup()
 
     def write(self, relative: str, text: str) -> None:
+        match = next((name for name in RIVER_PATHS if f"module {name}\n" in text.lower()), None)
+        if match and relative.startswith("hydrology/"):
+            relative = RIVER_PATHS[match]
         path = self.src / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -42,7 +45,7 @@ class ArchitectureCheckerTests(unittest.TestCase):
         self.assertEqual([], check_tree(self.src))
 
     def test_all_hydrology_modules_are_accepted(self) -> None:
-        for name in ("catchment", "river_muskingum", "river_inertial", "reservoirs"):
+        for name in ("catchment", "river_muskingum", "river_inertial"):
             self.write(f"hydrology/{name}.f90", self.behavior_module(name))
         self.assertEqual([], check_tree(self.src))
 

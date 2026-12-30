@@ -1,6 +1,6 @@
 # Testing and debugging
 
-The regression suite covers both routing branches with the Magdalena fixture.
+The regression suite covers both routing branches with Magdalena and RS-hydro fixtures.
 This page describes the test system and its reference commands. Change-specific
 checks and pull-request expectations are maintained in
 [CONTRIBUTING.md](https://github.com/hge-iph/mgb-core/blob/main/CONTRIBUTING.md).
@@ -14,6 +14,13 @@ the [Magdalena regression data v2 release](https://github.com/hge-iph/mgb-core/r
 The release contains the inputs and expected outputs; `fixtures.json` pins
 its tag, asset name, archive SHA-256, per-file hashes, and baseline provenance.
 
+`tests/regression/rs_hydro_inertial/` and `rs_hydro_muskingum/` contain the
+RS configurations, station tables and manifests. Their shared inputs,
+method-specific prepared states and references come from the
+[RS-hydro regression data v1 release](https://github.com/hge-iph/mgb-core/releases/tag/regression-rs-hydro-v1),
+pinned by `rs_hydro_fixtures.json`. These cases exercise enabled river
+extensions and checkpoint replay over the complete regional network.
+
 `run_regression.py` stages and runs each case, `resolve_fixtures.py` verifies
 release data, and `compare_regression.py` compares local output files. CTest
 also runs the architecture check and regression-harness unit tests.
@@ -21,11 +28,45 @@ also runs the architecture check and regression-harness unit tests.
 configuration values, restart precedence, canopy timestep scaling, configurable
 subsurface drainage timescale, direct WC/Kinf inputs, and nondefault routing substeps using synthetic inputs
 and compiled production routines with bounds checking.
+The tests retain the upstream cases, with compatibility changes for moved
+modules and retired reservoir interfaces. The two RS cases add enabled
+river-extension coverage through the existing regression harness.
 
 The v2 parameter files supply final absolute resistance, WC, and Kinf values.
 The model reads these inputs directly. Tests stage the released inputs with
 the tracked configuration overrides and compare seven newly generated
 case-specific products against the released references using the existing tolerances.
+
+## Comparing source revisions
+
+A published-reference check and a paired source-revision comparison answer
+different questions. The first measures agreement with the pinned release;
+the second measures the effect of a code change under matched conditions.
+Both results remain visible when an inherited reference mismatch exists.
+
+A paired comparison uses the same compiler, optimization, OpenMP settings,
+fixture bytes, initial state and common configuration values for each routing
+method. Retired zero-valued reservoir keys are removed only from the current
+configuration; the upstream configuration retains its disabled values.
+Extension switches are zero when checking ordinary routing. File hashes
+establish byte equality, and numerical comparisons report finite values,
+changed samples and maximum differences. Both runs can agree exactly while
+failing the same older reference.
+
+In the GNU Fortran 13.3 Release comparison of upstream PR #26 at `23f1a39`
+and feature revision `3a8163a`, all seven Magdalena products are byte-identical
+with extensions disabled. Muskingum-Cunge passes the published v2 reference;
+both inertial executables show the same inherited mismatch after the
+junction-width correction. The
+[current PR validation record](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/pr/river-extensions-review.md#matched-comparison-with-upstream-pr-26)
+records conditions and numerical results.
+
+An explicit boundary record is an enabled-feature comparison. Even a
+zero-offset bankfull record can change the
+[CFL timestep](../model/river-boundaries.md#boundary-depth-and-numerical-timestep)
+relative to the implicit default with the same head. A comparison therefore
+records both the physical target and the discretization path. Boundary
+exchange and assimilation corrections retain separate volume ledgers.
 
 ## Release downloads and offline fixtures
 
@@ -37,6 +78,7 @@ The download-only command verifies the complete fixture set:
 
 ```bash
 python3 tests/regression/resolve_fixtures.py
+python3 tests/regression/resolve_fixtures.py --metadata tests/regression/rs_hydro_fixtures.json
 ```
 
 The resolver stores the archive under
@@ -60,17 +102,24 @@ python3 tests/regression/run_regression.py \
   --exe build/gfortran/mgb_model --fixtures-dir /path/to/fixtures
 ```
 
-CMake exposes `MGB_REGRESSION_FIXTURES_DIR` for offline CTest runs and
-`MGB_REGRESSION_CACHE_DIR` for an alternative archive cache. These options
-apply to both routing cases in any compiler build tree:
+CMake exposes `MGB_REGRESSION_FIXTURES_DIR` for offline Magdalena data and
+`MGB_RS_REGRESSION_FIXTURES_DIR` for offline RS data. Each points to its own
+verified extraction root: inventories reject extra files from another archive.
+The RS root contains `rs_hydro/input/`, with each method's `hotstart/` and
+`expected/` directories under `rs_hydro/inertial/` or `rs_hydro/muskingum/`.
+`MGB_REGRESSION_CACHE_DIR` selects a common archive cache; separate SHA-256
+subdirectories keep the two downloads independent. These options apply in
+any compiler build tree:
 
 ```bash
-cmake -S . -B build/gfortran -DMGB_REGRESSION_FIXTURES_DIR=/path/to/fixtures
+cmake -S . -B build/gfortran \
+  -DMGB_REGRESSION_FIXTURES_DIR=/path/to/magdalena-fixtures \
+  -DMGB_RS_REGRESSION_FIXTURES_DIR=/path/to/rs-fixtures
 ctest --test-dir build/gfortran --verbose --output-on-failure
 ```
 
-Setting `MGB_REGRESSION_FIXTURES_DIR` to an empty value restores automatic
-release resolution. Fixture integrity errors stop execution before the model
+An empty offline option restores automatic release resolution for that basin.
+Fixture integrity errors stop execution before the model
 starts. Offline fixtures and results directories occupy separate directory
 trees.
 
@@ -121,10 +170,11 @@ For each run, the regression harness performs this sequence:
 
 1. The harness creates a runtime directory and resolves verified release data.
 2. It copies the shared fixture input directory to `<runtime>/input` and applies
-   the tracked case configuration.
-3. It creates `<runtime>/output`.
+   the tracked case configuration and listed input overrides.
+3. It stages the optional prepared `hotstart/` directory and creates `<runtime>/output`.
 4. It runs the model with `cwd=<runtime>` and `MGB_NONINTERACTIVE=1`.
 5. It compares selected outputs with the verified case references.
+6. RS cases validate ledgers, condition coverage and checkpoint replay.
 
 ## Temporary output handling
 
@@ -134,7 +184,8 @@ directory while failed runs preserve it and print its path.
 
 ## Output comparisons and tolerances
 
-The manifests define seven case-specific output comparisons.
+The Magdalena manifests define seven case-specific output comparisons.
+The [RS cases](#rs-hydro-regression-cases) add eight inertial and four Muskingum products.
 
 | Case | Compared products |
 | --- | --- |
@@ -270,9 +321,9 @@ appears when either maximum error meets its threshold. The case manifest's
 
 The workflow uses Ubuntu 24.04, GNU Fortran 13, Python 3.12, and checksum-verified
 release fixtures. Numerical mismatches fail the job while preserving the HTML
-report generated after comparison. For example, the corrected Muskingum-Cunge
-calculation on `feature/river-extensions` at `f5fcf53` (PR #28) intentionally
-fails the existing discharge reference. A failed status therefore also applies
+report generated after comparison. The current inherited inertial reference
+mismatch also produces a failed job with a diagnostic report; the matched
+upstream comparison is documented above. A failed status therefore also applies
 to a run that successfully produces a diagnostic report. Setup, build, model
 startup, or model execution errors also fail the job and can leave no HTML.
 
@@ -310,48 +361,120 @@ ordinary tests consume the pinned data.
 
 ## Scientific process contracts
 
-`process_contracts` checks soil balance and bounds for wet, dry, saturated, and
-subdaily inputs; interception balance and energy sharing; and ET resistance carry. `reservoir_contracts` checks unmapped reaches, missing and zero targets, interpolation over the current interval,
-and activation of the existing storage cap. It also calls the runner’s reservoir
-preparation with input files, covering dam mappings, upstream links, lake
-volumes, date alignment, empty reservoir lists and disabled reservoirs.
-The model-settings tests check raw HRU inputs and the runner’s redistribution
-and active-HRU WC validation. `river_coupling_contracts` exercises the runner over multiple
-CFL intervals with defined discharge history, current lateral flow, a prescribed
-release, and the existing storage cap. These executables link the same
-scientific objects as `mgb_model`.
+The three inherited scientific executables link the production model objects.
+`process_contracts` covers soil, interception and ET behavior.
+`river_coupling_contracts` checks current-step lateral inflow and the saved
+outer-step discharge history through the production routing caller.
+`output_independence_contracts` checks that repeated packing leaves physical
+trajectories and diagnostics unchanged.
 
-`output_independence_contracts` runs a two-HRU case twice over three outer steps and multiple hydraulic substeps. The second run packs records twice per step. Finite physical trajectories, ET memory and diagnostic
-accumulation remain identical to the case that performs no output packing.
+The model-settings tests retain raw-input and prepared-input checks, including
+HRU redistribution, active-soil validation, settings bounds and restart precedence.
 
 ```bash
-ctest --test-dir build/ifx --output-on-failure -R "process_contracts|reservoir_contracts|river_coupling_contracts|output_independence_contracts"
+ctest --test-dir build/ifx --output-on-failure -R "process_contracts|river_coupling_contracts|output_independence_contracts"
 ```
 
-Reservoir boundary tests use defined discharge history. The Magdalena fixtures
-keep reservoirs and hotstarts disabled; they do not establish reservoir startup
-or uninterrupted/restarted equivalence.
+CTest retains the eight registrations inherited from `refactor/modularity`,
+with the retired reservoir test removed, and adds the two requested RS-hydro
+regression cases. Test development focuses on architecture and regression
+safety. Additional standalone feature suites remain outside this branch's
+scope. Disposable feature investigations belong in `runs/`.
 
+The Magdalena inertial v2 reference predates the inherited junction-width fix.
+Its known tolerance failure is evaluated separately from paired same-compiler
+comparisons. Fixture references and tolerances retain their pinned values.
 
 ## Extension validation
 
 The [extension guide](extending-processes.md) connects each test boundary to
-its implementation files. Method-level tests pass explicit numerical arguments
-to equation procedures. Configuration tests use the production namelist reader
-and process selection, so they expose IDs rejected before dispatch. Coupling
-tests exercise the actual caller and its accepted transfers, history and
-substeps.
+its implementation files. Method-level checks pass explicit numerical
+arguments to equation procedures. Configuration checks use the production
+namelist reader and process selection, so they expose IDs rejected before
+dispatch. Coupling checks exercise the actual caller, current lateral inflow
+and saved discharge history.
 
-A new method receives tests selecting that method. The two default Magdalena
-configurations exercise the existing selections. Reservoir-enabled basin,
-new-process, restart-equivalence and pseudo-2D behavior have coverage limits
-separate from those default regressions.
+A new method receives checks selecting that method within the existing test
+registrations. The two default Magdalena configurations exercise the existing
+selections, with optional river extensions and hotstarts disabled. They do
+not establish enabled-feature or uninterrupted/restarted equivalence. The
+RS-hydro fixture supplies regional enabled-feature and short checkpoint-replay coverage.
 
 A refactor comparison can retain paired outputs from the same inputs, compiler
 and build configuration before and after a change. The pinned reference
-comparison and the paired comparison answer different questions. This branch
-inherits the junction-width correction from the upstream routing fix, which
-postdates the v2 reference source and causes the existing inertial tolerance
-failure. The [PR validation record](https://github.com/hge-iph/mgb-core/blob/refactor/modularity/.dev/pr/modularity-validation.md)
-records that mismatch and the paired-output evidence. An extension records
-its own numerical effects and any intentionally revised scientific behavior.
+comparison and the paired comparison answer different questions. The upstream
+[PR validation record](https://github.com/hge-iph/mgb-core/blob/refactor/modularity/.dev/pr/modularity-validation.md)
+records the inherited junction-width mismatch and its paired-output evidence.
+An extension records its own numerical effects and intentionally revised
+scientific behavior.
+
+## RS-hydro regression cases
+
+Both cases advance all 8,649 catchments for 168 hourly intervals, from
+15 May 2024 00:00 through 21 May 23:00, closing at 22 May 00:00. Separate
+one-day, core-generated prepared states retain each routing method's land
+and river initialization. CI stages these states directly. Warmup, reference
+generation and input preparation run offline.
+
+The 29 inertial and 26 Muskingum station rows exercise natural-flow and plant
+discharges, immediate first readings, a valid zero, shared observations with
+independent factors, headwater and confluence updates, an isolated reading
+and an entirely missing cold series. Inertial additionally assimilates three
+level series. The observation schedule includes a full-day gap, six-hourly
+returns, regular recovery and a final 72-hour cutoff. Missing observations
+retain the inferred correction. Realized physical forcing continues through
+the cutoff; this is a conditional hindcast rather than a weather forecast.
+
+The inertial case includes stage and signed-discharge boundaries, bankfull
+and slope fallbacks, the ordinary unconfigured outlet, binary wind speed with
+sparse/shared directions, and 1,032 open/overbank connections. CI uses the
+ordinary production executable and frozen reference values.
+
+The model runs all 8,649 catchments. Every output value is checked for
+finiteness and every stream for its full record count. Numeric references
+retain all 168 hours at 72 selected catchments: every assimilation site,
+configured outlet, the ordinary outlet, representative wind and connection
+locations, downstream reaches and confluence inputs. Eight fields are
+compared for inertial and four for Muskingum. The case manifest's
+`reference_catchments` lists the one-based model IDs in stored column order.
+Each compact reference uses the same little-endian REAL32, time-major layout
+as model output, with those selected columns. Cases without that field retain
+whole-network reference comparisons. Failure locations and report charts use
+the original model IDs.
+
+The binary comparator requires both absolute and
+relative limits. Fixed absolute limits are 0.01 m3/s for discharge, 0.001 m
+for levels, 0.001 mm for runoff/soil/surface storage, 0.01 mm for total water
+storage, and 0.0001 km2 for flooded area; all relative limits are 0.001.
+The total-storage bound accounts for REAL32 output/checkpoint quantization:
+at about 22,911 mm, one output ULP is 0.001953125 mm. References and bounds
+remain fixed across runs.
+
+Ledger reference and replay differences have a fixed interval-average bound
+of 0.01 m3/s, equivalent to 36 m3 per hourly record. Accounting identities
+use separate 1e-6 m3 absolute or 1e-11 relative roundoff limits. Analytically
+prescribed discharge integrals use tighter dedicated checks. Controller and
+connection reference rates use an absolute 0.01 m3/s bound. Coverage checks
+also require both signs, withdrawal limitation, immediate returning updates,
+held gap corrections, dry-sill closure and conservative pair transfers.
+
+Each case runs a 26-hour prefix and resumes its checkpoint for 24 hours,
+crossing the first returning observation. Binary precipitation and wind
+forcing are sliced at the restart offset; text series retain calendar dates.
+Replayed fields and ledgers are compared with the continuous trajectory.
+The REAL32 land checkpoint and inherited Muskingum source-component state
+limit the scope of restart equivalence; the case establishes the stated
+gap/recovery contract within its fixed bounds.
+
+```bash
+ctest --test-dir build/gfortran --output-on-failure -R regression_rs_hydro_
+```
+
+The published source baseline is `7a59c607dc10b87c8ffc8bec730106d054624924`.
+Linux GNU Fortran 13.3 and Intel ifx 2026.2 pass both RS cases. Current-patch
+Windows validation remains pending. The inherited Magdalena inertial
+reference mismatch remains visible and its references and tolerances are
+unchanged. The [fixture design record](https://github.com/hge-iph/mgb-core/blob/feature/river-extensions/.dev/plans/rs-hydro-regression.md)
+records preparation, scope and limitations. The release contains shared model
+inputs, prepared states, compact numeric references and a short provenance
+record. The archive occupies approximately 8.8 MB compressed.

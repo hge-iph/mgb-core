@@ -50,8 +50,8 @@ The [terminology glossary](overview.md#terminology) defines historical terms.
 | `NCLI` | — | Legacy temporary alias set equal to `NC`; current code sizes climate station coordinates by catchment and has no separate station count |
 | `NREG` | `climate_region_count` | Number of climate regions |
 | `NB` | `subbasin_count` | Number of subbasins |
-| `NUMSUBST` | `substitution_count` | Number of substituted catchment flow series |
-| `nSIN` | `reservoir_count` | Number of reservoir records |
+| `NUMSUBST` | Retired | Local assimilation supplies observed discharge. |
+| `nSIN` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `DTP` | `model_timestep` | Meteorological timestep, seconds |
 | `SUBini` | `first_subbasin` | Inclusive simulated subbasin limits |
 | `SUBfim` | `last_subbasin` | Inclusive simulated subbasin limits |
@@ -61,16 +61,16 @@ The [terminology glossary](overview.md#terminology) defines historical terms.
 | `flag_opt_rout` | `routing_mode` | Global routing selection: 0 Muskingum-Cunge, 1 local inertial |
 | `hdFLAG0` | `routing_mode` | Global routing selection: 0 Muskingum-Cunge, 1 local inertial |
 | `HDFLAG(:)` | `routing_method(:)` | Per-catchment routing flag read from `mini.gtp`; the runner currently replaces the array with the global `routing_mode` |
-| `flag_pseudo_two_d` | `pseudo_2d_enabled` | Pseudo-2D option; current configuration reader sets it to 0 |
-| `bflow_overland` | `overland_flow_width` | Overland connection width; current reader initializes it to 10.0 m |
-| `xMan_overland` | `overland_manning_n` | Overland Manning roughness; current reader initializes it to 0.1 |
+| `flag_pseudo_two_d` | Retired | Retired pseudo-2D geometry. |
+| `bflow_overland` | Retired | Retired pseudo-2D geometry. |
+| `xMan_overland` | Retired | Retired pseudo-2D geometry. |
 | `WSslope` | `downstream_water_surface_slope` | Downstream boundary slope; input is m/km and current code stores the converted m/m value |
-| `flag_RES_SUB` | `reservoir_substitution_enabled` | Reservoir substitution switch |
+| `flag_RES_SUB` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 | `CLI_INDEX` | `monthly_radiation_option` | Monthly radiation representation selector |
 | `flag_ReadHot` | `hotstart_read_mode` | Hotstart read mode |
 | `flag_WriteHot` | `hotstart_write_mode` | Hotstart write mode |
 | `WriteHotFile(:)` | `hotstart_write_schedule(:)` | Scheduled write steps |
-| `nFACE` | `face_count` | Number of pseudo-2D face connections |
+| `nFACE` | Retired | Retired pseudo-2D geometry. |
 
 ### Forcing and output switches
 
@@ -122,7 +122,7 @@ details and do not define a runtime file contract.
 | `FILUSO` | `io_unit_calibrated_parameter` |
 | `FILHIG` | `io_unit_catchment_data` |
 | `FILCLIREG` | `io_unit_climate_region` |
-| `FILSUBS` | `io_unit_substitution_flow` |
+| `FILSUBS` | Retired |
 | `FILSTAGE` | `io_unit_flood_stage` |
 | `FILAREA` | `io_unit_flood_area` |
 | `FILCLIMATEbin` | `io_unit_climatology` |
@@ -130,7 +130,7 @@ details and do not define a runtime file contract.
 | `FILHOTSTART_Inert` | `io_unit_inertial_hotstart` |
 | `FILLOG` | `io_unit_log` |
 | `FILCOTAREA` | `io_unit_stage_area` |
-| `FILFACE` | `io_unit_face_connection` |
+| `FILFACE` | Retired |
 | `FILHOTLIST` | `io_unit_hotstart_list` |
 | `FILPLU` | `io_unit_precipitation` |
 | `FILTEMP` | `io_unit_temperature` |
@@ -190,11 +190,11 @@ Catchment geometry values retain the units and conversions described in
 | `ZFUNDOFL(:)` | `floodplain_bottom_elevation(:)` | Floodplain bottom elevation, m |
 | `ZFL(:,:)` | `floodplain_elevation(:,:)` | Floodplain point elevations, m; `(point, catchment)` |
 | `AFL(:,:)` | `floodplain_area(:,:)` | Floodplain area, km²; `(point, catchment)` |
-| `nFACECAT1(:)` | `face_catchment_1(:)` | Catchment indices at each face endpoint |
-| `nFACECAT2(:)` | `face_catchment_2(:)` | Catchment indices at each face endpoint |
-| `nFACEY1(:)` | `first_face_elevation(:)` | Face endpoint elevations, m |
-| `nFACEY2(:)` | `second_face_elevation(:)` | Face endpoint elevations, m |
-| `nFACEDX(:)` | `face_distance(:)` | Distance between face endpoints, m |
+| `nFACECAT1(:)` | Retired | Retired pseudo-2D geometry. |
+| `nFACECAT2(:)` | Retired | Retired pseudo-2D geometry. |
+| `nFACEY1(:)` | Retired | Retired pseudo-2D geometry. |
+| `nFACEY2(:)` | Retired | Retired pseudo-2D geometry. |
+| `nFACEDX(:)` | Retired | Retired pseudo-2D geometry. |
 
 Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 [routine-local mapping](routine-locals.md).
@@ -230,10 +230,10 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `ZTAB(:,:)` | `stage_table(:,:)` | Stage lookup values, m; `(point, catchment)` |
 | `VTAB(:,:)` | `volume_table(:,:)` | Volume lookup values, m³; `(point, catchment)` |
 | `ATAB(:,:)` | `area_table(:,:)` | Area lookup values, km²; `(point, catchment)` |
-| `Ind_Reserv(:)` | `reservoir_index_by_catchment(:)` | Reservoir index associated with a catchment |
-| `CELJUS2(:)` | `routing_downstream_catchment(:)` | Downstream routing index used by reservoir/routing support |
-| `iTini_Reserv(:)` | `reservoir_start_timestep(:)` | First simulation timestep for a reservoir series |
-| `ISUBST(:)` | `substitution_catchment(:)` | Catchment indices associated with substitution records |
+| `Ind_Reserv(:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
+| `CELJUS2(:)` | `routing_downstream_catchment(:)` | Prepared downstream routing index |
+| `iTini_Reserv(:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
+| `ISUBST(:)` | Retired | Current local sites use the independent assimilation catchment map. |
 | `IEXUT(:)` | `subbasin_outlet_catchment(:)` | Outlet catchment index for each subbasin |
 
 ## Forcing
@@ -253,8 +253,8 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `PAMM(:,:)` | `monthly_air_pressure(:,:)` | Current and monthly atmospheric pressure, kPa; monthly `(catchment, month)` |
 | `XYC(:,:)` | `climate_station_coordinates(:,:)` | Climate coordinates; `(catchment, coordinate)` |
 | `TONTEM(:)` | `previous_air_temperature(:)` | Retained prior air temperature, °C |
-| `QLIDO(:,:)` | `substituted_q(:,:)` | Substituted discharge; `(substitution series, timestep)`, m³/s |
-| `Qdefl(:,:)` | `reservoir_outflow(:,:)` | Reservoir outflow series; `(timestep, reservoir)`, m³/s |
+| `QLIDO(:,:)` | Retired | Current assimilation inputs use packed observation series. |
+| `Qdefl(:,:)` | Retired | Retired interface; local discharge assimilation represents observed releases. |
 
 ## State
 
@@ -358,3 +358,7 @@ Former shared auxiliaries such as `BRX` and `HRX` are covered in the
 | `Q2face(:)` | `face_q(:)` | Discharge at pseudo-2D faces, m³/s |
 | `Q2viz(:)` | `neighbor_q(:)` | Net neighboring-face discharge by catchment, m³/s |
 | `jtab(:)` | `stage_table_index(:)` | Current stage-volume lookup index |
+
+## River forcing additions
+
+The `forcing` namespace contains independent outlet and assimilation definitions, catchment maps, and packed boundary, observation and wind time series. Sparse wind parameters live in `parameters`. The `state` namespace holds local controller memory and the physical and artificial water-volume diagnostics.

@@ -121,8 +121,7 @@ contains
             & hru_count, &
             & last_subbasin, &
             & model_timestep, &
-            & routing_method, &
-            & substitution_enabled
+            & routing_method
         use forcing, only: &
             & air_pressure, &
             & air_temperature, &
@@ -303,8 +302,6 @@ contains
             q_sup_acc = 0.0
             q_int_acc = 0.0
             q_bas_acc = 0.0
-
-            if (substitution_enabled(i_catch) == 1) cycle
 
             i_sub = catchment_subbasin(i_catch)
 
@@ -505,7 +502,7 @@ contains
         end do
         !End catchment loop
 
-79      format(i5, 12f6.1)
+79 format(i5, 12f6.1)
         return
     end subroutine update_catchment
 

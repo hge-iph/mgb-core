@@ -87,8 +87,8 @@ context and routing selection. The complete formulations are documented in
 ## Runtime boundary
 
 The executable consumes already prepared catchment attributes, HRU fractions,
-parameters, climatology, timestep forcing, and optional floodplain, reservoir,
-substitution-flow, and hotstart data. GIS delineation, HAND processing,
+parameters, climatology, timestep forcing, and optional floodplain, boundary,
+wind-direction, lateral-connection and hotstart data. GIS delineation, HAND processing,
 meteorological interpolation, calibration, and parameter estimation occur
 outside this repository's runtime.
 

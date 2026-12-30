@@ -26,9 +26,11 @@ CLASSIFICATION = {
     "attributes": "vars", "config": "vars", "forcing": "vars",
     "parameters": "vars", "state": "vars",
     "catchment": "hydrology", "river_muskingum": "hydrology",
-    "river_inertial": "hydrology", "reservoirs": "hydrology",
-    "configuration_io": "io", "log_io": "io", "static_input_io": "io",
-    "meteorological_io": "io", "reservoir_io": "io", "hotstart_io": "io", "output_io": "io",
+    "river_inertial": "hydrology",
+    "river_series": "hydrology", "river_assimilation": "hydrology", "river_inertial_boundary_conditions": "hydrology",
+    "river_inertial_wind_stress": "hydrology",
+    "connection_io": "io", "configuration_io": "io", "log_io": "io", "static_input_io": "io",
+    "meteorological_io": "io", "series_io": "io", "boundary_io": "io", "assimilation_io": "io", "wind_io": "io", "hotstart_io": "io", "output_io": "io",
     "runner": "runner",
 }
 
@@ -233,8 +235,19 @@ def check_module_storage(relative: str, items: list[Statement]) -> list[str]:
     return errors
 
 
+RIVER_PATHS = {
+    "river_inertial": "hydrology/river/local_inertial/routing.f90",
+    "river_muskingum": "hydrology/river/muskingum_cunge/routing.f90",
+    "river_inertial_boundary_conditions": "hydrology/river/local_inertial/boundary_conditions.f90",
+    "river_inertial_lateral_connections": "hydrology/river/local_inertial/lateral_connections.f90",
+    "river_inertial_wind_stress": "hydrology/river/local_inertial/wind_stress.f90",
+    "river_assimilation": "hydrology/river/assimilation.f90",
+    "river_series": "hydrology/river/series.f90",
+}
+
+
 def expected_location(name: str, category: str) -> str:
-    return EXPECTED_PATHS[category]
+    return RIVER_PATHS.get(name, EXPECTED_PATHS[category])
 
 
 # The scheduler calls processes, which adapt shared state to equation kernels.
@@ -246,8 +259,11 @@ SCIENCE_CALLS = {
     "interception": {"canopy_storage_capacity"},
     "soil_water_balance": {"soil_single_layer"},
     "runoff_routing": {"linear_stores"},
-    "river_inertial": {"reservoirs"},
-    "reservoirs": {"prescribed_release"},
+    "river_inertial": {"river_assimilation", "river_inertial_boundary_conditions", "river_inertial_wind_stress", "river_inertial_lateral_connections"},
+    "river_muskingum": {"river_assimilation"},
+    "river_inertial_boundary_conditions": {"river_series"},
+    "river_assimilation": {"river_series"},
+    "river_inertial_wind_stress": {"river_series"},
 }
 
 for caller, callees in SCIENCE_CALLS.items():
@@ -267,6 +283,8 @@ def edge_allowed(consumer: str, dependency: str) -> bool:
         return False
     if category == "hydrology" and dependency_category == "hydrology":
         return dependency in SCIENCE_CALLS.get(consumer, ())
+    if category == "io" and dependency_category == "io":
+        return (consumer in {"connection_io", "boundary_io", "assimilation_io", "wind_io", "hotstart_io"} and dependency == "series_io")
     if category in {"hydrology", "io"}:
         return dependency_category in {"vars", "common"}
     if category == "runner":
@@ -293,7 +311,7 @@ def check_tree(source_root: Path) -> list[str]:
                 errors.append(f"{relative}:1: unclassified project module '{name}'")
                 continue
             prefix = expected_location(name, CLASSIFICATION[name])
-            if not relative.startswith(prefix):
+            if (relative != prefix if name in RIVER_PATHS else not relative.startswith(prefix)):
                 errors.append(f"{relative}:1: module '{name}' must be below src/{prefix}")
             if not any(item.text == "implicit none" for item in items):
                 errors.append(f"{relative}:1: module '{name}' requires implicit none")

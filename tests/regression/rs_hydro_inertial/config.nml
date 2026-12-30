@@ -1,0 +1,79 @@
+!**************************************************************************************
+!                           Global configuration parameters
+!**************************************************************************************
+&model
+ initial_soil_water_fraction=.4, unrestricted_et_soil_water_fraction=.5, canopy_storage_per_lai=4.8
+
+    simulation_start="2024-05-15 00:00"
+    simulation_end="2024-05-21 23:00"
+    model_timestep                           = 3600
+    hotstart_read_mode=1
+    hotstart_write_mode=1
+
+    first_subbasin                           = 1                     ! Initial sub-basin for simulation.
+    last_subbasin                            = 135
+
+    catchment_count                          = 8649
+    hru_count                                = 9                     ! Total number of hydrological response units.
+    subbasin_count                           = 135
+    climate_region_count                     = 1
+
+
+&end
+!**************************************************************************************
+!                           Input forcing parameters
+!**************************************************************************************
+&forcing
+
+    use_temperature_timeseries               = 0                     ! Use temperature time series: (1) enabled, (0) use monthly means; temperature in degrees Celsius.
+    use_radiation_timeseries                 = 0                     ! Use radiation time series: (1) enabled, (0) use monthly means; radiation in MJ/m2 per timestep.
+    use_humidity_timeseries                  = 0                     ! Use relative-humidity time series: (1) enabled, (0) use monthly means; relative humidity in percent.
+    use_wind_timeseries=1
+    use_pressure_timeseries                  = 0                     ! Use pressure time series: (1) enabled, (0) use monthly means; pressure in kPa.
+    monthly_radiation_option                 = 0
+
+&end
+!**************************************************************************************
+!                           River routing parameters
+!**************************************************************************************
+&routing
+ assimilation_enabled=1,
+ reference_discharge_coefficient=0.333, reference_discharge_exponent=0.7, boundaries_enabled=1, lateral_connections_enabled=1, wind_stress_enabled=1
+
+    routing_mode=1                     ! Routing mode: (0) Muskingum-Cunge, (1) local inertial hydrodynamic routing.
+    thread_count=1
+
+    downstream_boundary_slope                = 0.0                   ! Downstream boundary slope in metres per kilometre.
+    courant_alpha                            = 0.2
+
+&end
+!**************************************************************************************
+!                           Output variables
+!**************************************************************************************
+! Set each output flag to (1) to write the output or (0) to disable it.
+&output
+
+    write_discharge=1                     ! River discharge (m3/s).
+    write_water_surface_elevation=1                     ! Water-surface elevation (m).
+    write_flooded_level=1                     ! HAND-relative water level (m).
+    write_total_water_storage=1
+    write_soil_water=1                     ! Soil water content (mm).
+    write_soil_saturation                    = 0                     ! Soil saturation degree (0-1).
+    write_runoff=1                     ! Total runoff (mm).
+    write_surface_water=1                     ! Surface-water volume (mm).
+    write_evapotranspiration                 = 0                     ! Total evapotranspiration (mm).
+    write_interception_evaporation           = 0                     ! Evaporation of intercepted water (mm).
+    write_soil_vegetation_evapotranspiration = 0                     ! Evapotranspiration from soil and vegetation (mm).
+    write_open_water_evaporation             = 0                     ! Evaporation from dynamic open waters (mm).
+    write_water_hru_evaporation              = 0                     ! Evaporation from water HRUs (mm).
+    write_potential_open_water_evaporation   = 0                     ! Potential evaporation from water surfaces (mm).
+    write_groundwater_storage                = 0                     ! Groundwater reservoir volume (mm).
+    write_subsurface_storage                 = 0                     ! Subsurface reservoir volume (mm).
+    write_surface_storage                    = 0                     ! Surface reservoir volume (mm).
+    write_interception_storage               = 0                     ! Volume of intercepted water in the canopy (mm).
+    write_groundwater_flux                   = 0                     ! Groundwater flux from soil (mm).
+    write_subsurface_flux                    = 0                     ! Subsurface flux from soil (mm).
+    write_surface_flux                       = 0                     ! Surface flux from soil (mm).
+    write_flooded_area=1
+
+&end

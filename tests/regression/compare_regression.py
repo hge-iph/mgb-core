@@ -95,6 +95,9 @@ def case_shape(manifest: dict[str, Any], config_path: Path) -> dict[str, Any]:
 def format_location(index: int, shape: dict[str, Any]) -> dict[str, Any]:
     timestep = index // shape["catchment_count"] + 1
     catchment = index % shape["catchment_count"] + 1
+    if "catchment_ids" in shape:
+        catchment = shape["catchment_ids"][catchment - 1]
+        index = (timestep - 1) * shape["model_catchment_count"] + catchment - 1
     timestamp = shape["simulation_start"] + timedelta(
         seconds=(timestep - 1) * shape["timestep_seconds"]
     )
@@ -165,22 +168,53 @@ def compare_files(
     actual_path: Path,
     entry: dict[str, Any],
     shape: dict[str, Any],
+    catchment_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     dtype = entry.get("dtype")
     if dtype not in DTYPES:
         raise RegressionFailure(f"Unsupported dtype in manifest: {dtype}")
 
+    reference_shape = shape
+    if catchment_ids is not None:
+        if (not isinstance(catchment_ids, list) or not catchment_ids
+                or any(type(cell) is not int or not 1 <= cell <= shape["catchment_count"]
+                       for cell in catchment_ids)
+                or len(set(catchment_ids)) != len(catchment_ids)):
+            raise RegressionFailure("reference_catchments must be unique catchment IDs within the model domain")
+        reference_shape = dict(shape, catchment_count=len(catchment_ids),
+                               model_catchment_count=shape["catchment_count"], catchment_ids=catchment_ids)
+
     expected_values = read_values(expected_path, dtype)
     actual_values = read_values(actual_path, dtype)
-    if len(expected_values) != len(actual_values):
+    if catchment_ids is None and len(expected_values) != len(actual_values):
         raise RegressionFailure(
             f"Value count mismatch for {expected_path.name}: expected {len(expected_values)}, "
             f"got {len(actual_values)}"
         )
 
     empty_expected = entry.get("empty_expected") is True
-    _check_shape(expected_path, expected_values, shape, empty_expected)
+    _check_shape(expected_path, expected_values, reference_shape, empty_expected)
     _check_shape(actual_path, actual_values, shape, empty_expected)
+
+    # Scan the whole model output, including catchments without reference trajectories.
+    for path, values, value_shape in ((expected_path, expected_values, reference_shape),
+                                      (actual_path, actual_values, shape)):
+        if all(map(math.isfinite, values)):
+            continue
+        for index, value in enumerate(values):
+            if not math.isfinite(value):
+                location = format_location(index, value_shape)
+                raise RegressionFailure(
+                    f"Non-finite value in {path} at flat index {location['index']} "
+                    f"(timestep {location['timestep']}, date {location['date']}, "
+                    f"catchment {location['catchment']})"
+                )
+
+    if catchment_ids is not None and actual_values:
+        n = shape["catchment_count"]
+        actual_values = array.array(DTYPES[dtype][0],
+                                    (actual_values[offset + cell - 1]
+                                     for offset in range(0, len(actual_values), n) for cell in catchment_ids))
 
     try:
         atol = float(entry["atol"])
@@ -199,7 +233,8 @@ def compare_files(
         "unit": entry.get("unit", ""),
         "expected_values": expected_values,
         "actual_values": actual_values,
-        "catchment_count": shape["catchment_count"],
+        "catchment_count": reference_shape["catchment_count"],
+        "catchment_ids": catchment_ids,
         "timestep_count": shape["timestep_count"],
         "empty_expected": empty_expected,
     }
@@ -215,16 +250,6 @@ def compare_files(
             "passed": True,
         })
         return result
-
-    for path, values in ((expected_path, expected_values), (actual_path, actual_values)):
-        for index, value in enumerate(values):
-            if not math.isfinite(value):
-                location = format_location(index, shape)
-                raise RegressionFailure(
-                    f"Non-finite value in {path} at flat index {index} "
-                    f"(timestep {location['timestep']}, date {location['date']}, "
-                    f"catchment {location['catchment']})"
-                )
 
     absolute_errors: list[float] = []
     relative_errors: list[float] = []
@@ -246,10 +271,10 @@ def compare_files(
     result.update({
         "p99_abs": linear_percentile(absolute_errors, 0.99),
         "max_abs": max_abs,
-        "max_abs_location": format_location(max_abs_index, shape),
+        "max_abs_location": format_location(max_abs_index, reference_shape),
         "p99_rel": linear_percentile(relative_errors, 0.99),
         "max_rel": max_rel,
-        "max_rel_location": format_location(max_rel_index, shape),
+        "max_rel_location": format_location(max_rel_index, reference_shape),
         "outside_tolerance": outside_tolerance,
         "passed": outside_tolerance == 0,
     })
@@ -300,7 +325,8 @@ def compare_manifest(
     for entry in manifest.get("comparisons", []):
         relative_path = entry["path"]
         try:
-            result = compare_files(expected_dir / relative_path, actual_dir / relative_path, entry, shape)
+            result = compare_files(expected_dir / relative_path, actual_dir / relative_path, entry, shape,
+                                   manifest.get("reference_catchments"))
         except RegressionFailure as exc:
             errors.append(str(exc))
             continue

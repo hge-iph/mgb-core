@@ -34,21 +34,21 @@ focused architecture-checker unit tests.
 
 The regression workflow runs when pull requests open, reopen, or receive new
 commits, on pushes to `main`, and on demand. On Ubuntu 24.04 it installs GNU
-Fortran 13 and downloads the pinned fixture release into an empty cache
+Fortran 13 and downloads the pinned Magdalena and RS-hydro releases into an empty cache
 specific to the workflow run and attempt. Archive and per-file hashes are
 verified before the build and model execution.
 
 The workflow configures `build/gfortran`, builds the executable, and runs the
-complete nine-test CTest suite: four scientific contract executables,
-architecture, regression-harness unit tests, the model-settings contract, and both Magdalena routing
+complete ten-test CTest suite: three inherited scientific contract executables,
+architecture, regression-harness unit tests, the model-settings contract, and both routing methods in the Magdalena and RS-hydro
 regressions. The [scientific process contracts](testing.md#scientific-process-contracts)
-cover land processes, reservoirs, river coupling, and output independence.
+cover land processes, river coupling, and output independence.
 The model runs use the verified downloaded
-archive. Public fixture downloads permit fork pull requests to use the same
+archives. Public fixture downloads permit fork pull requests to use the same
 path without repository secrets. Failed runs upload the CTest logs and
 preserved runtime directories as artifacts.
 
-The [testing guide](testing.md) describes the Magdalena fixtures and the
+The [testing guide](testing.md) describes both basin fixtures and the
 [build guide](build.md) records validated compiler environments. Workflow
 definitions remain under `.github/workflows/`.
 

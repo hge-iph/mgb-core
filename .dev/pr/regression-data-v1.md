@@ -1,5 +1,7 @@
 # Magdalena regression data v1
 
+> Historical upstream release record: [original revision](https://github.com/hge-iph/mgb-core/blob/23f1a395d2c2c97baab744d8af814a53dedfdffe/.dev/pr/regression-data-v1.md). Current river-extension behavior and validation are recorded in [river-extensions-review.md](river-extensions-review.md).
+
 Pinned inputs and expected outputs for both Magdalena routing regressions at
 source commit `51e3813a7a9dc417ecb96ead0948670abe5c7445` (PR #22: ISO Fortran kinds,
 removal of `VOLATILE`, and `real64` model state). This release contains test

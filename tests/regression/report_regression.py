@@ -66,6 +66,8 @@ def write_report(
         f"{manifest['simulation_start']} to {manifest['simulation_end']}; "
         f"{shape['timestep_seconds']} second steps; {shape['catchment_count']} catchments"
     )
+    if "reference_catchments" in manifest:
+        metadata += f"; reference trajectories at {len(manifest['reference_catchments'])} selected catchments"
     page = [
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
@@ -135,7 +137,9 @@ def write_report(
             charts.append("<p>No catchments meet the thresholds for this output.</p></section>")
             continue
         selected_any = True
-        charts.append(f"<p>Selected catchments: {', '.join(map(str, selected))}</p>")
+        catchment_ids = result.get("catchment_ids")
+        labels = [catchment_ids[i-1] if catchment_ids else i for i in selected]
+        charts.append(f"<p>Selected catchments: {', '.join(map(str, labels))}</p>")
         start = shape["simulation_start"]
         dates = [
             (start + timedelta(seconds=index * shape["timestep_seconds"])).isoformat(sep=" ")
@@ -147,6 +151,7 @@ def write_report(
             expected = [result["expected_values"][index] for index in indices]
             indices = range(catchment - 1, result["count"], result["catchment_count"])
             actual = [result["actual_values"][index] for index in indices]
+            catchment_id = catchment_ids[catchment-1] if catchment_ids else catchment
             residual = [actual_value - expected_value for expected_value, actual_value in zip(expected, actual)]
             maximum_absolute = max(map(abs, residual), default=0.0)
             maximum_relative = max(
@@ -167,7 +172,7 @@ def write_report(
             figure.update_xaxes(title_text="Date", row=2, col=1)
             figure.update_layout(
                 title=(
-                    f"Catchment {catchment} — max abs difference {maximum_absolute:.1e}; "
+                    f"Catchment {catchment_id} — max abs difference {maximum_absolute:.1e}; "
                     f"max rel difference {maximum_relative:.1e}"
                 ),
                 template="plotly_white",

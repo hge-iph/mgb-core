@@ -16,7 +16,7 @@
   equations for 2-D flood modeling.” *Water Resources Research* 48, 2012.
 - Bates, P. D., Horritt, M. S., and Fewtrell, T. J. “A simple inertial
   formulation of the shallow water equations for efficient two-dimensional
-  flood inundation modelling.” *Journal of Hydrology* 387, 33–45, 2010.
+  flood inundation modelling.” *Journal of Hydrology* 387, 33–45, 2010. [University of Bristol](https://research-information.bris.ac.uk/en/publications/a-simple-inertial-formulation-of-the-shallow-water-equations-for-/)
 - Dunne, T. and Black, R. D. “Partial area contributions to storm runoff in a
   small New England watershed.” *Water Resources Research* 6, 1296–1311,
   1970.
@@ -49,6 +49,14 @@
 - Wigmosta, M. S., Vail, L. W., and Lettenmaier, D. P. “A distributed
   hydrology-vegetation model for complex terrain.” *Water Resources Research*
   30, 1665–1679, 1994.
+
+## Observation assimilation and numerical water accounting
+
+- Hoke, J. E., and Anthes, R. A. “The Initialization of Numerical Models by a Dynamic-Initialization Technique.” *Monthly Weather Review* 104, 1551–1556, 1976. [American Meteorological Society](https://journals.ametsoc.org/view/journals/mwre/104/12/1520-0493_1976_104_1551_tionmb_2_0_co_2.xml)
+- WRF-Hydro Development Team. “Streamflow Nudging Data Assimilation.” *WRF-Hydro Modeling System Documentation*, chapter 4. [WRF-Hydro documentation](https://wrf-hydro.readthedocs.io/en/readthedocs/nudging.html)
+- Pan, M., and Wood, E. F. “Inverse streamflow routing.” *Hydrology and Earth System Sciences* 17, 4577–4588, 2013. [Copernicus](https://hess.copernicus.org/articles/17/4577/2013/)
+- Åström, K. J., and Rundqwist, L. “Integrator Windup and How to Avoid It.” *1989 American Control Conference*, Pittsburgh, 1693–1698, 1989. [Lund University](https://portal.research.lu.se/en/publications/integrator-windup-and-how-to-avoid-it/)
+- Bollermann, A., Chen, G., Kurganov, A., and Noelle, S. “A well-balanced reconstruction for wetting/drying fronts.” arXiv:1412.3580, 2014. [Author manuscript](https://arxiv.org/abs/1412.3580)
 
 ## Selected MGB publications
 

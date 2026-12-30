@@ -17,8 +17,6 @@
     subbasin_count                           = 296                   ! Total number of sub-basins.
     climate_region_count                     = 7                     ! Number of climate regions.
 
-    reservoir_substitution_enabled           = 0                     ! Enable reservoir setup in reservoir_config.txt: (0) disabled, (1) enabled.
-    reservoir_count                          = 0                     ! Number of reservoirs in reservoir_config.txt and reservoir_outflow.txt; requires reservoir_substitution_enabled = 1.
 
 &end
 !**************************************************************************************

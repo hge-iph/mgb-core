@@ -23,7 +23,7 @@ def prepare_results_dir(results_dir: Path | None) -> tuple[Path, bool]:
         return Path(tempfile.mkdtemp(prefix="mgb-regression-")), True
 
     results_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("input", "output", "report.html"):
+    for name in ("input", "output", "hotstart", "restart", "report.html"):
         generated = results_dir / name
         if generated.is_symlink() or generated.is_file():
             generated.unlink()
@@ -41,6 +41,10 @@ def stage_case(case_dir: Path, manifest: dict, results_dir: Path,
     for relative_path in manifest.get("input_overrides", []):
         source = case_dir / relative_path
         shutil.copy2(source, results_dir / "input" / source.name)
+    hotstart = (manifest.get("fixtures", {}) if fixture_root is not None else manifest).get("hotstart_dir")
+    if hotstart is not None:
+        source = (fixture_root if fixture_root is not None else case_dir) / hotstart
+        shutil.copytree(source, results_dir / "hotstart")
     output_dir.mkdir(parents=True, exist_ok=True)
     return output_dir
 
@@ -115,6 +119,13 @@ def run_case(
             results = compare_manifest(
                 manifest_path, expected_dir, output_dir, config_path
             )
+            if "river_regression" in manifest:
+                from river_regression import validate
+                try:
+                    validate(runtime_root, expected_dir, manifest, shape, results, exe_path)
+                except RegressionFailure as exc:
+                    exc.results = results
+                    raise
         except RegressionFailure as exc:
             if results_dir is not None:
                 try:

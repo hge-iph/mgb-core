@@ -5,7 +5,6 @@ program river_coupling_contracts
         & catchment_count, &
         & courant_alpha, &
         & downstream_water_surface_slope, &
-        & face_count, &
         & first_subbasin, &
         & hru_count, &
         & inertial_catchment_count, &
@@ -14,35 +13,55 @@ program river_coupling_contracts
         & max_muskingum_reach_count, &
         & max_subbasin_count, &
         & model_timestep, &
+        & monthly_radiation_option, &
         & muskingum_substep_count, &
-        & overland_flow_width, &
-        & overland_manning_n, &
-        & pseudo_2d_enabled, &
-        & reservoir_count, &
         & routing_method, &
-        & substitution_enabled, &
-        & thread_count
+        & thread_count, &
+        & use_radiation_timeseries
     use attributes, only: &
         & allocate_attributes, &
         & bankfull_depth, &
         & catchment_area, &
+        & catchment_lat, &
         & catchment_subbasin, &
+        & climate_region, &
         & floodplain_point_count, &
+        & hru_percentage, &
         & n_manning, &
         & river_length, &
         & river_width
     use forcing, only: &
         & allocate_forcing, &
+        & air_pressure, &
+        & air_temperature, &
         & precipitation, &
-        & reservoir_outflow
+        & previous_air_temperature, &
+        & relative_humidity, &
+        & solar_input, &
+        & wind_speed
     use parameters, only: &
         & allocate_parameters, &
         & area_table, &
-        & reservoir_index_by_catchment, &
-        & reservoir_start_timestep, &
+        & albedo, &
+        & b_arno, &
+        & capillary_threshold_fraction, &
+        & floodplain_infiltration_rate, &
+        & groundwater_conductivity, &
+        & groundwater_routing_coefficient, &
+        & lambda_brooks_corey, &
+        & leaf_area_index, &
+        & max_capillary_flux, &
+        & max_soil_water_storage, &
         & routing_downstream_catchment, &
+        & specific_baseflow, &
         & stage_table, &
+        & subsurface_conductivity, &
+        & subsurface_routing_coefficient, &
+        & surface_resistance, &
+        & surface_routing_coefficient, &
+        & time_of_concentration, &
         & upstream_topology, &
+        & vegetation_height, &
         & volume_table
     use state, only: &
         & allocate_state, &
@@ -68,6 +87,7 @@ program river_coupling_contracts
         & water_depth, &
         & water_surface_elevation, &
         & year
+    use catchment, only: initialize_catchment
     use runner, only: run_hydrology_step
     implicit none
 
@@ -94,13 +114,8 @@ program river_coupling_contracts
         & max_muskingum_reach_count)
     call allocate_forcing( &
         & 1, &
-        & 0, &
         & 3)
-    face_count = 0
-    pseudo_2d_enabled = 0
     downstream_water_surface_slope = 0.001
-    overland_flow_width = 1
-    overland_manning_n = 0.03
     year = 2001
     month = 1
     day = 1
@@ -119,6 +134,37 @@ program river_coupling_contracts
     courant_alpha = 0.001
     routing_method = 1
     inertial_catchment_count = 1
+    ! The retired reservoir path bypassed land calculations. This land state
+    ! instead releases 36000 m3 / 3600 s = 10 m3/s during the current step.
+    catchment_lat = -10
+    climate_region = 1
+    hru_percentage = 100
+    max_soil_water_storage = 200
+    b_arno = 0.2
+    subsurface_conductivity = 0
+    groundwater_conductivity = 0
+    lambda_brooks_corey = 0.5
+    max_capillary_flux = 0
+    capillary_threshold_fraction = 0.1
+    floodplain_infiltration_rate = 0
+    albedo = 0.2
+    leaf_area_index = 0
+    vegetation_height = 2
+    surface_resistance = 100
+    specific_baseflow = 1
+    groundwater_routing_coefficient = 1
+    subsurface_routing_coefficient = 1
+    surface_routing_coefficient = 1
+    time_of_concentration = 86400
+    call initialize_catchment
+    use_radiation_timeseries = 1
+    monthly_radiation_option = 2
+    air_temperature = 25
+    previous_air_temperature = 24
+    air_pressure = 100
+    relative_humidity = 70
+    wind_speed = 2
+    solar_input = 0
     routing_downstream_catchment = -1
     upstream_topology = 0
     stage_table(1:3, 1) = [0._real64, 1._real64, 2._real64]
@@ -132,7 +178,7 @@ program river_coupling_contracts
     current_water_volume = 100
     current_flooded_area = 0.01_real64
     stage_table_index = 1
-    groundwater_q = 10
+    groundwater_q = 0
     subsurface_q = 0
     surface_q = 0
     throughfall = 0
@@ -141,19 +187,11 @@ program river_coupling_contracts
     total_water_storage = 0
     et_output = 0
     open_water_et_output = 0
-    reservoir_count = 1
-    reservoir_index_by_catchment = 1
-    reservoir_start_timestep = 1
-    allocate (reservoir_outflow(1, 1))
-    reservoir_outflow = 4
-    substitution_enabled = 1
     precipitation = 0
     call run_hydrology_step( &
         & 1)
-    if (inertial_q(1) /= 4._real64) error stop 'Current-step release target arrived late'
-    if (current_water_volume(1) /= 100._real64) error stop 'Prescribed volume cap'
-    if (water_surface_elevation(1) /= 1._real64) error stop 'Stage interpolation preceded volume cap'
-    if (previous_outer_discharge(1) /= 4) error stop 'Outer-step discharge history'
+    if (previous_outer_discharge(1) /= real(inertial_q(1), kind(previous_outer_discharge(1)))) &
+        & error stop 'Outer-step discharge history'
     if (catchment_q_current(1) /= 10._real64) error stop 'Current lateral flow was delayed'
 
 end program river_coupling_contracts

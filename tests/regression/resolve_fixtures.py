@@ -22,6 +22,7 @@ ALLOWED_ROOTS = (
     "magdalena_inertial/input/",
     "magdalena_inertial/expected/",
     "magdalena_muskingum/expected/",
+    "rs_hydro/",
 )
 
 

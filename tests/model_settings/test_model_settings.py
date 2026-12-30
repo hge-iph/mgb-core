@@ -178,7 +178,8 @@ class ModelSettings(unittest.TestCase):
             for value in values:
                 with self.subTest(key=key, value=value):
                     output = self.run_model('config', **{group: f'{key}={value}'}, success=False)
-                    self.assertIn(key.lower(), output.lower())
+                    expected = 'retired reservoir keys' if key == 'reservoir_method' else key.lower()
+                    self.assertIn(expected, output.lower())
 
     def test_invalid_direct_soil_inputs(self):
         for wc in (-.1, 0, 1, 1.1, float('nan')):

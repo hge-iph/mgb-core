@@ -24,9 +24,12 @@ jobs:
           gfortran-13 --version
 
       - name: Download and Verify Regression Fixtures
-        run: >-
-          python3 tests/regression/resolve_fixtures.py
-          --cache-dir "${{ runner.temp }}/mgb-regression-cache-${{ github.run_id }}-${{ github.run_attempt }}"
+        run: |
+          python3 tests/regression/resolve_fixtures.py \
+            --cache-dir "${{ runner.temp }}/mgb-regression-cache-${{ github.run_id }}-${{ github.run_attempt }}"
+          python3 tests/regression/resolve_fixtures.py \
+            --metadata tests/regression/rs_hydro_fixtures.json \
+            --cache-dir "${{ runner.temp }}/mgb-regression-cache-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: Configure GNU Fortran Build
         run: >-

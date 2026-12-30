@@ -44,8 +44,8 @@ migration.
 
 Modules under `src/io` own all model input, output, hotstart, and log files.
 The runner decides when each input is required. Readers parse the records and
-check raw values. The runner applies catchment preparation and calls reservoir
-preparation for topology and hydraulic-table changes. Hydrology reads and
+check raw values. The runner applies catchment preparation and loads enabled boundary, assimilation and wind
+forcing after routing geometry and method selection are prepared. Hydrology reads and
 updates model variables.
 
 This boundary keeps file layouts out of scientific kernels and gives each
@@ -83,3 +83,15 @@ The Magdalena inertial and Muskingum-Cunge cases exercise both routing paths.
 They are a regression baseline; passing them does not establish correctness for
 every scientific behavior. Focused coverage complements this baseline, while
 tolerances and expected outputs remain reviewed project data.
+
+## General river forcing and legacy integration
+
+Discharge and local stage observations exchange water with the target catchment.
+The discharge integral controller retains its applied rate in a timestamped
+hot-start companion. Stage relaxation uses the existing floodplain storage
+geometry. Each site's diagnostic record accounts for artificial water.
+
+Optional wind stress adds momentum to inertial routing using the current raw
+meteorological speed and a direction selected at outer-interval start. The
+[assimilation](../model/river-assimilation.md), [downstream boundary](../model/river-boundaries.md) and [wind](../model/wind-stress.md)
+references specify these runtime contracts and their diagnostics.
