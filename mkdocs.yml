@@ -40,6 +40,7 @@ nav:
           - Local observation assimilation: model/river-assimilation.md
           - Lateral connections: model/lateral-connections.md
           - Wind stress: model/wind-stress.md
+          - Worked configuration: model/river-example.md
       - Parameters and initial state: model/parameters-and-initial-state.md
       - Processes and numerical assumptions: model/model-processes.md
       - Scientific references: model/references.md

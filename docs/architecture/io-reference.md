@@ -346,6 +346,27 @@ each enabled meteorological binary, including `precipitation.bin` and
 observation and direction series retain their calendar timestamps and cover
 the resumed interval. Wind inputs carry no checkpoint memory.
 
+### Continuing from a checkpoint
+
+For a continuation at 02:00 after two hourly intervals, the new
+`simulation_start` is 02:00 and `hotstart_read_mode=1`. The two binary
+state files and applicable companions in `hotstart/` carry that same
+timestamp. Each meteorological binary in the continuation starts with
+the original third record. The [worked example](../model/river-example.md)
+shows the corresponding closing interval.
+
+A missing assimilation companion initializes the retained rates to zero.
+During a gap this removes the previous correction until a valid reading
+arrives. An enabled connection table requires a matching companion to
+recover the accepted face momentum. Reversing endpoints or changing
+geometry invalidates that match.
+
+Single-precision land checkpoint values can introduce rounding differences.
+Muskingum–Cunge source-component volumes and fractions are outside the
+saved state, which limits continuity of source attribution. The
+[regression checks](../development/testing.md) compare discharge and
+water ledgers over a restart window spanning a gap and recovery.
+
 ## Output files
 
 Each enabled output is a direct-access unformatted stream. Record number is
@@ -391,7 +412,7 @@ per site and outer timestep. Volumes are artificial lateral water in m³.
 
 ```text
 # step series_id catchment_id requested_m3 accepted_m3 unmet_m3 added_m3 withdrawn_m3
-1 release 42 86400.0 80000.0 6400.0 82000.0 2000.0
+1 release 42 -86400.0 -80000.0 -6400.0 2000.0 82000.0
 ```
 
 Requested is the raw controller or relaxation request. Accepted is the volume

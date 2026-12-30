@@ -40,6 +40,29 @@ flowchart TD
     H --> I
 ```
 
+## Choosing a station response time
+
+The physical response time depends on the outer timestep. At an hourly
+timestep, $f=0.2$, $1$, $2$ and $3$ correspond to 12 minutes, one hour,
+two hours and three hours. A change from hourly to 30-minute timesteps
+requires doubling $f$ to preserve $\tau$. The routing substep still
+determines the weight of each update. The timescale describes the
+controller, and the reach hydraulics determine how quickly discharge responds.
+
+A station evaluation compares several positive factors with the same
+forcing, initial state and observation timestamps. Varying one station at a
+time isolates its influence on downstream sites. Useful diagnostics include
+peak timing and magnitude, the first change after a gap, and cumulative
+added and withdrawn water. Independently observed downstream sites provide
+a check on propagation. Agreement at the assimilated gauge measures tracking.
+
+Rapidly changing releases can benefit from a shorter response time.
+An isolated level reading after a long gap can imply a large volume change
+on a wide floodplain. A longer response time spreads that change across
+more updates. Gauge datum, observation timing and the distinction between
+an interval mean and an instantaneous reading need verification before
+attributing a persistent discrepancy to the response factor.
+
 ## Discharge feedback
 
 For observed discharge $Q_o$, current simulated outgoing discharge $Q_s$ and retained lateral rate $L$, the requested rate is
@@ -78,4 +101,14 @@ This policy avoids abruptly removing the inferred lateral source at the observat
 
 `output/assimilation_fluxes.txt` reports requested, accepted, signed unmet, gross added and gross withdrawn volume per series/catchment pair and outer interval. Accepted volume equals addition minus withdrawal. These volumes enter the balance separately from terrestrial runoff and physical boundary exchange.
 
-The `assimilation_state_<timestamp>.txt` companion begins with `MGB_ASSIMILATION_STATE_V1` and stores `series_id catchment_id condition flow`. Matching uses all three identity fields. A present companion contains every configured site; a missing companion starts with zero retained flow. The [I/O reference](../architecture/io-reference.md) defines the input and checkpoint records.
+The signed unmet volume equals requested minus accepted volume. For a
+withdrawal request of −500 m³ with 320 m³ available, the accepted volume is
+−320 m³ and the unmet volume is −180 m³. Corrections can change sign between
+substeps. A small net correction can therefore conceal large gross additions
+and withdrawals. Persistent additions during an outage warrant checking the
+last accepted rate and the duration of missing data.
+
+The `assimilation_state_<timestamp>.txt` companion stores the retained rate
+for each series, catchment and condition. The
+[restart procedure](../architecture/io-reference.md#hotstarts) describes
+how missing state affects a continuation during an observation gap.

@@ -36,6 +36,17 @@ A closed or dry connection has zero discharge. Each wet update uses the
 previous accepted discharge as its momentum history. Accepted flow persists
 across routing substeps and model timesteps.
 
+## Geometry selection
+
+The sill represents the controlling elevation along the exchange path.
+A surveyed crest or channel saddle expressed in the model datum sets
+this threshold. Width represents the effective opening, distance follows
+the hydraulic path between storages, and Manning roughness reflects the
+resistance along that path. Observed onset of exchange constrains the sill
+and mode. Flow magnitude after opening helps constrain width and roughness.
+Shortening the distance increases the gradient for the same difference
+in water level and also tightens the stability bound.
+
 ## Stability and accepted exchange
 
 Every connection contributes a Courant timestep bound based on its own

@@ -35,6 +35,9 @@ details are documented separately:
 
 ## River observations and external forcing
 
+The [worked configuration](river-example.md) follows two hourly intervals
+from the namelist and station tables through the water ledgers and checkpoint.
+
 Network inflow, downstream hydraulic conditions and local observations have
 separate roles:
 

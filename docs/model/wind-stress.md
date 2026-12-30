@@ -36,6 +36,14 @@ $2\times10^{-5}$. A zero coefficient contributes exactly zero momentum and
 requires no direction series. An entirely zero-coefficient wind configuration
 preserves the disabled-wind result.
 
+The coefficient scales the projected momentum source linearly. Doubling
+wind speed quadruples the source for a fixed direction and coefficient.
+A crosswind gives zero projection in the analytical formula. A useful
+coefficient check compares simulated and observed setup and reversal timing
+under opposing winds, keeping the speed forcing and downstream head fixed
+between coefficient trials. A reversed river bearing reverses the source
+sign, so the bearing convention matters before fitting the magnitude.
+
 ## Forcing and timing
 
 Wind stress uses the core meteorological `wind_speed` field. With

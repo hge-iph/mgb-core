@@ -120,6 +120,39 @@ discretization; it does not establish which trajectory is more accurate.
 Enabled [lateral connections](lateral-connections.md) can further shorten the
 substep through their own Courant constraint.
 
+## Order of hydraulic updates
+
+The model samples [wind speed and direction](wind-stress.md) once at the
+start of the outer interval. During that interval the solver repeats the
+following sequence until it has advanced the full model timestep.
+
+```mermaid
+flowchart TD
+    A["Evaluate boundary depth and select the substep"] --> B["Propose channel and outlet flows"]
+    B --> C["Propose lateral transfers and apply shared donor limits where enabled"]
+    C --> D["Record physical exchange and update storage by continuity"]
+    D --> E["Clip negative storage to zero"]
+    E --> F["Apply local observation correction and record artificial water"]
+    F --> G["Reconstruct stage, depth and flooded area"]
+    G -->|Time remains| A
+```
+
+An external stage affects the momentum gradient. A prescribed outlet
+discharge supplies an integrated transfer request. When lateral connections
+or discharge boundaries activate the shared limiter, the solver scales
+competing outgoing transfers using each donor's available water. With
+connections disabled, this limit applies only at outlets with an active
+discharge prescription. Incoming
+routed transfers become available through continuity at the end of the
+substep.
+
+At a catchment with both an outlet and a gauge, the discharge controller
+compares the observation with the accepted outlet flow. A stage controller
+compares target storage with the volume left after physical exchanges.
+The correction changes storage, so its hydraulic effect enters the next
+substep through the reconstructed water surface. The physical transfer
+already recorded for the current substep retains its accepted value.
+
 ## River and floodplain continuity
 
 Let $V_i$ be channel-plus-floodplain water volume in cubic metres. Horizontal
@@ -183,6 +216,32 @@ $$
 
 This extrapolation is intentional and is also used for reservoir-like water
 bodies represented by these tables.
+
+## Accounting for exchanged water
+
+For a group of catchments, let $V$ denote total river and floodplain storage.
+Over one model interval, all terms below are volumes in cubic metres.
+
+$$
+\Delta V = V_{\rm runoff} + V_{\rm surface} + V_{\rm links}
+          - V_{\rm outlets} + V_{\rm assimilation} + V_{\rm clip}.
+$$
+
+- Runoff includes the terrestrial flow delivered to the river. Surface
+  exchange includes rainfall less evaporation and infiltration over flooded area.
+- Links include net channel and lateral inflow across the group's perimeter.
+  Each internal transfer cancels between its two endpoints.
+- Outlets contribute accepted export less import. The boundary ledger
+  covers configured outlets only. A domain budget also includes ordinary
+  outlets, with each exchange counted once.
+- Assimilation contributes accepted additions less withdrawals. Clipping
+  contributes the volume needed to raise a negative provisional storage to zero.
+
+The two [output ledgers](../architecture/io-reference.md#output-files)
+describe separate terms in this balance. For example, an accepted outlet
+export of 3,600 m³ and an accepted observation addition of 900 m³ together
+reduce storage by 2,700 m³. A complete storage check also needs the other
+terms, including any clipping, at the solver's temporal resolution.
 
 ## Initial and downstream boundary conditions
 
